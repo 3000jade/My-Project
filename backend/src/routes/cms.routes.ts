@@ -52,7 +52,10 @@ router.get('/public/:type/:slug', CmsController.getPublicContentBySlug);
 router.use('/admin', requireAuth, requireRole(['admin']));
 
 router.get('/admin/contents', validateQuery(queryCmsContentSchema), CmsController.listAdminContents);
+router.get('/admin/preview/:type', CmsController.listAdminPreviewContents);
 router.post('/admin/contents', validateBody(createCmsContentSchema), CmsController.createContent);
+router.post('/admin/contents/:id/publish', CmsController.publishContent);
+router.post('/admin/contents/:id/discard', CmsController.discardDraft);
 router.post('/admin/upload', handleCmsImageUpload, CmsController.uploadMedia);
 router.patch('/admin/contents/:id', validateBody(updateCmsContentSchema), CmsController.updateContent);
 router.delete('/admin/contents/:id', CmsController.deleteContent);

@@ -22,6 +22,10 @@ export interface CmsContentRecord {
   updated_at: string;
 }
 
+export interface CmsAdminPreviewRecord extends CmsContentRecord {
+  has_draft: boolean;
+}
+
 // In-memory store used only when Supabase env vars are not configured (local dev/tests)
 const mockContents: CmsContentRecord[] = [
   {
@@ -164,36 +168,96 @@ function sanitizeSearchTerm(raw: string): string {
   return raw.replace(/[,().]/g, ' ').trim();
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function applyDraftToRecord(
+  item: CmsContentRecord,
+  draft: Record<string, unknown>
+): Pick<CmsContentRecord, 'title' | 'summary' | 'body' | 'media_url' | 'payload'> {
+  const { draft: _removed, ...basePayload } = item.payload || {};
+  const draftPayload = isPlainObject(draft.payload) ? draft.payload : {};
+
+  return {
+    title: typeof draft.title === 'string' ? draft.title : item.title,
+    summary: draft.summary !== undefined ? (draft.summary as string | null) : item.summary,
+    body: draft.body !== undefined ? (draft.body as string | null) : item.body,
+    media_url: draft.media_url !== undefined ? (draft.media_url as string | null) : item.media_url,
+    payload: {
+      ...basePayload,
+      ...draftPayload,
+    },
+  };
+}
+
+function isMissingTableError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /does not exist|schema cache/i.test(error.message || '')
+  );
+}
+
 export class CmsService {
+  /**
+   * Checks whether a banner is active at the given timestamp based on optional starts_at / ends_at.
+   */
+  public static isBannerActiveNow(
+    item: Pick<CmsContentRecord, 'content_type' | 'payload'>,
+    now = new Date()
+  ): boolean {
+    if (item.content_type !== 'banner') return true;
+
+    const payload = item.payload;
+    if (!payload) return true;
+
+    if (typeof payload.starts_at === 'string' && payload.starts_at.trim()) {
+      const startsAt = new Date(payload.starts_at);
+      if (!Number.isNaN(startsAt.getTime()) && now < startsAt) {
+        return false;
+      }
+    }
+
+    if (typeof payload.ends_at === 'string' && payload.ends_at.trim()) {
+      const endsAt = new Date(payload.ends_at);
+      if (!Number.isNaN(endsAt.getTime()) && now > endsAt) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   /**
    * Public: list PUBLISHED content items by type
    */
   public static async listPublicContents(type: CmsContentType): Promise<CmsContentRecord[]> {
+    let items: CmsContentRecord[];
+
     if (!isSupabaseConfigured) {
-      return mockContents
+      items = mockContents
         .filter((item) => item.content_type === type && item.status === 'PUBLISHED')
         .sort((a, b) => a.sort_order - b.sort_order);
-    }
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('cms_contents')
+        .select('*')
+        .eq('content_type', type)
+        .eq('status', 'PUBLISHED')
+        .order('sort_order', { ascending: true })
+        .order('published_at', { ascending: false });
 
-    const { data, error } = await supabaseAdmin
-      .from('cms_contents')
-      .select('*')
-      .eq('content_type', type)
-      .eq('status', 'PUBLISHED')
-      .order('sort_order', { ascending: true })
-      .order('published_at', { ascending: false });
-
-    if (error) {
-      if (
-        error.code === '42P01' ||
-        error.code === 'PGRST205' ||
-        /does not exist|schema cache/i.test(error.message || '')
-      ) {
-        return [];
+      if (error) {
+        if (isMissingTableError(error)) {
+          return [];
+        }
+        throw new Error(error.message);
       }
-      throw new Error(error.message);
+      items = (data || []) as CmsContentRecord[];
     }
-    return (data || []) as CmsContentRecord[];
+
+    return type === 'banner' ? items.filter((item) => CmsService.isBannerActiveNow(item)) : items;
   }
 
   /**
@@ -422,6 +486,104 @@ export class CmsService {
       throw new Error(error.message);
     }
     return data as CmsContentRecord;
+  }
+
+  private static async getContentById(id: string): Promise<CmsContentRecord> {
+    if (!isSupabaseConfigured) {
+      const existing = mockContents.find((item) => item.id === id);
+      if (!existing) throw new Error('Content item not found.');
+      return existing;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('cms_contents')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error('Content item not found.');
+    return data as CmsContentRecord;
+  }
+
+  /**
+   * Admin: list non-archived items by type with any payload.draft overlaid for live preview
+   */
+  public static async listAdminPreviewContents(
+    type: CmsContentType
+  ): Promise<CmsAdminPreviewRecord[]> {
+    let items: CmsContentRecord[];
+
+    if (!isSupabaseConfigured) {
+      items = mockContents
+        .filter((item) => item.content_type === type && item.status !== 'ARCHIVED')
+        .sort((a, b) => a.sort_order - b.sort_order);
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('cms_contents')
+        .select('*')
+        .eq('content_type', type)
+        .neq('status', 'ARCHIVED')
+        .order('sort_order', { ascending: true })
+        .order('updated_at', { ascending: false });
+
+      if (error) {
+        if (isMissingTableError(error)) {
+          return [];
+        }
+        throw new Error(error.message);
+      }
+      items = (data || []) as CmsContentRecord[];
+    }
+
+    return items.map((item) => {
+      const rawDraft = item.payload?.draft;
+      if (isPlainObject(rawDraft)) {
+        const overlaid = applyDraftToRecord(item, rawDraft);
+        return {
+          ...item,
+          ...overlaid,
+          has_draft: true,
+        };
+      }
+
+      return {
+        ...item,
+        has_draft: false,
+      };
+    });
+  }
+
+  /**
+   * Admin: promote any staged payload.draft to live fields and publish the content item
+   */
+  public static async publishContent(id: string): Promise<CmsContentRecord> {
+    const existing = await CmsService.getContentById(id);
+    const rawDraft = existing.payload?.draft;
+
+    if (isPlainObject(rawDraft)) {
+      const overlaid = applyDraftToRecord(existing, rawDraft);
+      return CmsService.updateContent(id, {
+        ...overlaid,
+        status: 'PUBLISHED',
+      });
+    }
+
+    return CmsService.updateContent(id, {
+      status: 'PUBLISHED',
+    });
+  }
+
+  /**
+   * Admin: remove staged payload.draft without altering published fields or status
+   */
+  public static async discardDraft(id: string): Promise<CmsContentRecord> {
+    const existing = await CmsService.getContentById(id);
+    const { draft: _removed, ...cleanPayload } = existing.payload || {};
+
+    return CmsService.updateContent(id, {
+      payload: cleanPayload,
+    });
   }
 
   /**

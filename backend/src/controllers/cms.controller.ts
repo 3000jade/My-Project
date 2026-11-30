@@ -75,6 +75,42 @@ export class CmsController {
     }
   }
 
+  public static async listAdminPreviewContents(
+    req: AuthenticatedRequest,
+    res: Response<ApiResponse>
+  ): Promise<void> {
+    try {
+      const parsed = cmsContentTypeEnum.safeParse(req.params.type);
+      if (!parsed.success) {
+        fail(res, new Error('Invalid content type.'), 400);
+        return;
+      }
+      const items = await CmsService.listAdminPreviewContents(parsed.data);
+      res.set('Cache-Control', 'no-store');
+      ok(res, { items }, 'Admin preview content loaded.');
+    } catch (err) {
+      fail(res, err);
+    }
+  }
+
+  public static async publishContent(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const item = await CmsService.publishContent(String(req.params.id));
+      ok(res, { item }, 'Content published.');
+    } catch (err) {
+      fail(res, err, 400);
+    }
+  }
+
+  public static async discardDraft(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const item = await CmsService.discardDraft(String(req.params.id));
+      ok(res, { item }, 'Draft discarded.');
+    } catch (err) {
+      fail(res, err, 400);
+    }
+  }
+
   public static async createContent(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
       const actorId = req.user?.id || 'admin';
