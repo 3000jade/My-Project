@@ -30,6 +30,10 @@ function fail(res: Response<ApiResponse>, err: unknown, status = 500) {
   });
 }
 
+function isNotFoundError(err: unknown): boolean {
+  return err instanceof Error && err.message === 'Content item not found.';
+}
+
 export class CmsController {
   public static async listPublicContents(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
@@ -98,7 +102,7 @@ export class CmsController {
       const item = await CmsService.publishContent(String(req.params.id));
       ok(res, { item }, 'Content published.');
     } catch (err) {
-      fail(res, err, 400);
+      fail(res, err, isNotFoundError(err) ? 404 : 400);
     }
   }
 
@@ -107,7 +111,7 @@ export class CmsController {
       const item = await CmsService.discardDraft(String(req.params.id));
       ok(res, { item }, 'Draft discarded.');
     } catch (err) {
-      fail(res, err, 400);
+      fail(res, err, isNotFoundError(err) ? 404 : 400);
     }
   }
 
