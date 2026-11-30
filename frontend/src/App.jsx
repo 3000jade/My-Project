@@ -439,7 +439,7 @@ function AppRoutes() {
           publicRoutes
         )}
       </main>
-      {!isAuthRoute && chatReady && (
+      {!isAuthRoute && chatReady && !new URLSearchParams(location.search).get('cms_preview') && (
         <Suspense fallback={null}>
           <ChatWidget />
         </Suspense>

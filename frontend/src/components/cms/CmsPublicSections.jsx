@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import {
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/accordion';
 import cmsService from '@/services/cmsService';
 import { LiveEditableText, useLiveEdit } from '@/components/cms/LiveCmsEditor';
+import { resolveCmsElementStyle } from '@/components/cms/cmsStyleUtils';
 
 const BANNER_THEME_CLASSES = {
   teal: 'bg-[#0F766E] text-white',
@@ -28,11 +29,21 @@ function matchesBannerTarget(banner, pageKey, placement) {
 }
 
 export function CmsPublicBanner({ pageKey = 'home', placement = 'top_bar' }) {
-  const [banner, setBanner] = useState(null);
-  const { isAdmin, isEditing, previewMode } = useLiveEdit();
+  const [fetchedBanner, setFetchedBanner] = useState(null);
+  const {
+    isAdmin,
+    isEditing,
+    previewMode,
+    isPreviewFrame,
+    livePreviewItems,
+    selectedItemId,
+    selectPreviewItem,
+  } = useLiveEdit();
   const isDraftPreview = isAdmin && previewMode === 'draft';
 
   useEffect(() => {
+    if (isPreviewFrame && Array.isArray(livePreviewItems)) return undefined;
+
     let mounted = true;
     const fetchBanners = isDraftPreview
       ? cmsService.getAdminPreviewContents('banner')
@@ -44,13 +55,23 @@ export function CmsPublicBanner({ pageKey = 'home', placement = 'top_bar' }) {
         const matched = Array.isArray(items)
           ? items.find((item) => matchesBannerTarget(item, pageKey, placement))
           : null;
-        setBanner(matched || null);
+        setFetchedBanner(matched || null);
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, [isDraftPreview, pageKey, placement]);
+  }, [isDraftPreview, isPreviewFrame, livePreviewItems, pageKey, placement]);
+
+  const banner = useMemo(() => {
+    if (isPreviewFrame && Array.isArray(livePreviewItems)) {
+      const candidates = livePreviewItems
+        .filter((item) => item.content_type === 'banner' && item.status !== 'ARCHIVED')
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+      return candidates.find((item) => matchesBannerTarget(item, pageKey, placement)) || null;
+    }
+    return fetchedBanner;
+  }, [isPreviewFrame, livePreviewItems, fetchedBanner, pageKey, placement]);
 
   if (!banner) return null;
 
@@ -69,23 +90,68 @@ export function CmsPublicBanner({ pageKey = 'home', placement = 'top_bar' }) {
         : { [field]: val };
 
     const updated = await cmsService.updateContent(banner.id, updatePayload);
-    setBanner(updated);
+    setFetchedBanner(updated);
   };
 
   const theme = banner.payload?.theme || 'teal';
   const themeClass = BANNER_THEME_CLASSES[theme] || BANNER_THEME_CLASSES.teal;
+  const resolvedStyle = resolveCmsElementStyle(banner.payload);
   const displayTitle = isDraftPreview
     ? (banner.payload?.draft?.title ?? banner.title)
     : banner.title;
   const displaySummary = isDraftPreview
     ? (banner.payload?.draft?.summary ?? banner.summary)
     : banner.summary;
+  const isSelected = isPreviewFrame && selectedItemId === banner.id;
+  const isFramedPlacement = placement !== 'top_bar';
 
   return (
-    <div className={`${themeClass} px-4 py-3 text-sm`}>
-      <div className="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-center sm:text-left">
-          <Sparkles className="size-4 shrink-0" />
+    <div
+      role={isPreviewFrame ? 'button' : undefined}
+      tabIndex={isPreviewFrame ? 0 : undefined}
+      onClick={
+        isPreviewFrame
+          ? (e) => {
+              e.preventDefault();
+              selectPreviewItem(banner.id, 'banner');
+            }
+          : undefined
+      }
+      onKeyDown={
+        isPreviewFrame
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectPreviewItem(banner.id, 'banner');
+              }
+            }
+          : undefined
+      }
+      style={resolvedStyle.containerStyle}
+      className={`${themeClass} ${resolvedStyle.className} ${
+        isFramedPlacement ? 'max-w-[1440px] mx-auto my-4' : 'w-full'
+      } relative transition-all duration-150 ${
+        isPreviewFrame ? 'cursor-pointer hover:ring-2 hover:ring-inset hover:ring-[#0F766E]' : ''
+      } ${isSelected ? 'ring-2 ring-inset ring-[#FF6B6B]' : ''}`}
+    >
+      {isPreviewFrame && (
+        <span className="pointer-events-none absolute top-1 right-2 rounded-full bg-[#1E293B]/85 px-2 py-0.5 text-xs font-medium text-white">
+          {isSelected ? 'Editing Banner' : 'Click to Edit'}
+        </span>
+      )}
+      <div
+        className={`max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center gap-2 ${resolvedStyle.alignClass}`}
+      >
+        <div className="flex items-center gap-2 flex-wrap">
+          {banner.media_url ? (
+            <img
+              src={banner.media_url}
+              alt={displayTitle || 'Banner'}
+              className="size-8 rounded-md object-cover shrink-0 border border-white/25"
+            />
+          ) : (
+            <Sparkles className="size-4 shrink-0" />
+          )}
           <span className="font-semibold">
             <LiveEditableText value={displayTitle} onSave={(val) => saveBannerField('title', val)} />
           </span>
@@ -98,6 +164,8 @@ export function CmsPublicBanner({ pageKey = 'home', placement = 'top_bar' }) {
         {banner.payload?.cta_url && (
           <Link
             to={banner.payload.cta_url}
+            onClick={isPreviewFrame ? (e) => e.preventDefault() : undefined}
+            style={resolvedStyle.buttonStyle}
             className="inline-flex items-center gap-1 font-semibold underline underline-offset-4 shrink-0"
           >
             {banner.payload.cta_label || 'Learn more'}
@@ -110,22 +178,34 @@ export function CmsPublicBanner({ pageKey = 'home', placement = 'top_bar' }) {
 }
 
 export function CmsPublicCollectionsAndFaqs() {
-  const [faqs, setFaqs] = useState([]);
+  const [fetchedFaqs, setFetchedFaqs] = useState([]);
+  const { isPreviewFrame, livePreviewItems, selectedItemId, selectPreviewItem } = useLiveEdit();
 
   useEffect(() => {
+    if (isPreviewFrame && Array.isArray(livePreviewItems)) return undefined;
+
     let mounted = true;
     cmsService
       .getPublicContents('faq')
       .then((items) => {
         if (mounted && Array.isArray(items)) {
-          setFaqs(items);
+          setFetchedFaqs(items);
         }
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isPreviewFrame, livePreviewItems]);
+
+  const faqs = useMemo(() => {
+    if (isPreviewFrame && Array.isArray(livePreviewItems)) {
+      return livePreviewItems
+        .filter((item) => item.content_type === 'faq' && item.status !== 'ARCHIVED')
+        .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    }
+    return fetchedFaqs;
+  }, [isPreviewFrame, livePreviewItems, fetchedFaqs]);
 
   if (faqs.length === 0) return null;
 
@@ -142,28 +222,36 @@ export function CmsPublicCollectionsAndFaqs() {
         </div>
 
         <Accordion className="bg-white border border-[#E2E8F0] rounded-xl">
-          {faqs.map((faq) => (
-            <AccordionItem key={faq.id} value={faq.id}>
-              <AccordionTrigger className="text-sm font-semibold text-[#1E293B]">
-                <LiveEditableText
-                  value={faq.title}
-                  onSave={async (val) => {
-                    const updated = await cmsService.updateContent(faq.id, { title: val });
-                    setFaqs((prev) => prev.map((f) => (f.id === faq.id ? updated : f)));
-                  }}
-                />
-              </AccordionTrigger>
-              <AccordionContent className="px-4 pb-4 text-sm text-[#64748B]">
-                <LiveEditableText
-                  value={faq.body || ''}
-                  onSave={async (val) => {
-                    const updated = await cmsService.updateContent(faq.id, { body: val });
-                    setFaqs((prev) => prev.map((f) => (f.id === faq.id ? updated : f)));
-                  }}
-                />
-              </AccordionContent>
-            </AccordionItem>
-          ))}
+          {faqs.map((faq) => {
+            const isSelected = isPreviewFrame && selectedItemId === faq.id;
+            return (
+              <AccordionItem
+                key={faq.id}
+                value={faq.id}
+                onClick={isPreviewFrame ? () => selectPreviewItem(faq.id, 'faq') : undefined}
+                className={isSelected ? 'ring-2 ring-inset ring-[#0F766E] rounded-lg' : ''}
+              >
+                <AccordionTrigger className="text-sm font-semibold text-[#1E293B]">
+                  <LiveEditableText
+                    value={faq.title}
+                    onSave={async (val) => {
+                      const updated = await cmsService.updateContent(faq.id, { title: val });
+                      setFetchedFaqs((prev) => prev.map((f) => (f.id === faq.id ? updated : f)));
+                    }}
+                  />
+                </AccordionTrigger>
+                <AccordionContent className="px-4 pb-4 text-sm text-[#64748B]">
+                  <LiveEditableText
+                    value={faq.body || ''}
+                    onSave={async (val) => {
+                      const updated = await cmsService.updateContent(faq.id, { body: val });
+                      setFetchedFaqs((prev) => prev.map((f) => (f.id === faq.id ? updated : f)));
+                    }}
+                  />
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
         </Accordion>
       </div>
     </section>

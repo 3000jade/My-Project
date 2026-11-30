@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Home,
+  Building2,
   Users,
   Phone,
   BookOpen,
@@ -15,6 +16,8 @@ import {
   Smartphone,
   Upload,
   RotateCcw,
+  LayoutTemplate,
+  List,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -33,6 +36,12 @@ import {
 import cmsService from '@/services/cmsService';
 import { LiveEditProvider } from '@/components/cms/LiveCmsEditor';
 import LivePreviewFrame from '@/components/cms/LivePreviewFrame';
+import VisualInspectorPanel from '@/components/cms/VisualInspectorPanel';
+import {
+  CMS_BRIDGE_EVENTS,
+  postToPreviewIframe,
+  subscribeBridgeMessages,
+} from '@/components/cms/livePreviewBridge';
 import CmsDeleteDialog from '@/components/cms/CmsDeleteDialog';
 import HomeLiveCanvas from '@/components/cms/HomeLiveCanvas';
 import AboutLiveCanvas from '@/components/cms/AboutLiveCanvas';
@@ -41,6 +50,7 @@ import GuidesLiveCanvas from '@/components/cms/GuidesLiveCanvas';
 
 const STUDIO_PAGES = [
   { id: 'home', label: 'Homepage', icon: Home, urlHint: '/' },
+  { id: 'properties', label: 'Properties', icon: Building2, urlHint: '/properties' },
   { id: 'about', label: 'About Us', icon: Users, urlHint: '/about' },
   { id: 'contact', label: 'Contact', icon: Phone, urlHint: '/contact' },
   { id: 'guides', label: 'Guides', icon: BookOpen, urlHint: '/guides' },
@@ -77,6 +87,8 @@ function applyDraftOverlay(item) {
 
 export default function AdminCmsPage() {
   const [activePage, setActivePage] = useState('home');
+  const [studioMode, setStudioMode] = useState('visual');
+  const [selectedItemId, setSelectedItemId] = useState(null);
   const [isEditMode, setIsEditMode] = useState(true);
   const [previewMode, setPreviewMode] = useState('draft');
   const [viewport, setViewport] = useState('desktop');
@@ -84,6 +96,7 @@ export default function AdminCmsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const iframeRef = useRef(null);
 
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
@@ -253,6 +266,30 @@ export default function AdminCmsPage() {
     }
   };
 
+  useEffect(() => {
+    if (studioMode !== 'visual') return undefined;
+    const syncToFrame = () => {
+      postToPreviewIframe(iframeRef.current, {
+        type: CMS_BRIDGE_EVENTS.STATE,
+        items: previewContents,
+        selectedId: selectedItemId,
+        previewMode,
+      });
+    };
+
+    syncToFrame();
+
+    const unsubscribe = subscribeBridgeMessages((data) => {
+      if (data.type === CMS_BRIDGE_EVENTS.READY) {
+        syncToFrame();
+      } else if (data.type === CMS_BRIDGE_EVENTS.SELECT_ITEM && data.itemId) {
+        setSelectedItemId(data.itemId);
+      }
+    });
+
+    return unsubscribe;
+  }, [studioMode, previewContents, selectedItemId, previewMode, activePage]);
+
   const activePageMeta = STUDIO_PAGES.find((p) => p.id === activePage) || STUDIO_PAGES[0];
 
   const canvasProps = {
@@ -297,6 +334,38 @@ export default function AdminCmsPage() {
                 <span>All changes saved</span>
               </>
             )}
+          </div>
+
+          {/* Visual Page vs Content List Switcher */}
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1">
+            <Button
+              type="button"
+              size="sm"
+              variant={studioMode === 'visual' ? 'default' : 'ghost'}
+              onClick={() => setStudioMode('visual')}
+              className={
+                studioMode === 'visual'
+                  ? 'h-8 px-2.5 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 text-xs'
+                  : 'h-8 px-2.5 text-[#64748B] hover:text-[#1E293B] gap-1.5 text-xs'
+              }
+            >
+              <LayoutTemplate className="size-3.5" />
+              <span>Visual Page</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={studioMode === 'list' ? 'default' : 'ghost'}
+              onClick={() => setStudioMode('list')}
+              className={
+                studioMode === 'list'
+                  ? 'h-8 px-2.5 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 text-xs'
+                  : 'h-8 px-2.5 text-[#64748B] hover:text-[#1E293B] gap-1.5 text-xs'
+              }
+            >
+              <List className="size-3.5" />
+              <span>Content List</span>
+            </Button>
           </div>
 
           {/* Viewport Switcher */}
@@ -421,37 +490,85 @@ export default function AdminCmsPage() {
       )}
 
       {/* Framed Live Website Preview Canvas */}
-      <LivePreviewFrame
-        viewport={viewport}
-        urlHint={activePageMeta.urlHint}
-        previewMode={previewMode}
-      >
-        {loading ? (
-          <div className="p-8 space-y-6">
-            <Skeleton className="h-14 w-full rounded-xl" />
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Skeleton className="h-40 w-full rounded-xl" />
-              <Skeleton className="h-40 w-full rounded-xl" />
-              <Skeleton className="h-40 w-full rounded-xl" />
-            </div>
+      {studioMode === 'visual' ? (
+        <div className="flex flex-col xl:flex-row gap-4 items-stretch w-full min-w-0">
+          {isEditMode && (
+            <VisualInspectorPanel
+              items={previewContents}
+              activePage={activePage}
+              selectedItemId={selectedItemId}
+              onSelectItem={setSelectedItemId}
+              onCreateBanner={async (payload) => {
+                const created = await handleCreate(payload);
+                if (created?.id) setSelectedItemId(created.id);
+              }}
+              onUpdateItem={handleUpdate}
+              onTogglePublish={handleTogglePublish}
+              onRequestDelete={(item) => {
+                setDeleteError('');
+                setDeleteTarget(item);
+              }}
+            />
+          )}
+
+          <div className="flex-1 min-w-0">
+            <LivePreviewFrame
+              viewport={viewport}
+              urlHint={activePageMeta.urlHint}
+              previewMode={previewMode}
+            >
+              <iframe
+                ref={iframeRef}
+                key={activePageMeta.urlHint}
+                title={`${activePageMeta.label} Live Visual Preview`}
+                src={`${activePageMeta.urlHint}?cms_preview=1`}
+                onLoad={() => {
+                  postToPreviewIframe(iframeRef.current, {
+                    type: CMS_BRIDGE_EVENTS.STATE,
+                    items: previewContents,
+                    selectedId: selectedItemId,
+                    previewMode,
+                  });
+                }}
+                className="w-full h-screen min-h-160 border-0 bg-white block"
+              />
+            </LivePreviewFrame>
           </div>
-        ) : (
-          <LiveEditProvider
-            forceAdmin
-            editing={isEditMode}
-            onEditingChange={setIsEditMode}
-            previewMode={previewMode}
-            onPreviewModeChange={setPreviewMode}
-            viewport={viewport}
-            onViewportChange={setViewport}
-          >
-            {activePage === 'home' && <HomeLiveCanvas {...canvasProps} />}
-            {activePage === 'about' && <AboutLiveCanvas {...canvasProps} />}
-            {activePage === 'contact' && <ContactLiveCanvas {...canvasProps} />}
-            {activePage === 'guides' && <GuidesLiveCanvas {...canvasProps} />}
-          </LiveEditProvider>
-        )}
-      </LivePreviewFrame>
+        </div>
+      ) : (
+        <LivePreviewFrame
+          viewport={viewport}
+          urlHint={activePageMeta.urlHint}
+          previewMode={previewMode}
+        >
+          {loading ? (
+            <div className="p-8 space-y-6">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Skeleton className="h-40 w-full rounded-xl" />
+                <Skeleton className="h-40 w-full rounded-xl" />
+                <Skeleton className="h-40 w-full rounded-xl" />
+              </div>
+            </div>
+          ) : (
+            <LiveEditProvider
+              forceAdmin
+              editing={isEditMode}
+              onEditingChange={setIsEditMode}
+              previewMode={previewMode}
+              onPreviewModeChange={setPreviewMode}
+              viewport={viewport}
+              onViewportChange={setViewport}
+            >
+              {activePage === 'home' && <HomeLiveCanvas {...canvasProps} />}
+              {activePage === 'properties' && <HomeLiveCanvas {...canvasProps} />}
+              {activePage === 'about' && <AboutLiveCanvas {...canvasProps} />}
+              {activePage === 'contact' && <ContactLiveCanvas {...canvasProps} />}
+              {activePage === 'guides' && <GuidesLiveCanvas {...canvasProps} />}
+            </LiveEditProvider>
+          )}
+        </LivePreviewFrame>
+      )}
 
       {/* Discard Drafts Confirmation Dialog */}
       <AlertDialog

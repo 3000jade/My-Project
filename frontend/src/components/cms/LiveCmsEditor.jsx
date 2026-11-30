@@ -1,10 +1,16 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Pencil, Check, X, LayoutGrid, Eye } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Editable, EditablePreview, EditableInput } from '@/components/ui/editable';
+import {
+  CMS_BRIDGE_EVENTS,
+  isCmsPreviewFrame,
+  postToStudioParent,
+  subscribeBridgeMessages,
+} from '@/components/cms/livePreviewBridge';
 
 const LiveEditContext = createContext({
   isAdmin: false,
@@ -14,6 +20,10 @@ const LiveEditContext = createContext({
   setPreviewMode: () => { },
   viewport: 'desktop',
   setViewport: () => { },
+  isPreviewFrame: false,
+  livePreviewItems: null,
+  selectedItemId: null,
+  selectPreviewItem: () => { },
 });
 
 function useControllableState({ value, defaultValue, onChange }) {
@@ -72,6 +82,40 @@ export function LiveEditProvider({
     onChange: onViewportChange,
   });
 
+  const isPreviewFrame = isCmsPreviewFrame();
+  const [livePreviewItems, setLivePreviewItems] = useState(null);
+  const [selectedItemId, setSelectedItemId] = useState(null);
+
+  useEffect(() => {
+    if (!isPreviewFrame) return undefined;
+
+    const unsubscribe = subscribeBridgeMessages((data) => {
+      if (data.type === CMS_BRIDGE_EVENTS.STATE) {
+        if (Array.isArray(data.items)) {
+          setLivePreviewItems(data.items);
+        }
+        if (data.selectedId !== undefined) {
+          setSelectedItemId(data.selectedId);
+        }
+        if (data.previewMode === 'draft' || data.previewMode === 'published') {
+          setPreviewMode(data.previewMode);
+        }
+      }
+    });
+
+    postToStudioParent({ type: CMS_BRIDGE_EVENTS.READY });
+    return unsubscribe;
+  }, [isPreviewFrame, setPreviewMode]);
+
+  const selectPreviewItem = useCallback((itemId, contentType = 'banner') => {
+    setSelectedItemId(itemId);
+    postToStudioParent({
+      type: CMS_BRIDGE_EVENTS.SELECT_ITEM,
+      itemId,
+      contentType,
+    });
+  }, []);
+
   return (
     <LiveEditContext.Provider
       value={{
@@ -82,6 +126,10 @@ export function LiveEditProvider({
         setPreviewMode,
         viewport,
         setViewport,
+        isPreviewFrame,
+        livePreviewItems,
+        selectedItemId,
+        selectPreviewItem,
       }}
     >
       {children}
@@ -90,14 +138,15 @@ export function LiveEditProvider({
 }
 
 export function LiveEditFloatingBar() {
-  const { isAdmin, isEditing, setIsEditing, previewMode, setPreviewMode } = useContext(LiveEditContext);
+  const { isAdmin, isEditing, setIsEditing, previewMode, setPreviewMode, isPreviewFrame } =
+    useContext(LiveEditContext);
 
-  if (!isAdmin) return null;
+  if (!isAdmin || isPreviewFrame) return null;
 
   const isDraft = previewMode === 'draft';
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-white border border-[#E2E8F0] shadow-xl p-2">
+    <div className="fixed bottom-6 right-24 z-40 flex items-center gap-2 rounded-full bg-white border border-[#E2E8F0] shadow-xl p-2">
       <Button
         type="button"
         onClick={() => setIsEditing((prev) => !prev)}
