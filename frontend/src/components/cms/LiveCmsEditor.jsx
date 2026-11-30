@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pencil, Check, X, LayoutGrid } from 'lucide-react';
+import { Pencil, Check, X, LayoutGrid, Eye } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,7 +10,29 @@ const LiveEditContext = createContext({
   isAdmin: false,
   isEditing: false,
   setIsEditing: () => { },
+  previewMode: 'published',
+  setPreviewMode: () => { },
+  viewport: 'desktop',
+  setViewport: () => { },
 });
+
+function useControllableState({ value, defaultValue, onChange }) {
+  const [internalValue, setInternalValue] = useState(defaultValue);
+  const isControlled = value !== undefined;
+  const currentValue = isControlled ? value : internalValue;
+
+  const setValue = (next) => {
+    const resolved = typeof next === 'function' ? next(currentValue) : next;
+    if (!isControlled) {
+      setInternalValue(resolved);
+    }
+    if (onChange) {
+      onChange(resolved);
+    }
+  };
+
+  return [currentValue, setValue];
+}
 
 export function useLiveEdit() {
   return useContext(LiveEditContext);
@@ -21,23 +43,34 @@ export function LiveEditProvider({
   defaultEditing = false,
   editing: controlledEditing,
   onEditingChange,
+  defaultPreviewMode = 'published',
+  previewMode: controlledPreviewMode,
+  onPreviewModeChange,
+  defaultViewport = 'desktop',
+  viewport: controlledViewport,
+  onViewportChange,
   forceAdmin = false,
 }) {
   const { user } = useAuth();
   const isAdmin = forceAdmin || user?.role === 'admin';
-  const [internalEditing, setInternalEditing] = useState(defaultEditing);
 
-  const isControlled = controlledEditing !== undefined;
-  const rawEditing = isControlled ? controlledEditing : internalEditing;
-  const setIsEditing = (next) => {
-    const resolved = typeof next === 'function' ? next(rawEditing) : next;
-    if (!isControlled) {
-      setInternalEditing(resolved);
-    }
-    if (onEditingChange) {
-      onEditingChange(resolved);
-    }
-  };
+  const [rawEditing, setIsEditing] = useControllableState({
+    value: controlledEditing,
+    defaultValue: defaultEditing,
+    onChange: onEditingChange,
+  });
+
+  const [previewMode, setPreviewMode] = useControllableState({
+    value: controlledPreviewMode,
+    defaultValue: defaultPreviewMode,
+    onChange: onPreviewModeChange,
+  });
+
+  const [viewport, setViewport] = useControllableState({
+    value: controlledViewport,
+    defaultValue: defaultViewport,
+    onChange: onViewportChange,
+  });
 
   return (
     <LiveEditContext.Provider
@@ -45,6 +78,10 @@ export function LiveEditProvider({
         isAdmin,
         isEditing: isAdmin && rawEditing,
         setIsEditing,
+        previewMode,
+        setPreviewMode,
+        viewport,
+        setViewport,
       }}
     >
       {children}
@@ -53,9 +90,11 @@ export function LiveEditProvider({
 }
 
 export function LiveEditFloatingBar() {
-  const { isAdmin, isEditing, setIsEditing } = useContext(LiveEditContext);
+  const { isAdmin, isEditing, setIsEditing, previewMode, setPreviewMode } = useContext(LiveEditContext);
 
   if (!isAdmin) return null;
+
+  const isDraft = previewMode === 'draft';
 
   return (
     <div className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-white border border-[#E2E8F0] shadow-xl p-2">
@@ -71,6 +110,22 @@ export function LiveEditFloatingBar() {
         {isEditing ? <Check className="size-4" /> : <Pencil className="size-4" />}
         <span>{isEditing ? 'Done Editing' : 'Edit Page'}</span>
       </Button>
+      {isEditing && (
+        <Button
+          type="button"
+          variant={isDraft ? 'default' : 'outline'}
+          aria-pressed={isDraft}
+          onClick={() => setPreviewMode((prev) => (prev === 'draft' ? 'published' : 'draft'))}
+          className={
+            isDraft
+              ? 'rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white h-10 px-4 gap-2'
+              : 'rounded-full border-[#E2E8F0] text-[#1E293B] h-10 px-4 gap-2'
+          }
+        >
+          <Eye className="size-4" />
+          <span>{isDraft ? 'Draft' : 'Live'}</span>
+        </Button>
+      )}
       <Link to="/admin/cms">
         <Button type="button" variant="outline" className="rounded-full h-10 px-4 gap-2">
           <LayoutGrid className="size-4" />

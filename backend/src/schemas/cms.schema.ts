@@ -51,6 +51,16 @@ function hasNonEmptyYear(value: unknown): boolean {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+const BANNER_PLACEMENTS = new Set(['top_bar', 'hero', 'mid_page']);
+const BANNER_THEMES = new Set(['teal', 'slate', 'coral']);
+const BANNER_TARGET_PAGES = new Set(['all', 'home', 'properties', 'about', 'contact', 'guides']);
+
+function parseValidIsoDate(value: unknown): number | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 function validatePayloadEnums(
   payload: Record<string, unknown> | undefined,
   ctx: z.RefinementCtx
@@ -78,6 +88,73 @@ function validatePayloadEnums(
       code: 'custom',
       path: ['payload', 'media_type'],
       message: "Media type must be 'image' or 'video'.",
+    });
+  }
+
+  if (
+    payload.placement !== undefined &&
+    (typeof payload.placement !== 'string' || !BANNER_PLACEMENTS.has(payload.placement))
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['payload', 'placement'],
+      message: "Banner placement must be 'top_bar', 'hero', or 'mid_page'.",
+    });
+  }
+
+  if (
+    payload.theme !== undefined &&
+    (typeof payload.theme !== 'string' || !BANNER_THEMES.has(payload.theme))
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['payload', 'theme'],
+      message: "Banner theme must be 'teal', 'slate', or 'coral'.",
+    });
+  }
+
+  if (payload.target_pages !== undefined) {
+    const isValidTargetPages =
+      Array.isArray(payload.target_pages) &&
+      payload.target_pages.every(
+        (page) => typeof page === 'string' && BANNER_TARGET_PAGES.has(page)
+      );
+    if (!isValidTargetPages) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['payload', 'target_pages'],
+        message:
+          "Target pages must be an array of 'all', 'home', 'properties', 'about', 'contact', or 'guides'.",
+      });
+    }
+  }
+
+  const hasStartsAt = payload.starts_at !== undefined && payload.starts_at !== null && payload.starts_at !== '';
+  const hasEndsAt = payload.ends_at !== undefined && payload.ends_at !== null && payload.ends_at !== '';
+  const startsAtMs = hasStartsAt ? parseValidIsoDate(payload.starts_at) : null;
+  const endsAtMs = hasEndsAt ? parseValidIsoDate(payload.ends_at) : null;
+
+  if (hasStartsAt && startsAtMs === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['payload', 'starts_at'],
+      message: 'Start date must be a valid ISO date.',
+    });
+  }
+
+  if (hasEndsAt && endsAtMs === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['payload', 'ends_at'],
+      message: 'End date must be a valid ISO date.',
+    });
+  }
+
+  if (startsAtMs !== null && endsAtMs !== null && endsAtMs <= startsAtMs) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['payload', 'ends_at'],
+      message: 'End date must be strictly later than start date.',
     });
   }
 }

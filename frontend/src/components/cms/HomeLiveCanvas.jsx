@@ -8,6 +8,7 @@ import {
   LiveCardControls,
   LiveSectionAddButton,
 } from '@/components/cms/LiveCmsPrimitives';
+import BannerControlsPanel from '@/components/cms/BannerControlsPanel';
 
 export default function HomeLiveCanvas({
   items = [],
@@ -21,12 +22,31 @@ export default function HomeLiveCanvas({
   const filterVisible = (type) =>
     items.filter((i) => i.content_type === type && (isEditing ? i.status !== 'ARCHIVED' : i.status === 'PUBLISHED'));
 
-  const banners = filterVisible('banner');
+  const sortByOrder = (list) =>
+    [...list].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+
+  const handleMoveItem = (list, idx, delta) => {
+    const targetIdx = idx + delta;
+    if (targetIdx < 0 || targetIdx >= list.length) return;
+    const current = list[idx];
+    const adjacent = list[targetIdx];
+    const currentOrder = current.sort_order ?? idx;
+    const targetOrder = adjacent.sort_order ?? targetIdx;
+    if (currentOrder === targetOrder) {
+      onUpdate(current.id, { sort_order: targetIdx });
+      onUpdate(adjacent.id, { sort_order: idx });
+    } else {
+      onUpdate(current.id, { sort_order: targetOrder });
+      onUpdate(adjacent.id, { sort_order: currentOrder });
+    }
+  };
+
+  const banners = sortByOrder(filterVisible('banner'));
   const partners = filterVisible('partner');
   const developers = partners.filter((p) => p.payload?.partner_type !== 'bank');
   const banks = partners.filter((p) => p.payload?.partner_type === 'bank');
   const awards = filterVisible('award');
-  const faqs = filterVisible('faq');
+  const faqs = sortByOrder(filterVisible('faq'));
 
   return (
     <div className="divide-y divide-[#E2E8F0] bg-[#F8FAFC]">
@@ -59,7 +79,7 @@ export default function HomeLiveCanvas({
           </p>
         ) : (
           <div className="space-y-3">
-            {banners.map((banner) => (
+            {banners.map((banner, idx) => (
               <div
                 key={banner.id}
                 className="rounded-xl bg-[#0F766E] text-white p-4 flex flex-col gap-3"
@@ -89,38 +109,50 @@ export default function HomeLiveCanvas({
                     item={banner}
                     onTogglePublish={onTogglePublish}
                     onRequestDelete={onRequestDelete}
+                    onMoveUp={() => handleMoveItem(banners, idx, -1)}
+                    onMoveDown={() => handleMoveItem(banners, idx, 1)}
+                    disableMoveUp={idx === 0}
+                    disableMoveDown={idx === banners.length - 1}
                   />
                 </div>
 
                 {isEditing && (
-                  <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-white/20 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="opacity-80">Button:</span>
-                      <LiveEditableText
-                        value={banner.payload?.cta_label || ''}
-                        placeholder="Button text"
-                        className="text-white border-white/40 bg-white/10 text-xs"
-                        onSave={(val) =>
-                          onUpdate(banner.id, {
-                            payload: { ...(banner.payload || {}), cta_label: val },
-                          })
-                        }
+                  <>
+                    <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-white/20 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="opacity-80">Button:</span>
+                        <LiveEditableText
+                          value={banner.payload?.cta_label || ''}
+                          placeholder="Button text"
+                          className="text-white border-white/40 bg-white/10 text-xs"
+                          onSave={(val) =>
+                            onUpdate(banner.id, {
+                              payload: { ...(banner.payload || {}), cta_label: val },
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="opacity-80">Link:</span>
+                        <LiveEditableText
+                          value={banner.payload?.cta_url || ''}
+                          placeholder="/properties"
+                          className="text-white border-white/40 bg-white/10 text-xs"
+                          onSave={(val) =>
+                            onUpdate(banner.id, {
+                              payload: { ...(banner.payload || {}), cta_url: val },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="text-[#1E293B]">
+                      <BannerControlsPanel
+                        banner={banner}
+                        onChange={(patch) => onUpdate(banner.id, patch)}
                       />
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="opacity-80">Link:</span>
-                      <LiveEditableText
-                        value={banner.payload?.cta_url || ''}
-                        placeholder="/properties"
-                        className="text-white border-white/40 bg-white/10 text-xs"
-                        onSave={(val) =>
-                          onUpdate(banner.id, {
-                            payload: { ...(banner.payload || {}), cta_url: val },
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
+                  </>
                 )}
 
                 {!isEditing && banner.payload?.cta_label && (
@@ -400,7 +432,7 @@ export default function HomeLiveCanvas({
           <p className="text-xs text-[#64748B]">No FAQs added yet.</p>
         ) : (
           <Accordion className="bg-white border border-[#E2E8F0] rounded-xl divide-y divide-[#E2E8F0]">
-            {faqs.map((faq) => (
+            {faqs.map((faq, idx) => (
               <AccordionItem key={faq.id} value={faq.id} className="px-4 py-2">
                 <div className="flex items-center justify-between gap-2">
                   <AccordionTrigger className="flex-1 text-left text-sm font-semibold text-[#1E293B]">
@@ -414,6 +446,10 @@ export default function HomeLiveCanvas({
                     item={faq}
                     onTogglePublish={onTogglePublish}
                     onRequestDelete={onRequestDelete}
+                    onMoveUp={() => handleMoveItem(faqs, idx, -1)}
+                    onMoveDown={() => handleMoveItem(faqs, idx, 1)}
+                    disableMoveUp={idx === 0}
+                    disableMoveDown={idx === faqs.length - 1}
                   />
                 </div>
                 <AccordionContent className="pt-2 pb-4 text-sm text-[#64748B]">

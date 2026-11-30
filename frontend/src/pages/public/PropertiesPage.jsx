@@ -25,6 +25,8 @@ import Button from '../../components/ui/core/Button';
 import { usePropertyFilterEngine, formatCompactPhp } from '../../hooks/usePropertyFilterEngine';
 import { propertyService } from '../../services/propertyService';
 import { getPropertyCoordinates } from '../../utils/propertyCoordinates';
+import { CmsPublicBanner } from '../../components/cms/CmsPublicSections';
+import { LiveEditProvider, LiveEditFloatingBar } from '../../components/cms/LiveCmsEditor';
 
 const AllFiltersDrawer = lazy(() => import('../../components/ui/modals/AllFiltersDrawer'));
 
@@ -385,6 +387,7 @@ export default function PropertiesPage() {
   }, []);
 
   return (
+    <LiveEditProvider>
     <div
       className="h-screen overflow-hidden w-full flex flex-col"
       style={{
@@ -399,6 +402,8 @@ export default function PropertiesPage() {
         className={`shrink-0 transition-all duration-300 ease-in-out ${isHeaderVisible ? 'h-16 md:h-20' : 'h-0'
           }`}
       />
+
+      <CmsPublicBanner pageKey="properties" placement="top_bar" />
 
       {/* Main Container */}
       <div className="flex-1 w-full px-3 sm:px-4 md:px-5 lg:px-6 flex flex-col overflow-hidden pb-3 min-h-0">
@@ -774,6 +779,9 @@ export default function PropertiesPage() {
           />
         </Suspense>
       )}
+
+      <LiveEditFloatingBar />
     </div>
+    </LiveEditProvider>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Home,
   Users,
@@ -10,13 +10,29 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  Monitor,
+  Tablet,
+  Smartphone,
+  Upload,
+  RotateCcw,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Skeleton } from '@/components/ui/skeleton';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '@/components/ui/alert-dialog';
 import cmsService from '@/services/cmsService';
 import { LiveEditProvider } from '@/components/cms/LiveCmsEditor';
+import LivePreviewFrame from '@/components/cms/LivePreviewFrame';
 import CmsDeleteDialog from '@/components/cms/CmsDeleteDialog';
 import HomeLiveCanvas from '@/components/cms/HomeLiveCanvas';
 import AboutLiveCanvas from '@/components/cms/AboutLiveCanvas';
@@ -30,13 +46,47 @@ const STUDIO_PAGES = [
   { id: 'guides', label: 'Guides', icon: BookOpen, urlHint: '/guides' },
 ];
 
+const VIEWPORT_OPTIONS = [
+  { id: 'desktop', label: 'Desktop', icon: Monitor },
+  { id: 'tablet', label: 'Tablet', icon: Tablet },
+  { id: 'mobile', label: 'Mobile', icon: Smartphone },
+];
+
+function applyDraftOverlay(item) {
+  const rawDraft = item?.payload?.draft;
+  if (!rawDraft || typeof rawDraft !== 'object') {
+    return item;
+  }
+
+  const { draft: _removed, ...basePayload } = item.payload || {};
+  const draftPayload =
+    rawDraft.payload && typeof rawDraft.payload === 'object' ? rawDraft.payload : {};
+
+  return {
+    ...item,
+    title: typeof rawDraft.title === 'string' ? rawDraft.title : item.title,
+    summary: rawDraft.summary !== undefined ? rawDraft.summary : item.summary,
+    body: rawDraft.body !== undefined ? rawDraft.body : item.body,
+    media_url: rawDraft.media_url !== undefined ? rawDraft.media_url : item.media_url,
+    payload: {
+      ...basePayload,
+      ...draftPayload,
+    },
+  };
+}
+
 export default function AdminCmsPage() {
   const [activePage, setActivePage] = useState('home');
   const [isEditMode, setIsEditMode] = useState(true);
+  const [previewMode, setPreviewMode] = useState('draft');
+  const [viewport, setViewport] = useState('desktop');
   const [contents, setContents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -58,6 +108,24 @@ export default function AdminCmsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const draftItems = useMemo(
+    () => contents.filter((item) => Boolean(item?.payload?.draft) || item.status === 'DRAFT'),
+    [contents]
+  );
+
+  const stagedDraftItems = useMemo(
+    () => contents.filter((item) => Boolean(item?.payload?.draft)),
+    [contents]
+  );
+
+  const previewContents = useMemo(
+    () =>
+      previewMode === 'draft'
+        ? contents.map(applyDraftOverlay)
+        : contents.filter((item) => item.status === 'PUBLISHED'),
+    [contents, previewMode]
+  );
 
   const handleCreate = async (payload) => {
     setSaving(true);
@@ -83,7 +151,41 @@ export default function AdminCmsPage() {
     setSaving(true);
     setError('');
     try {
-      const updated = await cmsService.updateContent(id, patch);
+      let apiPatch = patch;
+      const isStatusOnly =
+        Object.keys(patch || {}).length === 1 && Object.prototype.hasOwnProperty.call(patch, 'status');
+
+      if (previewMode === 'draft' && !isStatusOnly) {
+        const existing = contents.find((item) => item.id === id);
+        const existingPayload = existing?.payload || {};
+        const existingDraft =
+          existingPayload.draft && typeof existingPayload.draft === 'object'
+            ? existingPayload.draft
+            : {};
+
+        const { draft: _ignoreDraft, ...cleanPatchPayload } = patch?.payload || {};
+        const nextDraft = {
+          ...existingDraft,
+          ...patch,
+          ...(patch?.payload
+            ? {
+                payload: {
+                  ...(existingDraft.payload || {}),
+                  ...cleanPatchPayload,
+                },
+              }
+            : {}),
+        };
+
+        apiPatch = {
+          payload: {
+            ...existingPayload,
+            draft: nextDraft,
+          },
+        };
+      }
+
+      const updated = await cmsService.updateContent(id, apiPatch);
       if (updated) {
         setContents((prev) => prev.map((item) => (item.id === id ? updated : item)));
       } else {
@@ -104,6 +206,38 @@ export default function AdminCmsPage() {
     await handleUpdate(item.id, { status: nextStatus });
   };
 
+  const handlePublishDrafts = async () => {
+    if (draftItems.length === 0) return;
+    setSaving(true);
+    setError('');
+    try {
+      await Promise.all(draftItems.map((item) => cmsService.publishContent(item.id)));
+      await loadData();
+    } catch (err) {
+      setError(err?.message || err?.data?.error || 'Failed to publish drafts.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmDiscardDrafts = async () => {
+    if (stagedDraftItems.length === 0) {
+      setDiscardDialogOpen(false);
+      return;
+    }
+    setDiscarding(true);
+    setError('');
+    try {
+      await Promise.all(stagedDraftItems.map((item) => cmsService.discardDraft(item.id)));
+      await loadData();
+      setDiscardDialogOpen(false);
+    } catch (err) {
+      setError(err?.message || err?.data?.error || 'Failed to discard drafts.');
+    } finally {
+      setDiscarding(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -122,7 +256,7 @@ export default function AdminCmsPage() {
   const activePageMeta = STUDIO_PAGES.find((p) => p.id === activePage) || STUDIO_PAGES[0];
 
   const canvasProps = {
-    items: contents,
+    items: previewContents,
     onCreate: handleCreate,
     onUpdate: handleUpdate,
     onTogglePublish: handleTogglePublish,
@@ -135,8 +269,8 @@ export default function AdminCmsPage() {
   return (
     <div className="flex flex-col gap-6 font-sans w-full min-w-0 max-w-full p-4 md:p-6 lg:p-8 bg-[#F8FAFC] min-h-screen">
       {/* Top Live Studio Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white border border-[#E2E8F0] rounded-xl p-4 shadow-xs">
-        <Tabs value={activePage} onValueChange={setActivePage} className="w-full lg:w-auto">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[#FFFFFF] border border-[#E2E8F0] rounded-xl p-4 shadow-xs">
+        <Tabs value={activePage} onValueChange={setActivePage} className="w-full xl:w-auto">
           <TabsList className="bg-[#F1F5F9] border border-[#E2E8F0] p-1 flex-wrap h-auto">
             {STUDIO_PAGES.map((page) => {
               const Icon = page.icon;
@@ -165,6 +299,49 @@ export default function AdminCmsPage() {
             )}
           </div>
 
+          {/* Viewport Switcher */}
+          <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1">
+            {VIEWPORT_OPTIONS.map((option) => {
+              const Icon = option.icon;
+              const isActive = viewport === option.id;
+              return (
+                <Button
+                  key={option.id}
+                  type="button"
+                  size="sm"
+                  variant={isActive ? 'default' : 'ghost'}
+                  aria-label={option.label}
+                  aria-pressed={isActive}
+                  onClick={() => setViewport(option.id)}
+                  className={
+                    isActive
+                      ? 'h-8 px-2.5 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 text-xs'
+                      : 'h-8 px-2.5 text-[#64748B] hover:text-[#1E293B] gap-1.5 text-xs'
+                  }
+                >
+                  <Icon className="size-3.5" />
+                  <span className="hidden sm:inline">{option.label}</span>
+                </Button>
+              );
+            })}
+          </div>
+
+          {/* Draft Preview / Live View Toggle */}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-pressed={previewMode === 'draft'}
+            onClick={() =>
+              setPreviewMode((prev) => (prev === 'draft' ? 'published' : 'draft'))
+            }
+            className="h-9 px-3 border-[#E2E8F0] text-[#1E293B] hover:bg-[#F8FAFC] gap-1.5 text-xs"
+          >
+            <Eye className="size-3.5 text-[#0F766E]" />
+            <span>{previewMode === 'draft' ? 'Draft Preview' : 'Live View'}</span>
+          </Button>
+
+          {/* Edit / Visitor Mode Toggle */}
           <div className="inline-flex rounded-lg border border-[#E2E8F0] bg-[#F1F5F9] p-1">
             <Button
               type="button"
@@ -195,6 +372,33 @@ export default function AdminCmsPage() {
               <span>Preview as Visitor</span>
             </Button>
           </div>
+
+          {/* Draft Publish / Discard Actions */}
+          <div className="inline-flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={stagedDraftItems.length === 0 || saving || discarding}
+              onClick={() => setDiscardDialogOpen(true)}
+              className="h-9 px-3 border-[#E2E8F0] text-[#1E293B] hover:bg-[#F8FAFC] gap-1.5 text-xs"
+            >
+              <RotateCcw className="size-3.5" />
+              <span>Discard Drafts</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={draftItems.length === 0 || saving || discarding}
+              onClick={handlePublishDrafts}
+              className="h-9 px-3 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 text-xs"
+            >
+              <Upload className="size-3.5" />
+              <span>
+                Publish Drafts{draftItems.length > 0 ? ` (${draftItems.length})` : ''}
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -217,23 +421,11 @@ export default function AdminCmsPage() {
       )}
 
       {/* Framed Live Website Preview Canvas */}
-      <div className="rounded-xl border border-[#E2E8F0] bg-white shadow-xs overflow-hidden">
-        <div className="flex items-center justify-between gap-4 px-4 py-2.5 bg-[#F1F5F9] border-b border-[#E2E8F0]">
-          <div className="flex items-center gap-2">
-            <span className="size-2.5 rounded-full bg-red-400" />
-            <span className="size-2.5 rounded-full bg-amber-400" />
-            <span className="size-2.5 rounded-full bg-emerald-400" />
-            <span className="ml-2 text-xs font-medium text-[#64748B] bg-white border border-[#E2E8F0] rounded-md px-2.5 py-0.5">
-              humanshelter.ph{activePageMeta.urlHint}
-            </span>
-          </div>
-          <span className="text-xs text-[#64748B]">
-            {isEditMode
-              ? 'Click any dashed text or photo to edit directly on the page.'
-              : 'Visitor preview — hidden drafts and edit tools are concealed.'}
-          </span>
-        </div>
-
+      <LivePreviewFrame
+        viewport={viewport}
+        urlHint={activePageMeta.urlHint}
+        previewMode={previewMode}
+      >
         {loading ? (
           <div className="p-8 space-y-6">
             <Skeleton className="h-14 w-full rounded-xl" />
@@ -244,14 +436,60 @@ export default function AdminCmsPage() {
             </div>
           </div>
         ) : (
-          <LiveEditProvider forceAdmin editing={isEditMode} onEditingChange={setIsEditMode}>
+          <LiveEditProvider
+            forceAdmin
+            editing={isEditMode}
+            onEditingChange={setIsEditMode}
+            previewMode={previewMode}
+            onPreviewModeChange={setPreviewMode}
+            viewport={viewport}
+            onViewportChange={setViewport}
+          >
             {activePage === 'home' && <HomeLiveCanvas {...canvasProps} />}
             {activePage === 'about' && <AboutLiveCanvas {...canvasProps} />}
             {activePage === 'contact' && <ContactLiveCanvas {...canvasProps} />}
             {activePage === 'guides' && <GuidesLiveCanvas {...canvasProps} />}
           </LiveEditProvider>
         )}
-      </div>
+      </LivePreviewFrame>
+
+      {/* Discard Drafts Confirmation Dialog */}
+      <AlertDialog
+        open={discardDialogOpen}
+        onOpenChange={(open) => {
+          if (!discarding) {
+            setDiscardDialogOpen(open);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard staged drafts?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove {stagedDraftItems.length} staged draft{' '}
+              {stagedDraftItems.length === 1 ? 'change' : 'changes'} and restore the currently
+              published content. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={discarding}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={discarding}
+              onClick={(event) => {
+                event.preventDefault();
+                if (!discarding) {
+                  handleConfirmDiscardDrafts();
+                }
+              }}
+            >
+              {discarding && (
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+              )}
+              <span>Discard Drafts</span>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <CmsDeleteDialog
         item={deleteTarget}

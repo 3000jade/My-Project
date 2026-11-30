@@ -74,7 +74,7 @@ export default function Home() {
   return (
     <LiveEditProvider>
     <div ref={containerRef} className="w-full bg-[#F8FAFC] text-[#1E293B] font-sans relative selection:bg-[#FF8559] selection:text-[#1E293B] transition-colors duration-500">
-      <CmsPublicBanner />
+      <CmsPublicBanner pageKey="home" placement="top_bar" />
 
       {/* 1. HERO SECTION: BRAND SHOWCASE WITH FULL-WIDTH HOUSE & HYPER-DEPTH 2.5x PARALLAX */}
       <ListingHeroGallery
@@ -131,6 +131,8 @@ export default function Home() {
           <AwardsShowcase />
         </motion.div>
       </div>
+
+      <CmsPublicBanner pageKey="home" placement="mid_page" />
 
       {/* 10. CMS FEATURED COLLECTIONS & FAQS (Shown only when published) */}
       <CmsPublicCollectionsAndFaqs />

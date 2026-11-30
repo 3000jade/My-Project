@@ -11,6 +11,8 @@ import {
   X,
   Check,
   Image as ImageIcon,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -211,7 +213,15 @@ export function LiveEditableImage({
   );
 }
 
-export function LiveCardControls({ item, onTogglePublish, onRequestDelete }) {
+export function LiveCardControls({
+  item,
+  onTogglePublish,
+  onRequestDelete,
+  onMoveUp,
+  onMoveDown,
+  disableMoveUp = false,
+  disableMoveDown = false,
+}) {
   const { isEditing } = useLiveEdit();
   if (!isEditing || !item) return null;
 
@@ -219,6 +229,32 @@ export function LiveCardControls({ item, onTogglePublish, onRequestDelete }) {
 
   return (
     <div className="flex items-center gap-1.5">
+      {onMoveUp && (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          disabled={disableMoveUp}
+          onClick={() => onMoveUp(item)}
+          aria-label={`Move ${item.title} up`}
+          className="size-7 rounded-full border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#1E293B]"
+        >
+          <ArrowUp className="size-3.5" />
+        </Button>
+      )}
+      {onMoveDown && (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          disabled={disableMoveDown}
+          onClick={() => onMoveDown(item)}
+          aria-label={`Move ${item.title} down`}
+          className="size-7 rounded-full border-[#E2E8F0] bg-white text-[#64748B] hover:text-[#1E293B]"
+        >
+          <ArrowDown className="size-3.5" />
+        </Button>
+      )}
       <button
         type="button"
         onClick={() => onTogglePublish(item)}
