@@ -6,6 +6,7 @@ import type { ApiResponse } from '../types/api';
 
 export interface AuthenticatedRequest extends Request {
   user?: User;
+  sessionId?: string;
 }
 
 const AUTH_CACHE_TTL_MS = 30 * 1000; // 30-second short TTL cache to avoid 2 Supabase HTTP calls per request

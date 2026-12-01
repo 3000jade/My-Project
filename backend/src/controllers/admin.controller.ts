@@ -384,6 +384,19 @@ export class AdminController {
     }
   }
 
+  private static async resolveCurrentSessionId(req: AuthenticatedRequest): Promise<string | undefined> {
+    if (req.sessionId) return req.sessionId;
+    const authHeader = req.headers?.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1];
+      if (token) {
+        const current = await SessionService.getSessionByBearerAsync(token);
+        if (current?.id) return current.id;
+      }
+    }
+    return undefined;
+  }
+
   /**
    * GET /api/admin/sessions
    * System-wide session overview grouped by user with KPI summary, search, filters, and pagination
@@ -395,7 +408,7 @@ export class AdminController {
       const search = String(req.query.search || '').trim().toLowerCase();
       const roleFilter = String(req.query.role || 'all').trim().toLowerCase();
       const statusFilter = String(req.query.status || 'active').trim().toLowerCase();
-      const currentSessionId = req.sessionId;
+      const currentSessionId = await AdminController.resolveCurrentSessionId(req);
       const currentUserId = req.user?.id;
       const nowMs = Date.now();
 
@@ -582,10 +595,11 @@ export class AdminController {
       const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
       const actorId = req.user?.id || 'unknown-admin';
 
+      const currentSessionId = await AdminController.resolveCurrentSessionId(req);
       const result = await SessionService.revokeSessionAsAdminAsync({
         sessionId,
         actorId,
-        currentSessionId: req.sessionId,
+        currentSessionId,
         reasonNote,
       });
 
@@ -646,7 +660,8 @@ export class AdminController {
       const targetUserId = String(req.params.userId || '').trim();
       const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
       const actorId = req.user?.id || 'unknown-admin';
-      const excludeSessionId = targetUserId === actorId ? req.sessionId : undefined;
+      const currentSessionId = await AdminController.resolveCurrentSessionId(req);
+      const excludeSessionId = targetUserId === actorId ? currentSessionId : undefined;
 
       const result = await SessionService.revokeAllUserSessionsAsAdminAsync({
         targetUserId,
@@ -687,7 +702,7 @@ export class AdminController {
     try {
       const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
       const actorId = req.user?.id || 'unknown-admin';
-      const currentSessionId = req.sessionId || '';
+      const currentSessionId = (await AdminController.resolveCurrentSessionId(req)) || '';
 
       const result = await SessionService.revokeAllSessionsExceptAsync({
         excludeSessionId: currentSessionId,
