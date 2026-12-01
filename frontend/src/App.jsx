@@ -148,6 +148,12 @@ const AdminUsersPage = lazy(() => import('./pages/portals/super-admin/AdminUsers
 const AdminCmsPage = lazy(() => import('./pages/portals/super-admin/AdminCmsPage'));
 const AdminDataManagementPage = lazy(() => import('./pages/portals/super-admin/AdminDataManagementPage'));
 
+// Enterprise Scheduling Portal Pages (Staff Only)
+const SchedulingWorkspacePage = lazy(() => import('./pages/portals/scheduling/SchedulingWorkspacePage'));
+const SchedulingResourcesPage = lazy(() => import('./pages/portals/scheduling/SchedulingResourcesPage'));
+const SchedulingPoliciesPage = lazy(() => import('./pages/portals/scheduling/SchedulingPoliciesPage'));
+const AgentSchedulingAvailabilityPage = lazy(() => import('./pages/portals/scheduling/AgentSchedulingAvailabilityPage'));
+
 // Session Inactivity Watcher
 import SessionWatcher from './components/auth/SessionWatcher';
 
@@ -308,6 +314,8 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
+            <Route path="scheduling" element={<SchedulingWorkspacePage />} />
+            <Route path="scheduling/availability" element={<AgentSchedulingAvailabilityPage />} />
             <Route path="profile" element={<AgentProfile />} />
           </Route>
 
@@ -372,6 +380,9 @@ function AppRoutes() {
             <Route path="profile" element={<BrokerProfile />} />
             <Route path="subdivisions" element={<Navigate to="/broker/properties" replace />} />
             <Route path="subdivisions/:id/inventory" element={<BrokerSubdivisionInventory />} />
+            <Route path="scheduling" element={<SchedulingWorkspacePage />} />
+            <Route path="scheduling/resources" element={<SchedulingResourcesPage />} />
+            <Route path="scheduling/policies" element={<SchedulingPoliciesPage />} />
           </Route>
           {/* Fullscreen Subdivision Map Editor (Protected for Broker & Admin) */}
           <Route

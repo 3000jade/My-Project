@@ -17,6 +17,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Calendar,
+  CalendarClock,
+  Boxes,
+  SlidersHorizontal,
+  Clock,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import AuthContext from '../../context/AuthContext';
@@ -91,6 +95,14 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
       ],
     },
+    {
+      title: 'Scheduling',
+      items: [
+        { to: '/broker/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
+        { to: '/broker/scheduling/resources', label: 'Resources & Hours', icon: Boxes },
+        { to: '/broker/scheduling/policies', label: 'Rules & Buffers', icon: SlidersHorizontal },
+      ],
+    },
   ];
 
   const brokerSections = [
@@ -104,6 +116,14 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
         { to: '/broker/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
         { to: '/broker/agents', label: 'Agents', icon: Users },
+      ],
+    },
+    {
+      title: 'Scheduling',
+      items: [
+        { to: '/broker/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
+        { to: '/broker/scheduling/resources', label: 'Resources & Hours', icon: Boxes },
+        { to: '/broker/scheduling/policies', label: 'Rules & Buffers', icon: SlidersHorizontal },
       ],
     },
   ];
@@ -134,7 +154,18 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       ? adminSections
       : role === 'broker'
       ? brokerSections
-      : [{ title: 'Workspace', items: role === 'client' ? clientLinks : agentLinks }];
+      : role === 'agent'
+      ? [
+          { title: 'Workspace', items: agentLinks },
+          {
+            title: 'Scheduling',
+            items: [
+              { to: '/agent/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
+              { to: '/agent/scheduling/availability', label: 'My Hours & Blackouts', icon: Clock },
+            ],
+          },
+        ]
+      : [{ title: 'Workspace', items: clientLinks }];
 
   const roleLabel =
     role === 'admin'
