@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import WorkingHoursEditor from '@/components/scheduling/WorkingHoursEditor';
 import SchedulingErrorAlert from '@/components/scheduling/SchedulingErrorAlert';
 import { schedulingService } from '@/services/schedulingService';
@@ -74,16 +75,16 @@ export default function SchedulingResourcesPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="res-type">Type</Label>
-                <select
+                <NativeSelect
                   id="res-type"
                   value={resourceType}
                   onChange={(e) => setResourceType(e.target.value)}
-                  className="h-10 rounded-md border border-outline bg-surface px-4 text-sm"
+                  className="w-full"
                 >
                   {RESOURCE_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
+                    <NativeSelectOption key={t} value={t}>{t}</NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="res-tz">Timezone</Label>
@@ -103,17 +104,16 @@ export default function SchedulingResourcesPage() {
             </CardHeader>
             <CardContent className="p-4 flex flex-col gap-2">
               {resources.map((r) => (
-                <button
+                <Button
                   key={r.id}
                   type="button"
+                  variant={r.id === selectedId ? 'secondary' : 'outline'}
                   onClick={() => setSelectedId(r.id)}
-                  className={`flex items-center justify-between rounded-lg border p-4 text-left transition-colors ${
-                    r.id === selectedId ? 'border-primary bg-tertiary-container/40' : 'border-outline bg-surface'
-                  }`}
+                  className="h-auto w-full justify-between p-4 text-left"
                 >
                   <span className="text-sm font-medium text-on-surface">{r.name}</span>
                   <Badge variant="outline">{r.resource_type}</Badge>
-                </button>
+                </Button>
               ))}
             </CardContent>
           </Card>

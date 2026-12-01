@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Calendar } from '@/components/ui/calendar';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { schedulingService } from '@/services/schedulingService';
 import SchedulingErrorAlert from './SchedulingErrorAlert';
 
@@ -139,50 +140,50 @@ export default function SlotPickerPanel({ resources = [], onBooked }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="sched-resource">Resource</Label>
-            <select
+            <NativeSelect
               id="sched-resource"
               value={resourceId}
               onChange={(e) => setResourceId(e.target.value)}
-              className="h-10 rounded-md border border-outline bg-surface px-4 text-sm text-on-surface"
+              className="w-full"
             >
               {resources.map((r) => (
-                <option key={r.id} value={r.id}>
+                <NativeSelectOption key={r.id} value={r.id}>
                   {r.name} ({r.resource_type})
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="sched-duration">Duration</Label>
-            <select
+            <NativeSelect
               id="sched-duration"
               value={duration}
               onChange={(e) => setDuration(Number(e.target.value))}
-              className="h-10 rounded-md border border-outline bg-surface px-4 text-sm text-on-surface"
+              className="w-full"
             >
               {DURATIONS.map((mins) => (
-                <option key={mins} value={mins}>
+                <NativeSelectOption key={mins} value={mins}>
                   {mins} minutes
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="sched-timezone">Viewing Timezone</Label>
-            <select
+            <NativeSelect
               id="sched-timezone"
               value={timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="h-10 rounded-md border border-outline bg-surface px-4 text-sm text-on-surface"
+              className="w-full"
             >
               {TIMEZONES.map((tz) => (
-                <option key={tz.value} value={tz.value}>
+                <NativeSelectOption key={tz.value} value={tz.value}>
                   {tz.label}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 

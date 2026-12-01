@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import SchedulingErrorAlert from '@/components/scheduling/SchedulingErrorAlert';
 import { schedulingService } from '@/services/schedulingService';
 
@@ -106,16 +107,16 @@ export default function SchedulingPoliciesPage() {
               ))}
               <div className="flex flex-col gap-2">
                 <Label htmlFor="pol-interval">Slot Interval (minutes)</Label>
-                <select
+                <NativeSelect
                   id="pol-interval"
                   value={form.slot_interval_minutes}
                   onChange={(e) => setForm((prev) => ({ ...prev, slot_interval_minutes: Number(e.target.value) }))}
-                  className="h-10 rounded-md border border-outline bg-surface px-4 text-sm"
+                  className="w-full"
                 >
-                  <option value={15}>15 minutes</option>
-                  <option value={30}>30 minutes</option>
-                  <option value={60}>60 minutes</option>
-                </select>
+                  <NativeSelectOption value={15}>15 minutes</NativeSelectOption>
+                  <NativeSelectOption value={30}>30 minutes</NativeSelectOption>
+                  <NativeSelectOption value={60}>60 minutes</NativeSelectOption>
+                </NativeSelect>
               </div>
               <div className="md:col-span-3 flex items-center justify-between pt-4 border-t border-outline">
                 <span className="text-sm text-emerald-700" role="status">{savedMsg}</span>
