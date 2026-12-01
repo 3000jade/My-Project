@@ -5,7 +5,7 @@
 
 @theme {
   --color-primary: #0F766E;
-  --color-primary-hover: #115E59;
+  --color-primary-hover: color-mix(in oklch, var(--color-primary) 85%, black);
   --color-on-primary: #ffffff;
   --color-primary-container: #134E4A;
   --color-on-primary-container: #CCFBF1;
@@ -49,6 +49,8 @@
   --font-display: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-label: "Figtree Variable", "Inter", sans-serif;
+  --text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);
+  --text-h1--line-height: 2.25rem;
 
   /* 8-point control height & shell tokens (DESIGN.md Sections 4 & 5) */
   --control-height-sm: 2.5rem;      /* 40px */
@@ -74,12 +76,8 @@
     --font-display: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-label: "Figtree Variable", "Inter", sans-serif;
-  }
-
-  html,
-  body {
-    background-color: #F8FAFC;
-    color: #1E293B;
+  --text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);
+  --text-h1--line-height: 2.25rem;
   }
 
   html,
@@ -436,24 +434,24 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #0F172A;
+  --foreground: #F8FAFC;
+  --card: #1E293B;
+  --card-foreground: #F8FAFC;
+  --popover: #1E293B;
+  --popover-foreground: #F8FAFC;
+  --primary: #14B8A6;
+  --primary-foreground: #FFFFFF;
+  --secondary: #334155;
+  --secondary-foreground: #F8FAFC;
+  --muted: #334155;
+  --muted-foreground: #94A3B8;
+  --accent: #FF8559;
+  --accent-foreground: #FFFFFF;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: #334155;
+  --input: #334155;
+  --ring: #14B8A6;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -603,5 +601,20 @@
 @media (prefers-reduced-motion: reduce) {
   .skeleton-shimmer {
     animation: none;
+  }
+}
+
+/* Dynamic split-view map heights below the 64px header (DESIGN.md Sections 4 & 5) */
+.map-split-list {
+  max-height: clamp(28rem, calc(100vh - 10rem), 45rem);
+}
+
+.map-split-viewport {
+  height: clamp(26rem, calc(100vh - 12rem), 31.25rem);
+}
+
+@media (min-width: 1024px) {
+  .map-split-viewport {
+    height: clamp(28rem, calc(100vh - 10rem), 45rem);
   }
 }

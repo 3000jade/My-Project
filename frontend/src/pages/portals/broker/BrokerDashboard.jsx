@@ -38,10 +38,13 @@ import PageHeader from '../../../components/dashboard/PageHeader';
 import EmptyState from '../../../components/dashboard/EmptyState';
 import { MetricCardsSkeleton, TableSkeleton } from '../../../components/dashboard/skeletons';
 import { dashboardService, computeBrokerFallback } from '../../../services/dashboardService';
+import { useAuth } from '../../../context/AuthContext';
 
 const PREVIEW_LIMIT = 5;
 
 export default function BrokerDashboard() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [data, setData] = useState(() => computeBrokerFallback());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -98,22 +101,26 @@ export default function BrokerDashboard() {
       icon: ShieldAlert,
       iconClass: 'text-amber-600',
     },
-    {
-      key: 'inquiries',
-      label: 'New Inquiries',
-      count: newInquiries,
-      to: '/broker/inquiries',
-      icon: Mail,
-      iconClass: 'text-[#0F766E]',
-    },
-    {
-      key: 'tours',
-      label: 'Upcoming Tours',
-      count: upcomingAppointments,
-      to: '/broker/inquiries',
-      icon: CalendarCheck,
-      iconClass: 'text-blue-600',
-    },
+    ...(!isAdmin
+      ? [
+          {
+            key: 'inquiries',
+            label: 'New Inquiries',
+            count: newInquiries,
+            to: '/broker/inquiries',
+            icon: Mail,
+            iconClass: 'text-[#0F766E]',
+          },
+          {
+            key: 'tours',
+            label: 'Upcoming Tours',
+            count: upcomingAppointments,
+            to: '/broker/inquiries',
+            icon: CalendarCheck,
+            iconClass: 'text-blue-600',
+          },
+        ]
+      : []),
   ];
 
   const totalActionCount = actionItems.reduce((sum, item) => sum + item.count, 0);
@@ -230,13 +237,15 @@ export default function BrokerDashboard() {
               icon={Mail}
               footerText={`${totalInquiries} total inquiries`}
               actionSlot={
-                <Link
-                  to="/broker/inquiries"
-                  className="text-xs font-semibold text-[#0F766E] hover:underline inline-flex items-center gap-1 shrink-0"
-                >
-                  <span>Open inbox</span>
-                  <ArrowUpRight className="size-4" />
-                </Link>
+                !isAdmin ? (
+                  <Link
+                    to="/broker/inquiries"
+                    className="text-xs font-semibold text-[#0F766E] hover:underline inline-flex items-center gap-1 shrink-0"
+                  >
+                    <span>Open inbox</span>
+                    <ArrowUpRight className="size-4" />
+                  </Link>
+                ) : null
               }
             />
 

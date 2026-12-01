@@ -30,7 +30,7 @@ export function shouldDeliverInquiryEvent(
   subscriber: Pick<StreamSubscriber, 'userId' | 'role'>,
   payload: InquiryStreamPayload
 ): boolean {
-  if (subscriber.role === 'broker' || subscriber.role === 'admin') {
+  if (subscriber.role === 'broker') {
     return true;
   }
   if (subscriber.role === 'agent') {

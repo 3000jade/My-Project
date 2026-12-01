@@ -19,7 +19,6 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-import { mockProperties } from '../../mockData/mockProperties';
 import { propertyService, formatPropertyAddressHeading } from '../../services/propertyService';
 import { inquiryService } from '../../services/inquiryService';
 import useViewingList from '../../hooks/useViewingList';
@@ -57,21 +56,6 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
-function findLocalProperty(id) {
-  if (!id) return null;
-  return (
-    mockProperties.find(
-      (p) =>
-        String(p.id) === String(id) ||
-        p.ListingKey === id ||
-        p.listingKey === id ||
-        p.ListingId === id ||
-        p.listingId === id ||
-        p.ref_code === id
-    ) || null
-  );
-}
-
 function formatPhpCurrency(val) {
   if (val === undefined || val === null || val === '') return null;
   const num = typeof val === 'number' ? val : Number(String(val).replace(/[^0-9.-]+/g, ''));
@@ -108,14 +92,13 @@ export default function PropertyListingView() {
     if (passedProperty && (!id || String(passedProperty.id) === String(id))) {
       return passedProperty;
     }
-    return findLocalProperty(id);
+    return null;
   });
   const [isLoading, setIsLoading] = useState(() => {
     if (passedProperty && (!id || String(passedProperty.id) === String(id))) {
       return false;
     }
-    if (!id) return false;
-    return !findLocalProperty(id);
+    return Boolean(id);
   });
   const [loadError, setLoadError] = useState(null);
   const [isEnlargedMapOpen, setIsEnlargedMapOpen] = useState(false);
@@ -145,33 +128,25 @@ export default function PropertyListingView() {
       return;
     }
 
-    const localMatch = findLocalProperty(id);
-    if (localMatch) {
-      setProperty(localMatch);
-    }
-
-    if (!localMatch || !String(localMatch.id).startsWith('reso-fixture-')) {
-      try {
-        if (!localMatch) setIsLoading(true);
-        setLoadError(null);
-        const remoteData = await propertyService.getPropertyById(id, { publicView: 'true' });
-        if (remoteData) {
-          setProperty(remoteData);
-        } else if (!localMatch) {
-          setLoadError('The requested property listing could not be found.');
-        }
-      } catch (err) {
-        console.warn('[PropertyListingView] Remote fetch error:', err);
-        if (!localMatch) {
-          setLoadError('Could not load property details right now.');
-        }
-      } finally {
-        setIsLoading(false);
+    const hasPassed = Boolean(passedProperty && String(passedProperty.id) === String(id));
+    try {
+      if (!hasPassed) setIsLoading(true);
+      setLoadError(null);
+      const remoteData = await propertyService.getPropertyById(id, { publicView: 'true' });
+      if (remoteData) {
+        setProperty(remoteData);
+      } else if (!hasPassed) {
+        setLoadError('The requested property listing could not be found.');
       }
-    } else {
+    } catch (err) {
+      console.warn('[PropertyListingView] Remote fetch error:', err);
+      if (!hasPassed) {
+        setLoadError('Could not load property details right now.');
+      }
+    } finally {
       setIsLoading(false);
     }
-  }, [id]);
+  }, [id, passedProperty]);
 
   useEffect(() => {
     loadProperty();

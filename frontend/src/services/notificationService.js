@@ -152,12 +152,13 @@ export function formatNotificationTime(dateStr) {
 }
 
 export function getNotificationTargetPath(notification = {}, role = 'broker') {
-  const r = role === 'admin' ? 'broker' : role;
+  const isAdmin = role === 'admin';
+  const r = isAdmin ? 'broker' : role;
   const type = String(notification.type || '').toLowerCase();
-  if (type === 'inquiry') return `/${r}/inquiries`;
-  if (type === 'appointment') return `/${r}/inquiries`;
+  if (type === 'inquiry') return isAdmin ? '/broker/dashboard' : `/${r}/inquiries`;
+  if (type === 'appointment') return isAdmin ? '/broker/dashboard' : `/${r}/inquiries`;
   if (type === 'verification') return r === 'broker' ? '/broker/agents' : `/${r}/profile`;
-  if (type === 'sale') return r === 'client' ? '/client/dashboard' : `/${r}/sales`;
+  if (type === 'sale') return r === 'broker' ? '/broker/sales' : `/${r}/dashboard`;
   return `/${r}/dashboard`;
 }
 

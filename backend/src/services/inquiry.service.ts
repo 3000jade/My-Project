@@ -246,7 +246,7 @@ export class InquiryService {
       throw new Error('Access denied: Authentication is required to view inquiry details.');
     }
 
-    if (requesterRole === 'broker' || requesterRole === 'admin') {
+    if (requesterRole === 'broker') {
       return;
     }
 
@@ -268,7 +268,10 @@ export class InquiryService {
       if (!ownerId && !emailMatch) {
         throw new Error('Access denied: You are not authorized to view this inquiry.');
       }
+      return;
     }
+
+    throw new Error('Access denied: Your role is not authorized to view inquiry details.');
   }
 
   /**

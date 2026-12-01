@@ -1,5 +1,24 @@
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 
+const DEMO_EMAILS = new Set([
+  'admin@pt.com',
+  'broker@pt.com',
+  'agent@pt.com',
+  'client@pt.com',
+]);
+
+async function listAllAuthUsers() {
+  const all: any[] = [];
+  for (let page = 1; ; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const batch = data?.users || [];
+    all.push(...batch);
+    if (batch.length < 1000) break;
+  }
+  return all;
+}
+
 async function main() {
   console.log('================================================================');
   console.log('   Human Shelter Realty | User Accounts Cleanup Tool            ');
@@ -10,21 +29,21 @@ async function main() {
     process.exit(1);
   }
 
-  // 1. Fetch Supabase Auth users
-  const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.listUsers();
-  if (authErr) {
+  // 1. Fetch all Supabase Auth users
+  let users: any[];
+  try {
+    users = await listAllAuthUsers();
+  } catch (authErr: any) {
     console.error('❌ Failed to fetch users:', authErr.message);
     process.exit(1);
   }
-
-  const users = authData?.users || [];
   console.log(`Total Supabase Auth Accounts Found: ${users.length}\n`);
 
   // 2. Fetch Profiles
-  const { data: profiles, error: profErr } = await supabaseAdmin.from('profiles').select('*');
+  const { data: profiles } = await supabaseAdmin.from('profiles').select('*');
   const profileMap = new Map((profiles || []).map((p: any) => [p.id, p]));
 
-  const brokersToKeep: any[] = [];
+  const accountsToKeep: any[] = [];
   const usersToDelete: any[] = [];
 
   for (const u of users) {
@@ -32,16 +51,12 @@ async function main() {
     const role = (u.user_metadata?.role || profile?.role || '').toLowerCase();
     const email = (u.email || '').toLowerCase();
 
-    // Check if user is a broker or admin
-    // Note: Do not match '@luxurybrokerage.ph' domain as those are agent candidate test accounts
-    const isBroker = role === 'broker' || role === 'admin' || email === 'broker@pt.com';
-
-    if (isBroker) {
-      brokersToKeep.push({
+    if (DEMO_EMAILS.has(email)) {
+      accountsToKeep.push({
         id: u.id,
         email: u.email,
-        role: role || 'broker',
-        fullName: u.user_metadata?.full_name || profile?.full_name || 'Broker',
+        role: role || 'user',
+        fullName: u.user_metadata?.full_name || profile?.full_name || 'Demo User',
       });
     } else {
       usersToDelete.push({
@@ -53,11 +68,11 @@ async function main() {
     }
   }
 
-  console.log('🛡️  ACCOUNTS TO PRESERVE (BROKERS / ADMINS):');
-  if (brokersToKeep.length === 0) {
+  console.log('🛡️  ACCOUNTS TO PRESERVE (4 DEMO ACCOUNTS):');
+  if (accountsToKeep.length === 0) {
     console.log(' (None detected)');
   } else {
-    brokersToKeep.forEach((b) => {
+    accountsToKeep.forEach((b) => {
       console.log(` • [PRESERVE] ${b.email} | Role: ${b.role} | ID: ${b.id}`);
     });
   }
@@ -124,7 +139,7 @@ async function main() {
 
   console.log('================================================================');
   console.log(`Cleanup Complete! ${deletedCount} user(s) removed.`);
-  console.log(`Preserved ${brokersToKeep.length} broker account(s).`);
+  console.log(`Preserved ${accountsToKeep.length} demo account(s).`);
   console.log('================================================================\n');
 }
 

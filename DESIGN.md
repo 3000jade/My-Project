@@ -1,6 +1,6 @@
 # DESIGN.md — Human Shelter Realty Design System
 
-> **Stack:** React 19 · Tailwind CSS v4 (`@tailwindcss/vite`) · shadcn/ui · Mantine v9  
+> **Stack:** React 19 · Tailwind CSS v4 (`@tailwindcss/vite`) · shadcn/ui  
 > **Source of Truth:** [`frontend/src/index.css`](./frontend/src/index.css)
 
 ---
@@ -63,7 +63,7 @@ All tokens map directly to `@theme` variables in [`frontend/src/index.css`](./fr
 | Role | Size (`rem` / `px`) | Line Height | Weight | Tracking | Tailwind Classes | Usage |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Display / Hero** | `2.25rem` (`36px`) | `2.75rem` (`44px`) | `700` (Bold) | `-0.025em` | `text-3xl sm:text-4xl font-bold tracking-tight` | Public hero declarations, primary page headers |
-| **Heading H1** | `1.75rem` (`28px`) | `2.25rem` (`36px`) | `700` (Bold) | `-0.02em` | `text-2xl sm:text-[28px] font-bold tracking-tight` | Portal workspace titles, major section headers |
+| **Heading H1** | `1.5rem–1.75rem` (`24px–28px`) | `2.25rem` (`36px`) | `700` (Bold) | `-0.02em` | `text-h1 font-bold tracking-tight` | Portal workspace titles, major section headers |
 | **Heading H2** | `1.25rem` (`20px`) | `1.75rem` (`28px`) | `600` (SemiBold) | `-0.015em` | `text-xl font-semibold tracking-tight` | Card headers, modal titles, wizard step titles |
 | **Subhead H3** | `1.0rem` (`16px`) | `1.5rem` (`24px`) | `600` (SemiBold) | `-0.01em` | `text-base font-semibold` | Form section titles, group headers |
 | **Body Default** | `0.875rem` (`14px`) | `1.25rem` (`20px`) | `400` / `500` | `0em` | `text-sm font-normal` | Primary interface copy, table cells, form inputs |

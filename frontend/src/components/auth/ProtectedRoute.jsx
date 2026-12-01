@@ -6,9 +6,9 @@ import AuthGuard from './AuthGuard';
  * Evaluates authentication state and enforces Role-Based Access Control (RBAC).
  * Redirects unauthorized users to /unauthorized.
  */
-export default function ProtectedRoute({ allowedRoles = [], children }) {
+export default function ProtectedRoute({ allowedRoles = [], strictRole = false, children }) {
   return (
-    <AuthGuard allowedRoles={allowedRoles} unauthorizedRedirect="/unauthorized">
+    <AuthGuard allowedRoles={allowedRoles} strictRole={strictRole} unauthorizedRedirect="/unauthorized">
       {children}
     </AuthGuard>
   );

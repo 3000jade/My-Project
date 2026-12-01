@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Building2, CheckCircle2, Plus, RotateCw, Edit3, ExternalLink,
-  MapPin, Maximize2, Bed, Bath, Copy, MoreVertical, ChevronRight,
-  Search, X, SlidersHorizontal, AlertCircle, Home,
+  Building2, CheckCircle2, Plus, RotateCw, Edit3,
+  MapPin, Maximize2, Bed, Bath, Copy, MoreVertical,
+  Search, X, SlidersHorizontal, AlertCircle,
   List, LayoutGrid, Map as MapIcon, Archive, Trash2, RotateCcw, UserCheck, History
 } from 'lucide-react';
 import { GooglePropertyMap } from '../../../components/ui/map';
@@ -25,9 +25,8 @@ import agentService from '../../../services/agentService';
 import auditService from '../../../services/auditService';
 import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../utils/cn';
-import { Badge } from '../../../components/ui/badge';
 import { Button, buttonVariants } from '../../../components/ui/button';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription, DrawerFooter, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
+import { Card, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from '../../../components/ui/empty';
 import { Spinner } from '../../../components/ui';
 import { TableSkeleton, CardGridSkeleton } from '../../../components/dashboard/skeletons';
@@ -95,11 +94,11 @@ function PropertyThumbnail({ image, title }) {
 
   return (
     <div
-      className="w-14 h-10 rounded-md bg-slate-100 overflow-hidden border border-[#E2E8F0] shrink-0 shadow-2xs flex items-center justify-center"
+      className="w-16 h-12 rounded-md bg-slate-100 overflow-hidden border border-[#E2E8F0] shrink-0 shadow-2xs flex items-center justify-center"
       aria-label={showPlaceholder ? "No image available" : (title || "Property photo")}
     >
       {showPlaceholder ? (
-        <Building2 className="w-5 h-5 text-slate-400" aria-hidden="true" />
+        <Building2 className="w-6 h-6 text-slate-400" aria-hidden="true" />
       ) : (
         <img
           src={image}
@@ -945,25 +944,25 @@ export default function BrokerProperties() {
       id: 'property',
       header: "Property",
       sortKey: 'title',
-      className: "min-w-[280px]",
+      className: "min-w-[300px]",
       render: (row) => {
         const title = formatPropertyDeveloperName(row, 'Independent Developer');
         const rawKey = row.listing_key || row.listingKey;
         const listingCode = row.listing_id || row.listingId || (rawKey ? `ID: ${rawKey}` : (row.id ? `ID: ${row.id}` : 'Not provided'));
         const thumbnailImg = row.mainImage || (Array.isArray(row.images) && row.images.length > 0 ? row.images[0] : null) || row.thumbnail || row.image || (Array.isArray(row.property_images) && row.property_images[0] ? (row.property_images[0].imageUrl || row.property_images[0].image_url) : null);
         return (
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             <PropertyThumbnail image={thumbnailImg} title={title} />
             <div className="min-w-0 flex-1">
               <span
                 data-testid="datatable-developer-name"
-                className="font-semibold text-[#1E293B] block truncate text-xs hover:text-[#0F766E] transition-colors"
+                className="font-semibold text-[#1E293B] block truncate text-sm hover:text-[#0F766E] transition-colors"
                 title={title}
               >
                 {title}
               </span>
               <span
-                className="text-[11px] text-[#64748B] font-mono block mt-0.5 truncate"
+                className="text-xs text-[#64748B] font-sans tabular-nums block mt-0.5 truncate"
                 title={listingCode}
               >
                 {listingCode}
@@ -976,23 +975,23 @@ export default function BrokerProperties() {
     {
       id: 'location',
       header: "Location",
-      className: "min-w-[190px]",
+      className: "min-w-[200px]",
       render: (row) => {
         const primaryLoc = row.city || row.subdivision_name || row.address || row.location || "Location not provided";
         const secondaryLoc = row.state_or_province || (row.city && row.address && row.address !== row.city ? row.address : null);
         return (
-          <div className="flex items-start gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2">
+            <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0">
               <p
-                className="text-xs text-[#1E293B] font-medium leading-snug truncate"
+                className="text-sm text-[#1E293B] font-medium leading-snug truncate"
                 title={primaryLoc}
               >
                 {primaryLoc}
               </p>
               {secondaryLoc && (
                 <p
-                  className="text-[11px] text-[#64748B] leading-tight truncate"
+                  className="text-xs text-[#64748B] leading-tight truncate mt-0.5"
                   title={secondaryLoc}
                 >
                   {secondaryLoc}
@@ -1006,23 +1005,23 @@ export default function BrokerProperties() {
     {
       id: 'property_type',
       header: "Property Type",
-      className: "min-w-[150px]",
+      className: "min-w-[165px]",
       render: (row) => {
         const type = row.property_type || row.propertyType || "Type not provided";
         const subtype = row.property_sub_type || row.propertySubType || null;
         return (
-          <div className="flex items-start gap-1.5">
-            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2">
+            <Building2 className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0">
               <p
-                className="text-xs text-[#1E293B] font-medium leading-snug truncate"
+                className="text-sm text-[#1E293B] font-medium leading-snug truncate"
                 title={type}
               >
                 {type}
               </p>
               {subtype && (
                 <p
-                  className="text-[11px] text-[#64748B] leading-tight truncate"
+                  className="text-xs text-[#64748B] leading-tight truncate mt-0.5"
                   title={subtype}
                 >
                   {subtype}
@@ -1036,7 +1035,7 @@ export default function BrokerProperties() {
     {
       id: 'specs',
       header: "Specs",
-      className: "min-w-[130px] text-xs",
+      className: "min-w-[145px] text-sm",
       render: (row) => {
         const rawArea = row.livingArea ?? row.living_area ?? row.sqft ?? row.specs?.livingArea;
         const hasArea = rawArea !== null && rawArea !== undefined && rawArea !== '';
@@ -1056,17 +1055,17 @@ export default function BrokerProperties() {
 
         return (
           <div>
-            <div className="flex items-center gap-1 font-mono text-xs text-[#1E293B]" title={`Floor Area: ${areaDisplay}`}>
-              <Maximize2 className="w-3 h-3 text-slate-400" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 font-sans tabular-nums text-sm text-[#1E293B]" title={`Floor Area: ${areaDisplay}`}>
+              <Maximize2 className="w-4 h-4 text-slate-400" aria-hidden="true" />
               <span>{areaDisplay}</span>
             </div>
-            <div className="flex items-center gap-2.5 text-[11px] text-[#64748B] mt-0.5">
+            <div className="flex items-center gap-3 text-xs text-[#64748B] mt-1 tabular-nums">
               <span className="flex items-center gap-1" title={`Bedrooms: ${bedsDisplay}`} aria-label={`Bedrooms: ${bedsDisplay}`}>
-                <Bed className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                <Bed className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span>{bedsDisplay}</span>
               </span>
               <span className="flex items-center gap-1" title={`Bathrooms: ${bathsDisplay}`} aria-label={`Bathrooms: ${bathsDisplay}`}>
-                <Bath className="w-3 h-3 text-slate-400" aria-hidden="true" />
+                <Bath className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
                 <span>{bathsDisplay}</span>
               </span>
             </div>
@@ -1078,7 +1077,7 @@ export default function BrokerProperties() {
       id: 'price',
       header: "Price",
       sortKey: 'price',
-      className: "min-w-[130px] text-xs",
+      className: "min-w-[145px] text-sm",
       render: (row) => {
         const rawPrice = row.price_raw ?? (typeof row.price === 'number' ? row.price : null);
         const hasValidPrice = rawPrice !== null && rawPrice !== undefined && Number(rawPrice) > 0;
@@ -1091,11 +1090,11 @@ export default function BrokerProperties() {
 
         return (
           <div>
-            <span className="font-bold text-[#0F766E] block text-xs font-mono truncate" title={formatted}>
+            <span className="font-bold text-[#0F766E] block text-sm font-sans tabular-nums truncate" title={formatted}>
               {formatted}
             </span>
             {hasAssocFee ? (
-              <span className="text-[10px] text-[#64748B] block truncate" title={`+₱${Number(assocFee).toLocaleString()}/mo HOA`}>
+              <span className="text-xs text-[#64748B] tabular-nums block truncate mt-0.5" title={`+₱${Number(assocFee).toLocaleString()}/mo HOA`}>
                 +₱{Number(assocFee).toLocaleString()}/mo HOA
               </span>
             ) : null}
@@ -1106,7 +1105,7 @@ export default function BrokerProperties() {
     {
       id: 'assigned_agent',
       header: "Assigned Agent",
-      className: "min-w-[155px]",
+      className: "min-w-[175px]",
       render: (row) => {
         const agentName = resolveAssignedAgentName(row);
         const asg = String(row.assignment_status || row.assignmentStatus || '').toUpperCase();
@@ -1123,29 +1122,30 @@ export default function BrokerProperties() {
           navigate(`/broker/properties/${row.id || row.listingKey}/edit?step=5`);
         };
         return (
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={goToAgentAssignment}
-            className="flex items-center gap-2 min-w-0 text-left rounded-lg px-1.5 py-1 -mx-1.5 hover:bg-[#F0FDFA] transition-colors cursor-pointer"
+            className="h-auto flex items-center justify-start gap-2.5 min-w-0 text-left rounded-lg px-2 py-1.5 -mx-2 hover:bg-teal-50 font-normal"
             title="Open agent assignment in Step 5"
           >
             {agentName ? (
               <>
-                <span className="size-6 rounded-full bg-[#F0FDFA] border border-[#0F766E]/20 text-[#0F766E] text-[10px] font-bold flex items-center justify-center shrink-0">
+                <span className="size-8 rounded-full bg-teal-50 border border-primary/20 text-primary text-xs font-bold flex items-center justify-center shrink-0">
                   {initials || 'AG'}
                 </span>
                 <div className="min-w-0">
-                  <span className="text-xs font-medium text-[#1E293B] truncate block max-w-[110px]" title={agentName}>
+                  <span className="text-sm font-medium text-on-surface truncate block max-w-32" title={agentName}>
                     {agentName}
                   </span>
                   {asg === 'PENDING_CONFIRMATION' && (
-                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 leading-none">
+                    <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200 leading-none">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                       Awaiting
                     </span>
                   )}
                   {asg === 'REJECTED' && (
-                    <span className="inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-red-50 text-red-700 border border-red-200 leading-none">
+                    <span className="inline-flex items-center gap-1 mt-0.5 px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200 leading-none">
                       <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                       Declined
                     </span>
@@ -1153,37 +1153,39 @@ export default function BrokerProperties() {
                 </div>
               </>
             ) : (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
                 No agent assigned
               </span>
             )}
-          </button>
+          </Button>
         );
       }
     },
     {
       id: 'status',
       header: "Status",
-      className: "min-w-[130px]",
+      className: "min-w-[145px]",
       render: (row) => {
         const displayStatus = getBrokerDisplayStatus(row);
         const cfg = BROKER_STATUS_STYLES[displayStatus] || BROKER_STATUS_STYLES.PUBLISHED;
 
         return (
           <div className="flex items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${cfg.pill}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
+              <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
               {cfg.label}
             </span>
             {displayStatus === 'PENDING_APPROVAL' && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={(e) => handleInlineApprove(e, row)}
-                className="text-[10px] font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
+                className="h-auto text-xs font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 px-2.5 py-1 rounded-md"
                 title="Approve and publish"
               >
                 Approve
-              </button>
+              </Button>
             )}
           </div>
         );
@@ -1193,7 +1195,7 @@ export default function BrokerProperties() {
       id: 'date_added',
       header: "Date Added",
       sortKey: 'date',
-      className: "min-w-[140px]",
+      className: "min-w-[155px]",
       render: (row) => {
         const rawDate = row.created_at || row.createdAt;
         const calDate = formatPhilippineCalendarDate(rawDate);
@@ -1202,8 +1204,9 @@ export default function BrokerProperties() {
 
         const isHighlighted = activityBadge === 'NEW' || activityBadge === 'EDITED';
         return (
-          <button
+          <Button
             type="button"
+            variant="ghost"
             data-testid={`date-added-btn-${row.id || row.listingKey}`}
             data-highlighted={isHighlighted ? activityBadge.toLowerCase() : 'false'}
             onClick={(e) => {
@@ -1211,9 +1214,9 @@ export default function BrokerProperties() {
               handleOpenAuditModal(row, activityBadge);
             }}
             className={cn(
-              'text-left rounded-lg px-2 py-1 -mx-2 transition-colors cursor-pointer flex flex-col gap-0.5 border',
+              'h-auto text-left rounded-lg px-2.5 py-1.5 -mx-2.5 flex flex-col items-start gap-0.5 border font-normal',
               activityBadge === 'NEW'
-                ? 'bg-[#F0FDFA] border-[#0F766E]/30 hover:bg-[#CCFBF1]/60'
+                ? 'bg-teal-50 border-primary/30 hover:bg-tertiary-container/60'
                 : activityBadge === 'EDITED'
                   ? 'bg-amber-50 border-amber-200 hover:bg-amber-100/70'
                   : 'border-transparent hover:bg-slate-50'
@@ -1223,38 +1226,38 @@ export default function BrokerProperties() {
             <div className="flex items-center gap-1.5">
               <span
                 className={cn(
-                  'text-xs font-medium leading-snug',
+                  'text-sm font-medium leading-snug',
                   activityBadge === 'NEW'
-                    ? 'text-[#0F766E] font-semibold'
+                    ? 'text-primary font-semibold'
                     : activityBadge === 'EDITED'
                       ? 'text-amber-900 font-semibold'
-                      : 'text-[#1E293B]'
+                      : 'text-on-surface'
                 )}
               >
                 {calDate}
               </span>
               {activityBadge === 'NEW' && (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white text-[#0F766E] border border-[#0F766E]/25">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-surface text-primary border border-primary/25">
                   New
                 </span>
               )}
               {activityBadge === 'EDITED' && (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white text-amber-800 border border-amber-300">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-surface text-amber-800 border border-amber-300">
                   Edited
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-[#64748B] leading-tight">
+            <span className="text-xs text-on-surface-variant leading-tight">
               {relDate}
             </span>
-          </button>
+          </Button>
         );
       }
     },
     {
       id: 'actions',
       header: "Actions",
-      className: "w-14 text-center",
+      className: "w-16 text-center",
       render: (row) => {
         const displayStatus = getBrokerDisplayStatus(row);
         const isArchived = displayStatus !== 'DRAFT' && (
@@ -1267,24 +1270,26 @@ export default function BrokerProperties() {
           <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button
+                <Button
                   type="button"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-[#1E293B] hover:bg-slate-100 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 rounded-lg text-slate-400 hover:text-on-surface hover:bg-slate-100"
                   title="More options"
                   aria-label={`More options for ${row.title || 'property'}`}
                 >
-                  <MoreVertical className="w-4 h-4" />
-                </button>
+                  <MoreVertical className="w-5 h-5" />
+                </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48 p-1 rounded-xl border border-[#E2E8F0] bg-white shadow-lg text-xs z-30 font-sans">
+              <DropdownMenuContent align="end" className="w-52 p-1 rounded-xl border border-[#E2E8F0] bg-white shadow-lg text-sm z-30 font-sans">
                 <DropdownMenuItem
                   onClick={() => {
                     dismissActivityBadge(row);
                     navigate(`/broker/properties/${row.id || row.listingKey}/edit`);
                   }}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
                 >
-                  <Edit3 className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <Edit3 className="w-4 h-4 text-[#0F766E]" />
                   <span>Edit Property</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -1292,48 +1297,48 @@ export default function BrokerProperties() {
                     setReassignProp(row);
                     setIsReassignModalOpen(true);
                   }}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
                 >
-                  <UserCheck className="w-3.5 h-3.5 text-[#0F766E]" />
-                  <span>Assign / Reassign Agent</span>
+                  <UserCheck className="w-4 h-4 text-primary" />
+                  <span>{(row.agent_id || row.agentId || row.agentName) ? 'Reassign Agent' : 'Assign Agent'}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={(e) => handleDuplicate(e, row)}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
                 >
-                  <Copy className="w-3.5 h-3.5 text-[#64748B]" />
+                  <Copy className="w-4 h-4 text-[#64748B]" />
                   <span>Duplicate Property</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => handleOpenAuditModal(row)}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
                 >
-                  <History className="w-3.5 h-3.5 text-[#0F766E]" />
+                  <History className="w-4 h-4 text-[#0F766E]" />
                   <span>Audit Trail</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1 bg-[#E2E8F0]" />
                 {isArchived ? (
                   <DropdownMenuItem
                     onClick={() => handleReactivateClick(row)}
-                    className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
+                    className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-emerald-600" />
+                    <RotateCcw className="w-4 h-4 text-emerald-600" />
                     <span>Reactivate Listing</span>
                   </DropdownMenuItem>
                 ) : (
                   <DropdownMenuItem
                     onClick={() => handleArchiveClick(row)}
-                    className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer transition-colors"
+                    className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 rounded-lg cursor-pointer transition-colors"
                   >
-                    <Archive className="w-3.5 h-3.5 text-amber-600" />
+                    <Archive className="w-4 h-4 text-amber-600" />
                     <span>Archive Listing</span>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem
                   onClick={() => handleDeleteClick(row)}
-                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                  <Trash2 className="w-4 h-4 text-red-600" />
                   <span>Delete Property</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -1352,17 +1357,17 @@ export default function BrokerProperties() {
   const proposalColumns = [
     {
       header: "Target Property",
-      className: "min-w-[240px]",
+      className: "min-w-[260px]",
       render: (row) => {
         const propTitle = row.property?.title || row.original_snapshot?.title || 'Listing Proposal';
         const propId = row.property_id || row.propertyId;
         return (
           <div>
-            <span className="font-semibold text-[#1E293B] block truncate text-xs hover:text-[#0F766E] transition-colors">
+            <span className="font-semibold text-[#1E293B] block truncate text-sm hover:text-[#0F766E] transition-colors">
               {propTitle}
             </span>
-            <span className="text-[11px] text-[#64748B] font-mono block mt-0.5">
-              ID: {propId ? String(propId).slice(0, 8) : 'â€”'}
+            <span className="text-xs text-[#64748B] font-sans tabular-nums block mt-0.5">
+              ID: {propId ? String(propId).slice(0, 8) : '—'}
             </span>
           </div>
         );
@@ -1370,17 +1375,17 @@ export default function BrokerProperties() {
     },
     {
       header: "Proposing Agent",
-      className: "min-w-[180px]",
+      className: "min-w-[200px]",
       render: (row) => {
         const agent = row.agent || {};
         return (
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-full bg-[#0F766E]/10 text-[#0F766E] flex items-center justify-center font-bold text-xs shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="size-8 rounded-full bg-[#0F766E]/10 text-[#0F766E] flex items-center justify-center font-bold text-xs shrink-0">
               {agent.full_name ? agent.full_name.slice(0, 2).toUpperCase() : 'AG'}
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#1E293B] truncate">{agent.full_name || 'Assigned Agent'}</p>
-              <p className="text-[10px] text-[#64748B] truncate">{agent.email || ''}</p>
+              <p className="text-sm font-semibold text-[#1E293B] truncate">{agent.full_name || 'Assigned Agent'}</p>
+              <p className="text-xs text-[#64748B] truncate">{agent.email || ''}</p>
             </div>
           </div>
         );
@@ -1388,14 +1393,14 @@ export default function BrokerProperties() {
     },
     {
       header: "Changed Fields",
-      className: "min-w-[180px]",
+      className: "min-w-[200px]",
       render: (row) => {
         const changes = row.proposed_changes || {};
         const keys = Object.keys(changes);
         return (
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {keys.map((k) => (
-              <span key={k} className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#FF8559]/10 text-[#FF8559] border border-[#FF8559]/20">
+              <span key={k} className="px-2 py-0.5 rounded text-xs font-sans bg-[#FF8559]/10 text-[#FF8559] border border-[#FF8559]/20">
                 {k}
               </span>
             ))}
@@ -1405,23 +1410,23 @@ export default function BrokerProperties() {
     },
     {
       header: "Submitted",
-      className: "min-w-[120px] text-xs font-mono text-[#64748B]",
+      className: "min-w-[130px] text-sm font-sans text-[#64748B]",
       render: (row) => formatPhilippineRelativeTime(row.created_at)
     },
     {
       header: "Review Actions",
-      className: "text-right min-w-[140px]",
+      className: "text-right min-w-[160px]",
       render: (row) => (
-        <button
+        <Button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
             setSelectedProposal(row);
           }}
-          className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+          className="px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-on-primary text-sm font-semibold shadow-2xs"
         >
-          Review & Compare
-        </button>
+          Review &amp; Compare
+        </Button>
       )
     }
   ];
@@ -1436,66 +1441,76 @@ export default function BrokerProperties() {
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>{error}</span>
           </div>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={() => fetchProperties()}
-            className="font-bold underline uppercase tracking-wider hover:text-amber-900 cursor-pointer"
+            className="h-auto p-0 font-bold underline uppercase tracking-wider text-amber-800 hover:text-amber-900"
           >
             Retry Connection
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Action Button Cluster */}
       <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-2 sm:gap-2.5 w-full">
         {/* Segmented View Mode Controls */}
-        <div className="inline-flex items-center p-1 bg-slate-100 rounded-lg border border-[#E2E8F0]" role="group" aria-label="View switcher">
-          <button
+        <div className="inline-flex items-center p-1 bg-surface-variant rounded-lg border border-outline" role="group" aria-label="View switcher">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setViewMode('table')}
             aria-label="Table View"
             className={cn(
-              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
-              viewMode === 'table' ? "bg-white text-[#0F766E] shadow-2xs font-bold" : "text-[#64748B] hover:text-[#1E293B]"
+              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5",
+              viewMode === 'table' ? "bg-surface text-primary shadow-2xs font-bold hover:bg-surface" : "text-on-surface-variant hover:text-on-surface"
             )}
           >
             <List className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Table</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setViewMode('grid')}
             aria-label="Grid View"
             className={cn(
-              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
-              viewMode === 'grid' ? "bg-white text-[#0F766E] shadow-2xs font-bold" : "text-[#64748B] hover:text-[#1E293B]"
+              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5",
+              viewMode === 'grid' ? "bg-surface text-primary shadow-2xs font-bold hover:bg-surface" : "text-on-surface-variant hover:text-on-surface"
             )}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Grid</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => setViewMode('map')}
             aria-label="Map View"
             className={cn(
-              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
-              viewMode === 'map' ? "bg-white text-[#0F766E] shadow-2xs font-bold" : "text-[#64748B] hover:text-[#1E293B]"
+              "h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5",
+              viewMode === 'map' ? "bg-surface text-primary shadow-2xs font-bold hover:bg-surface" : "text-on-surface-variant hover:text-on-surface"
             )}
           >
             <MapIcon className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Map</span>
-          </button>
+          </Button>
         </div>
 
-        <button
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => fetchProperties(true)}
           disabled={isRefreshing}
-          className="h-9 sm:h-10 px-3 sm:px-4 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 text-xs font-semibold text-[#1E293B] transition-colors cursor-pointer shadow-2xs flex items-center gap-2"
+          className="h-9 sm:h-10 px-3 sm:px-4 rounded-lg border-outline bg-surface hover:bg-surface-variant text-xs font-semibold text-on-surface shadow-2xs flex items-center gap-2"
         >
-          <RotateCw className={cn("w-3.5 h-3.5 text-slate-500", isRefreshing && "animate-spin")} />
+          <RotateCw className={cn("w-3.5 h-3.5 text-on-surface-variant", isRefreshing && "motion-safe:animate-spin")} />
           <span>Refresh</span>
-        </button>
+        </Button>
 
         <Link
           to="/broker/properties/create"
@@ -1503,7 +1518,7 @@ export default function BrokerProperties() {
             buttonVariants({ variant: "default" }),
             "h-9 sm:h-10 px-3 sm:px-4 flex-1 sm:flex-none justify-center flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap normal-case"
           )}
-          aria-label="New Listing / Add New Property"
+          aria-label="Add New Property"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span className="font-medium">Add New Property</span>
@@ -1560,6 +1575,7 @@ export default function BrokerProperties() {
             data={proposals}
             keyField="id"
             pageSize={8}
+            size="md"
             onRowClick={(row) => setSelectedProposal(row)}
             emptyMessage="No pending edit proposals."
           />
@@ -1662,10 +1678,10 @@ export default function BrokerProperties() {
         viewMode === 'map' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" data-lenis-prevent="true" data-testid="cadastral-split-view">
             {/* Left Listing Column */}
-            <div className="lg:col-span-5 space-y-3.5 max-h-[720px] overflow-y-auto pr-1 custom-scrollbar">
-              <div className="flex items-center justify-between text-xs text-[#64748B] px-1 pb-1">
-                <span className="font-semibold text-[#1E293B]">Showing {filteredProperties.length} Properties</span>
-                <span className="text-[11px] font-mono">Click card or pin to highlight</span>
+            <div className="lg:col-span-5 space-y-3.5 map-split-list overflow-y-auto pr-1 custom-scrollbar">
+              <div className="flex items-center justify-between text-xs text-on-surface-variant px-1 pb-1">
+                <span className="font-semibold text-on-surface">Showing {filteredProperties.length} Properties</span>
+                <span className="text-xs font-mono">Click card or pin to highlight</span>
               </div>
               {filteredProperties.map((prop) => {
                 const isSelected = selectedMapPropertyId === prop.id;
@@ -1681,15 +1697,15 @@ export default function BrokerProperties() {
                     onMouseEnter={() => setHoveredMapPropertyId(prop.id)}
                     onMouseLeave={() => setHoveredMapPropertyId(null)}
                     className={cn(
-                      "p-4 rounded-xl border bg-white transition-all cursor-pointer shadow-xs hover:shadow-md",
-                      isSelected ? "border-[#0F766E] ring-2 ring-[#0F766E]/20" : "border-[#E2E8F0] hover:border-slate-300",
+                      "@container p-4 rounded-xl border bg-surface transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md",
+                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-outline hover:border-outline-variant",
                       isHovered && "bg-teal-50/20"
                     )}
                     data-testid={`map-property-card-${prop.id}`}
                     data-card="broker-card"
                   >
-                    <div className="flex gap-3">
-                      <div className="w-20 h-20 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200">
+                    <div className="flex flex-col @xs:flex-row gap-3">
+                      <div className="w-20 h-20 rounded-lg overflow-hidden bg-surface-variant shrink-0 border border-outline">
                         {prop.mainImage || (prop.images && prop.images[0]) ? (
                           <img
                             src={prop.mainImage || prop.images[0]}
@@ -1704,26 +1720,26 @@ export default function BrokerProperties() {
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-mono text-[#0F766E] font-semibold">{prop.listingKey || prop.listing_key || 'HSR-LISTING'}</span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          <span className="text-xs font-mono text-primary font-semibold">{prop.listingKey || prop.listing_key || 'HSR-LISTING'}</span>
+                          <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-surface-variant text-on-surface">
                             {prop.standard_status || prop.standardStatus || prop.status || 'Active'}
                           </span>
                         </div>
-                        <h4 className="text-xs font-bold text-[#1E293B] truncate leading-snug">
+                        <h4 className="text-xs font-bold text-on-surface truncate leading-snug">
                           {prop.title}
                         </h4>
-                        <p className="text-[11px] text-[#64748B] truncate flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-[#0F766E] shrink-0" />
+                        <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+                          <MapPin className="w-3 h-3 text-primary shrink-0" />
                           <span>{prop.city || prop.location || 'Metro Manila'}</span>
                         </p>
-                        <div className="text-sm font-extrabold text-[#0F766E] font-mono">
+                        <div className="text-sm font-extrabold text-primary font-mono">
                           {priceDisplay}
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-3 text-[11px] text-[#64748B]">
+                    <div className="mt-3 pt-2.5 border-t border-outline flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-3 text-xs text-on-surface-variant">
                         {prop.bedrooms != null && (
                           <span className="flex items-center gap-1">
                             <Bed className="w-3.5 h-3.5 text-slate-400" />
@@ -1741,7 +1757,7 @@ export default function BrokerProperties() {
                         <Link
                           to={`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`}
                           onClick={(e) => e.stopPropagation()}
-                          className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-[11px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                          className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>Edit</span>
@@ -1754,7 +1770,7 @@ export default function BrokerProperties() {
             </div>
 
             {/* Right Sticky Cadastral Map Viewport */}
-            <div className="lg:col-span-7 lg:sticky lg:top-20 h-[500px] lg:h-[720px] w-full rounded-xl overflow-hidden border border-[#E2E8F0] shadow-sm bg-slate-100" data-lenis-prevent="true">
+            <div className="lg:col-span-7 lg:sticky lg:top-20 map-split-viewport isolate z-0 w-full rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-variant" data-lenis-prevent="true">
               <GooglePropertyMap
                 properties={filteredProperties}
                 selectedPropertyId={selectedMapPropertyId}
@@ -1776,17 +1792,17 @@ export default function BrokerProperties() {
                 <Card
                   key={prop.id}
                   onClick={() => navigate(`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`)}
-                  className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+                  className="@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between"
                   data-testid={`grid-property-card-${prop.id}`}
                   data-card="broker-card"
                 >
                   <div>
-                    <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden">
+                    <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
                       {prop.mainImage || (prop.images && prop.images[0]) ? (
                         <img
                           src={prop.mainImage || prop.images[0]}
                           alt={prop.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          className="w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-slate-300">
@@ -1794,29 +1810,29 @@ export default function BrokerProperties() {
                         </div>
                       )}
                       <div className="absolute top-3 left-3">
-                        <span className="px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-white/90 backdrop-blur-xs text-[#0F766E] shadow-2xs border border-white/60">
+                        <span className="px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-surface/90 backdrop-blur-xs text-primary shadow-2xs border border-white/60">
                           {prop.standard_status || prop.standardStatus || prop.status || 'Active'}
                         </span>
                       </div>
                     </div>
                     <div className="p-4 space-y-2">
-                      <div className="text-[11px] font-mono text-[#0F766E] font-semibold">
+                      <div className="text-xs font-mono text-primary font-semibold">
                         {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
                       </div>
-                      <h4 className="text-sm font-bold text-[#1E293B] truncate group-hover:text-[#0F766E] transition-colors">
+                      <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
                         {prop.title}
                       </h4>
-                      <p className="text-xs text-[#64748B] truncate flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-[#0F766E] shrink-0" />
+                      <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
                         <span>{prop.city || prop.location || 'Metro Manila'}</span>
                       </p>
-                      <div className="text-base font-extrabold text-[#0F766E] font-mono pt-1">
+                      <div className="text-base font-extrabold text-primary font-mono pt-1">
                         {priceDisplay}
                       </div>
                     </div>
                   </div>
-                  <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-[#64748B]">
-                    <div className="flex items-center gap-2.5 text-[11px]">
+                  <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between text-xs text-on-surface-variant">
+                    <div className="flex items-center gap-2.5 text-xs">
                       <span>{prop.bedrooms ?? 0} beds</span>
                       <span>â€¢</span>
                       <span>{prop.bathrooms ?? 0} baths</span>
@@ -1845,6 +1861,7 @@ export default function BrokerProperties() {
             data={filteredProperties}
             keyField="id"
             pageSize={8}
+            size="md"
             selectable={true}
             selectedKeys={selectedKeys}
             onToggleSelect={handleToggleSelect}
@@ -1862,53 +1879,69 @@ export default function BrokerProperties() {
 
       {/* Floating Batch Action Bar */}
       {selectedKeys.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#1E293B] text-white px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-4 text-xs border border-slate-700 animate-in slide-in-from-bottom duration-200">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#1E293B] text-white px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-4 text-xs border border-slate-700 motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200">
           <div className="flex items-center gap-2 font-mono">
-            <span className="w-5 h-5 rounded-full bg-[#14B8A6] text-[#0F172A] font-bold flex items-center justify-center text-[10px]">
+            <span className="w-5 h-5 rounded-full bg-[#14B8A6] text-[#0F172A] font-bold flex items-center justify-center text-xs">
               {selectedKeys.size}
             </span>
             <span className="text-slate-300">selected</span>
           </div>
           <div className="h-4 w-px bg-slate-700" />
           <div className="flex items-center gap-2 font-mono text-xs">
-            <button
+            <Button
+              type="button"
+              size="sm"
               onClick={() => handleBatchStatusUpdate('AVAILABLE', 'Active')}
-              className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
             >
-              Approve & Activate
-            </button>
-            <button
+              Approve &amp; Activate
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => handleBatchStatusUpdate('RESERVED', 'Active Under Contract')}
-              className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white hover:text-white text-xs"
             >
               Set Reserved
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => handleBatchStatusUpdate('SOLD', 'Closed')}
-              className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white hover:text-white text-xs"
             >
               Set Sold
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               onClick={handleBatchArchivePrompt}
-              className="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white transition-colors cursor-pointer flex items-center gap-1.5"
+              className="h-auto px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-xs flex items-center gap-1.5"
             >
               <Archive className="w-3.5 h-3.5" />
               <span>Archive Selected</span>
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
               onClick={handleBatchDeletePrompt}
-              className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white transition-colors cursor-pointer flex items-center gap-1.5"
+              className="h-auto px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs flex items-center gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Selected</span>
-            </button>
-            <button
+            </Button>
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
               onClick={() => setSelectedKeys(new Set())}
-              className="text-slate-400 hover:text-white underline cursor-pointer ml-1"
+              className="h-auto p-0 text-slate-400 hover:text-white underline ml-1 text-xs"
             >
               Deselect
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -2007,16 +2040,16 @@ export default function BrokerProperties() {
               <div className="flex flex-col gap-4 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0]">
                   <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] block">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block">
                       Changed By
                     </span>
-                    <span className="text-xs font-semibold text-[#1E293B]">{editorLabel}</span>
+                    <span className="text-xs font-semibold text-on-surface">{editorLabel}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] block">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block">
                       Date &amp; Time
                     </span>
-                    <span className="text-xs font-semibold text-[#1E293B]">
+                    <span className="text-xs font-semibold text-on-surface">
                       {formatPhilippineDateTime(editedAt)}
                     </span>
                   </div>
@@ -2098,17 +2131,17 @@ export default function BrokerProperties() {
                     <span className="text-sm font-bold text-[#1E293B] truncate">
                       {auditTarget.title || 'Untitled Property'}
                     </span>
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${statusMeta.pill}`}>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${statusMeta.pill}`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
                       {statusMeta.label}
                     </span>
                     {auditActivityState === 'NEW' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F0FDFA] text-[#0F766E] border border-[#0F766E]/25">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-primary border border-primary/25">
                         New
                       </span>
                     )}
                     {auditActivityState === 'EDITED' && (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
                         Edited
                       </span>
                     )}
@@ -2163,7 +2196,7 @@ export default function BrokerProperties() {
                         <span className="font-semibold text-[#1E293B] capitalize">
                           {String(ev.eventType || 'event').replace(/[._]/g, ' ')}
                         </span>
-                        <span className="text-[11px] text-[#64748B]">
+                        <span className="text-xs text-on-surface-variant">
                           {formatPhilippineDateTime(ev.createdAt)}
                         </span>
                       </div>
@@ -2181,7 +2214,7 @@ export default function BrokerProperties() {
                     <div className="p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#1E293B]">Latest Listing Edit</span>
-                        <span className="text-[11px] text-[#64748B]">
+                        <span className="text-xs text-on-surface-variant">
                           {formatPhilippineDateTime(lastEdit.editedAt || auditTarget?.updated_at || auditTarget?.updatedAt)}
                         </span>
                       </div>

@@ -7,6 +7,7 @@ export default function AuthGuard({
   children,
   allowedRoles = [],
   requiredPermissions = [],
+  strictRole = false,
   fallback = null,
   unauthorizedRedirect = null
 }) {
@@ -35,12 +36,20 @@ export default function AuthGuard({
   // Check roles
   const hasRequiredRole =
     allowedRoles.length === 0 ||
-    allowedRoles.some((role) => (hasRole ? hasRole(role) : user?.role === role || user?.role === 'admin'));
+    (strictRole
+      ? allowedRoles.includes(user?.role)
+      : allowedRoles.some((role) => (hasRole ? hasRole(role) : user?.role === role || user?.role === 'admin')));
 
   // Check permissions
   const hasRequiredPermissions =
     requiredPermissions.length === 0 ||
-    requiredPermissions.every((perm) => (can ? can(perm) : user?.permissions?.includes(perm) || user?.role === 'admin'));
+    requiredPermissions.every((perm) =>
+      strictRole
+        ? Boolean(user?.permissions?.includes(perm))
+        : can
+        ? can(perm)
+        : user?.permissions?.includes(perm) || user?.role === 'admin'
+    );
 
   if (!hasRequiredRole || !hasRequiredPermissions) {
     if (fallback) return fallback;

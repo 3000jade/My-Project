@@ -32,6 +32,14 @@ export interface BrokerApprovalEmailData {
 }
 
 export function buildInquiryEmailHtml(data: InquiryEmailData): string {
+  const safeAgentName = escapeHtml(data.agentName || 'Listing Consultant');
+  const safePropertyTitle = escapeHtml(data.propertyTitle || 'Property');
+  const safePropertyPrice = data.propertyPrice ? escapeHtml(data.propertyPrice) : '';
+  const safeClientName = escapeHtml(data.clientName || '');
+  const safeClientEmail = escapeHtml(data.clientEmail || '');
+  const safeClientPhone = data.clientPhone ? escapeHtml(data.clientPhone) : 'Not provided';
+  const safeMessage = escapeHtml(data.message || '');
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -50,9 +58,9 @@ export function buildInquiryEmailHtml(data: InquiryEmailData): string {
     <!-- Content Body -->
     <tr>
       <td style="padding: 32px;">
-        <p style="margin: 0 0 16px 0; font-size: 15px; color: #5C6768;">Dear ${data.agentName},</p>
+        <p style="margin: 0 0 16px 0; font-size: 15px; color: #5C6768;">Dear ${safeAgentName},</p>
         <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.5; color: #141717;">
-          A prospective client has requested a private dossier and consultation for <strong>${data.propertyTitle}</strong>${data.propertyPrice ? ` (${data.propertyPrice})` : ''}.
+          A prospective client has requested a private dossier and consultation for <strong>${safePropertyTitle}</strong>${safePropertyPrice ? ` (${safePropertyPrice})` : ''}.
         </p>
 
         <!-- Lead Telemetry Card -->
@@ -62,15 +70,15 @@ export function buildInquiryEmailHtml(data: InquiryEmailData): string {
               <table border="0" cellpadding="6" cellspacing="0" width="100%" style="font-size: 14px;">
                 <tr>
                   <td width="35%" style="color: #5C6768; font-weight: 600;">Client Name:</td>
-                  <td style="color: #141717; font-weight: 600;">${data.clientName}</td>
+                  <td style="color: #141717; font-weight: 600;">${safeClientName}</td>
                 </tr>
                 <tr>
                   <td style="color: #5C6768; font-weight: 600;">Email:</td>
-                  <td><a href="mailto:${data.clientEmail}" style="color: #0D4446; text-decoration: none;">${data.clientEmail}</a></td>
+                  <td><a href="mailto:${safeClientEmail}" style="color: #0D4446; text-decoration: none;">${safeClientEmail}</a></td>
                 </tr>
                 <tr>
                   <td style="color: #5C6768; font-weight: 600;">Phone:</td>
-                  <td style="color: #141717;">${data.clientPhone || 'Not provided'}</td>
+                  <td style="color: #141717;">${safeClientPhone}</td>
                 </tr>
               </table>
             </td>
@@ -79,14 +87,14 @@ export function buildInquiryEmailHtml(data: InquiryEmailData): string {
 
         <!-- Message Box -->
         <div style="border-left: 3px solid #E76F51; padding: 12px 16px; background-color: #FBFBF9; margin-bottom: 28px; font-style: italic; color: #141717;">
-          "${data.message}"
+          "${safeMessage}"
         </div>
 
         <!-- Action Button -->
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
           <tr>
             <td align="center">
-              <a href="mailto:${data.clientEmail}?subject=Re: Inquiry on ${encodeURIComponent(data.propertyTitle)}" 
+              <a href="mailto:${safeClientEmail}?subject=Re: Inquiry on ${encodeURIComponent(data.propertyTitle || '')}" 
                  style="display: inline-block; background-color: #E76F51; color: #FFFFFF; font-weight: 600; text-decoration: none; padding: 14px 28px; border-radius: 8px; font-size: 14px;">
                 Reply Directly to Client
               </a>
@@ -107,15 +115,21 @@ export function buildInquiryEmailHtml(data: InquiryEmailData): string {
 }
 
 export function buildTourConfirmationEmailHtml(data: TourConfirmationEmailData): string {
-  const formattedDate = new Date(data.appointmentTime).toLocaleString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const safeClientName = escapeHtml(data.clientName || '');
+  const safePropertyTitle = escapeHtml(data.propertyTitle || '');
+  const safeAddress = escapeHtml(data.address || '');
+  const safeAgentName = data.agentName ? escapeHtml(data.agentName) : '';
+  const formattedDate = escapeHtml(
+    new Date(data.appointmentTime).toLocaleString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+  );
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -133,9 +147,9 @@ export function buildTourConfirmationEmailHtml(data: TourConfirmationEmailData):
     </tr>
     <tr>
       <td style="padding: 32px;">
-        <p style="margin: 0 0 16px 0; font-size: 15px; color: #5C6768;">Dear ${data.clientName},</p>
+        <p style="margin: 0 0 16px 0; font-size: 15px; color: #5C6768;">Dear ${safeClientName},</p>
         <p style="margin: 0 0 24px 0; font-size: 15px; line-height: 1.5; color: #141717;">
-          We are pleased to confirm your private showing of <strong>${data.propertyTitle}</strong>.
+          We are pleased to confirm your private showing of <strong>${safePropertyTitle}</strong>.
         </p>
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F4F5F4; border-radius: 8px; margin-bottom: 24px;">
@@ -148,9 +162,9 @@ export function buildTourConfirmationEmailHtml(data: TourConfirmationEmailData):
                 </tr>
                 <tr>
                   <td style="color: #5C6768; font-weight: 600;">Location:</td>
-                  <td style="color: #141717;">${data.address}</td>
+                  <td style="color: #141717;">${safeAddress}</td>
                 </tr>
-                ${data.agentName ? `<tr><td style="color: #5C6768; font-weight: 600;">Listing Agent:</td><td style="color: #141717;">${data.agentName}</td></tr>` : ''}
+                ${safeAgentName ? `<tr><td style="color: #5C6768; font-weight: 600;">Listing Agent:</td><td style="color: #141717;">${safeAgentName}</td></tr>` : ''}
               </table>
             </td>
           </tr>
@@ -315,7 +329,9 @@ export interface AgentVerificationStatusEmailData {
 export function buildAgentVerificationStatusEmailHtml(data: AgentVerificationStatusEmailData): string {
   const isVerified = data.status === 'VERIFIED';
   const isRejected = data.status === 'REJECTED';
-  const agency = data.brokerAgency || 'CP_kerby Luxury Real Estate';
+  const agency = escapeHtml(data.brokerAgency || 'CP_kerby Luxury Real Estate');
+  const safeAgentName = escapeHtml(data.agentName || '');
+  const safeRemarks = data.remarks ? escapeHtml(data.remarks) : '';
 
   const headerBg = isVerified ? '#0F766E' : isRejected ? '#DC2626' : '#D97706';
   const headerSubtitle = isVerified
@@ -329,9 +345,11 @@ export function buildAgentVerificationStatusEmailHtml(data: AgentVerificationSta
     ? 'Application Revision Requested'
     : 'Account Temporarily On Hold';
 
-  const actionUrl = isVerified
-    ? (data.loginUrl || 'http://localhost:5173/agent/dashboard')
-    : (data.resubmitUrl || 'http://localhost:5173/agent/profile');
+  const actionUrl = escapeHtml(
+    isVerified
+      ? (data.loginUrl || 'http://localhost:5173/agent/dashboard')
+      : (data.resubmitUrl || 'http://localhost:5173/agent/profile')
+  );
   const actionLabel = isVerified
     ? 'Access Agent Portal'
     : isRejected
@@ -354,7 +372,7 @@ export function buildAgentVerificationStatusEmailHtml(data: AgentVerificationSta
     </tr>
     <tr>
       <td style="padding: 32px;">
-        <p style="margin: 0 0 16px 0; font-size: 15px; color: #64748B;">Dear <strong>${data.agentName}</strong>,</p>
+        <p style="margin: 0 0 16px 0; font-size: 15px; color: #64748B;">Dear <strong>${safeAgentName}</strong>,</p>
 
         ${isVerified ? `
         <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #1E293B;">
@@ -374,7 +392,7 @@ export function buildAgentVerificationStatusEmailHtml(data: AgentVerificationSta
         <div style="background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 18px; margin-bottom: 24px;">
           <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #991B1B;">Broker Review Remarks:</p>
           <p style="margin: 0; font-size: 13px; color: #7F1D1D; font-style: italic; line-height: 1.5;">
-            "${data.remarks || 'Credentials require revision. Please verify your PRC ID card expiration date and DHSUD accreditation certificate.'}"
+            "${safeRemarks || 'Credentials require revision. Please verify your PRC ID card expiration date and DHSUD accreditation certificate.'}"
           </p>
         </div>
         <p style="margin: 0 0 24px 0; font-size: 14px; line-height: 1.5; color: #64748B;">
@@ -388,7 +406,7 @@ export function buildAgentVerificationStatusEmailHtml(data: AgentVerificationSta
         <div style="background-color: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 18px; margin-bottom: 24px;">
           <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 700; color: #92400E;">Reason for Hold:</p>
           <p style="margin: 0; font-size: 13px; color: #78350F; font-style: italic; line-height: 1.5;">
-            "${data.remarks || 'Administrative review in progress.'}"
+            "${safeRemarks || 'Administrative review in progress.'}"
           </p>
         </div>` : ''}
 
@@ -431,10 +449,16 @@ export interface PropertyAssignmentEmailData {
 }
 
 export function buildPropertyAssignmentEmailHtml(data: PropertyAssignmentEmailData): string {
-  const url = data.reviewUrl || `http://localhost:5173/agent/properties`;
-  const formattedPrice = typeof data.propertyPrice === 'number'
-    ? `₱${data.propertyPrice.toLocaleString()}`
-    : (data.propertyPrice || 'Price on request');
+  const url = escapeHtml(data.reviewUrl || `http://localhost:5173/agent/properties`);
+  const safeAgentName = escapeHtml(data.agentName || '');
+  const safeBrokerName = escapeHtml(data.brokerName || 'Your Principal Broker');
+  const safePropertyTitle = escapeHtml(data.propertyTitle || '');
+  const safeAddress = escapeHtml(data.propertyAddress || 'Address on file');
+  const formattedPrice = escapeHtml(
+    typeof data.propertyPrice === 'number'
+      ? `₱${data.propertyPrice.toLocaleString()}`
+      : (data.propertyPrice || 'Price on request')
+  );
 
   return `<!DOCTYPE html>
 <html>
@@ -453,16 +477,16 @@ export function buildPropertyAssignmentEmailHtml(data: PropertyAssignmentEmailDa
     <tr>
       <td style="padding: 32px;">
         <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.5;">
-          Hello <strong>${data.agentName}</strong>,
+          Hello <strong>${safeAgentName}</strong>,
         </p>
         <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;">
-          <strong>${data.brokerName || 'Your Principal Broker'}</strong> has assigned a new property listing to you. In compliance with brokerage governance, this listing will remain in <strong>Pending Confirmation</strong> until you accept it.
+          <strong>${safeBrokerName}</strong> has assigned a new property listing to you. In compliance with brokerage governance, this listing will remain in <strong>Pending Confirmation</strong> until you accept it.
         </p>
         
         <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 20px; margin-bottom: 24px;">
-          <h2 style="margin: 0 0 8px 0; font-size: 16px; color: #0F766E;">${data.propertyTitle}</h2>
+          <h2 style="margin: 0 0 8px 0; font-size: 16px; color: #0F766E;">${safePropertyTitle}</h2>
           <p style="margin: 0 0 6px 0; font-size: 14px; font-weight: 600; color: #1E293B;">Price: ${formattedPrice}</p>
-          <p style="margin: 0; font-size: 13px; color: #64748B;">Location: ${data.propertyAddress || 'Address on file'}</p>
+          <p style="margin: 0; font-size: 13px; color: #64748B;">Location: ${safeAddress}</p>
         </div>
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 24px;">
@@ -496,7 +520,10 @@ export interface AssignmentAcceptedEmailData {
 }
 
 export function buildAssignmentAcceptedEmailHtml(data: AssignmentAcceptedEmailData): string {
-  const url = data.dashboardUrl || `http://localhost:5173/broker/properties`;
+  const url = escapeHtml(data.dashboardUrl || `http://localhost:5173/broker/properties`);
+  const safeBrokerName = escapeHtml(data.brokerName || '');
+  const safeAgentName = escapeHtml(data.agentName || '');
+  const safePropertyTitle = escapeHtml(data.propertyTitle || '');
 
   return `<!DOCTYPE html>
 <html>
@@ -515,15 +542,15 @@ export function buildAssignmentAcceptedEmailHtml(data: AssignmentAcceptedEmailDa
     <tr>
       <td style="padding: 32px;">
         <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.5;">
-          Hello <strong>${data.brokerName}</strong>,
+          Hello <strong>${safeBrokerName}</strong>,
         </p>
         <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;">
-          Agent <strong>${data.agentName}</strong> has accepted responsibility for the listing <strong>"${data.propertyTitle}"</strong>.
+          Agent <strong>${safeAgentName}</strong> has accepted responsibility for the listing <strong>"${safePropertyTitle}"</strong>.
         </p>
 
         <div style="background-color: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 8px; padding: 18px; margin-bottom: 24px;">
           <p style="margin: 0 0 4px 0; font-size: 14px; font-weight: 700; color: #15803D;">Status: Active & Published</p>
-          <p style="margin: 0; font-size: 13px; color: #166534;">The listing is now live on the public discovery portal. All inquiries will be routed to ${data.agentName}.</p>
+          <p style="margin: 0; font-size: 13px; color: #166534;">The listing is now live on the public discovery portal. All inquiries will be routed to ${safeAgentName}.</p>
         </div>
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;">
@@ -558,7 +585,11 @@ export interface AssignmentDeclinedEmailData {
 }
 
 export function buildAssignmentDeclinedEmailHtml(data: AssignmentDeclinedEmailData): string {
-  const url = data.reassignUrl || `http://localhost:5173/broker/properties`;
+  const url = escapeHtml(data.reassignUrl || `http://localhost:5173/broker/properties`);
+  const safeBrokerName = escapeHtml(data.brokerName || '');
+  const safeAgentName = escapeHtml(data.agentName || '');
+  const safePropertyTitle = escapeHtml(data.propertyTitle || '');
+  const safeReason = escapeHtml(data.reason || 'No specific reason provided');
 
   return `<!DOCTYPE html>
 <html>
@@ -577,15 +608,15 @@ export function buildAssignmentDeclinedEmailHtml(data: AssignmentDeclinedEmailDa
     <tr>
       <td style="padding: 32px;">
         <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.5;">
-          Hello <strong>${data.brokerName}</strong>,
+          Hello <strong>${safeBrokerName}</strong>,
         </p>
         <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;">
-          Agent <strong>${data.agentName}</strong> has declined the assignment for <strong>"${data.propertyTitle}"</strong>.
+          Agent <strong>${safeAgentName}</strong> has declined the assignment for <strong>"${safePropertyTitle}"</strong>.
         </p>
 
         <div style="background-color: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 18px; margin-bottom: 24px;">
           <p style="margin: 0 0 4px 0; font-size: 13px; font-weight: 700; color: #991B1B;">Reason provided by agent:</p>
-          <p style="margin: 0; font-size: 13px; color: #7F1D1D; font-style: italic;">"${data.reason || 'No specific reason provided'}"</p>
+          <p style="margin: 0; font-size: 13px; color: #7F1D1D; font-style: italic;">"${safeReason}"</p>
         </div>
 
         <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 1.6; color: #475569;">

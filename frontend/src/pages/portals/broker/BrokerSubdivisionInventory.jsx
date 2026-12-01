@@ -68,94 +68,6 @@ import { Spinner } from '../../../components/ui';
 import { Toaster, toast } from '../../../components/ui/toast';
 import subdivisionService from '../../../services/subdivisionService';
 
-// Default mock lots generator if project lots are empty
-const GENERATE_MOCK_LOTS = (projectId) => [
-  {
-    id: `lot-demo-1`,
-    project_id: projectId,
-    block_number: '1',
-    lot_number: '1',
-    property_model: '4-Bedroom Dahlia Luxury Villa',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Available',
-    verified_area_sqm: 280,
-    floor_area_sqm: 215,
-    price_php: 18500000,
-    listing_status: 'Published',
-    is_verified: true,
-  },
-  {
-    id: `lot-demo-2`,
-    project_id: projectId,
-    block_number: '1',
-    lot_number: '2',
-    property_model: 'Prime Vacant Corner Lot',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Reserved',
-    verified_area_sqm: 240,
-    floor_area_sqm: 0,
-    price_php: 9600000,
-    listing_status: 'Draft',
-    is_verified: true,
-  },
-  {
-    id: `lot-demo-3`,
-    project_id: projectId,
-    block_number: '1',
-    lot_number: '3',
-    property_model: '3-Bedroom Iris Modern House',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Available',
-    verified_area_sqm: 220,
-    floor_area_sqm: 165,
-    price_php: 14200000,
-    listing_status: 'Published',
-    is_verified: true,
-  },
-  {
-    id: `lot-demo-4`,
-    project_id: projectId,
-    block_number: '2',
-    lot_number: '1',
-    property_model: 'Standard Residential Lot',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Sold',
-    verified_area_sqm: 200,
-    floor_area_sqm: 0,
-    price_php: 7800000,
-    listing_status: 'Published',
-    is_verified: true,
-  },
-  {
-    id: `lot-demo-5`,
-    project_id: projectId,
-    block_number: '2',
-    lot_number: '2',
-    property_model: '2-Storey Attached Townhouse',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Available',
-    verified_area_sqm: 190,
-    floor_area_sqm: 140,
-    price_php: 11500000,
-    listing_status: 'Draft',
-    is_verified: true,
-  },
-  {
-    id: `lot-demo-6`,
-    project_id: projectId,
-    block_number: '3',
-    lot_number: '1',
-    property_model: 'Greenway Perimeter Lot',
-    boundary_type: 'SaleableLot',
-    availability_status: 'Available',
-    verified_area_sqm: 310,
-    floor_area_sqm: 0,
-    price_php: 12400000,
-    listing_status: 'Draft',
-    is_verified: true,
-  },
-];
-
 export default function BrokerSubdivisionInventory() {
   const { id: projectId } = useParams();
   const navigate = useNavigate();
@@ -199,15 +111,14 @@ export default function BrokerSubdivisionInventory() {
 
         const lotsRes = await subdivisionService.getLots(projectId);
         const lotsData = lotsRes?.data || (Array.isArray(lotsRes) ? lotsRes : []);
-        if (Array.isArray(lotsData) && lotsData.length > 0) {
-          setLots(lotsData);
-        } else {
-          // Initialize with demo inventory
-          setLots(GENERATE_MOCK_LOTS(projectId));
-        }
+        setLots(Array.isArray(lotsData) ? lotsData : []);
       } catch (err) {
-        toast({ title: 'Using sample subdivision inventory data.', variant: 'default' });
-        setLots(GENERATE_MOCK_LOTS(projectId));
+        setLots([]);
+        toast({
+          title: 'Failed to load subdivision inventory',
+          description: err?.message || 'Please refresh to try again.',
+          variant: 'destructive',
+        });
       } finally {
         setIsLoading(false);
       }

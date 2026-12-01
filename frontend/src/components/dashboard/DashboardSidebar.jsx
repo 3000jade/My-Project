@@ -50,6 +50,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
 
   // Live unread / new inquiry count for the sidebar badge
   useEffect(() => {
+    if (role === 'admin') return;
     let active = true;
     (async () => {
       try {

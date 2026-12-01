@@ -100,6 +100,7 @@ const initialNotifications: NotificationItem[] = [
   },
 ];
 
+const MAX_IN_MEMORY_JOBS = 5000;
 let inMemoryNotifications: NotificationItem[] = [...initialNotifications];
 let inMemoryJobs = new Map<string, NotificationJobRecord>();
 let inMemoryPreferences = new Map<string, UserNotificationPreferences>();
@@ -229,6 +230,10 @@ export class NotificationService {
         await this.executeJobAttempt(job, Boolean(input.simulateFailure));
       }
 
+      if (inMemoryJobs.size >= MAX_IN_MEMORY_JOBS) {
+        const oldestKey = inMemoryJobs.keys().next().value;
+        if (oldestKey) inMemoryJobs.delete(oldestKey);
+      }
       inMemoryJobs.set(dedupeKey, job);
       jobs.push(job);
     }
@@ -384,8 +389,18 @@ export class NotificationService {
     return Array.from(inMemoryJobs.values()).filter((j) => j.inquiryId === inquiryId);
   }
 
+  private static matchesScope(
+    item: Pick<NotificationItem, 'role' | 'user_id'>,
+    role?: string,
+    userId?: string
+  ): boolean {
+    if (role && item.role !== role) return false;
+    if (userId && item.user_id && String(item.user_id) !== String(userId)) return false;
+    return true;
+  }
+
   /**
-   * List notifications with status and type filtering
+   * List notifications with status, type, role, and user_id filtering
    */
   public static async listNotifications(query?: QueryNotificationInput): Promise<NotificationItem[]> {
     if (isSupabaseConfigured) {
@@ -405,13 +420,21 @@ export class NotificationService {
           builder = builder.eq('type', query.type);
         }
 
+        if (query?.role) {
+          builder = builder.eq('role', query.role);
+        }
+
+        if (query?.user_id) {
+          builder = builder.or(`user_id.eq.${query.user_id},user_id.is.null`);
+        }
+
         if (query?.limit) {
           builder = builder.limit(query.limit);
         }
 
         const { data, error } = await builder;
 
-        if (!error && Array.isArray(data) && data.length > 0) {
+        if (!error && Array.isArray(data)) {
           return data.map((item) => ({
             id: item.id,
             title: item.title,
@@ -430,7 +453,9 @@ export class NotificationService {
       }
     }
 
-    let results = [...inMemoryNotifications];
+    let results = inMemoryNotifications.filter((n) =>
+      this.matchesScope(n, query?.role, query?.user_id)
+    );
 
     if (query?.status === 'UNREAD') {
       results = results.filter((n) => !n.is_read);
@@ -450,15 +475,25 @@ export class NotificationService {
   }
 
   /**
-   * Get unread notifications count
+   * Get unread notifications count (scoped by role and userId when provided)
    */
-  public static async getUnreadCount(_role?: string): Promise<number> {
+  public static async getUnreadCount(role?: string, userId?: string): Promise<number> {
     if (isSupabaseConfigured) {
       try {
-        const { count, error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('notifications')
           .select('*', { count: 'exact', head: true })
           .eq('is_read', false);
+
+        if (role) {
+          builder = builder.eq('role', role);
+        }
+
+        if (userId) {
+          builder = builder.or(`user_id.eq.${userId},user_id.is.null`);
+        }
+
+        const { count, error } = await builder;
 
         if (!error && typeof count === 'number') {
           return count;
@@ -468,21 +503,34 @@ export class NotificationService {
       }
     }
 
-    return inMemoryNotifications.filter((n) => !n.is_read).length;
+    return inMemoryNotifications.filter(
+      (n) => !n.is_read && this.matchesScope(n, role, userId)
+    ).length;
   }
 
   /**
    * Toggle or set read status on single notification
    */
-  public static async markAsRead(id: string, is_read: boolean = true): Promise<NotificationItem | null> {
+  public static async markAsRead(
+    id: string,
+    is_read: boolean = true,
+    scope?: { role?: string; userId?: string }
+  ): Promise<NotificationItem | null> {
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('notifications')
           .update({ is_read })
-          .eq('id', id)
-          .select()
-          .single();
+          .eq('id', id);
+
+        if (scope?.role) {
+          builder = builder.eq('role', scope.role);
+        }
+        if (scope?.userId) {
+          builder = builder.or(`user_id.eq.${scope.userId},user_id.is.null`);
+        }
+
+        const { data, error } = await builder.select().single();
 
         if (!error && data) {
           return {
@@ -494,6 +542,7 @@ export class NotificationService {
             timestamp: data.timestamp || 'Just now',
             is_read: Boolean(data.is_read),
             role: data.role,
+            user_id: data.user_id,
             created_at: data.created_at,
           };
         }
@@ -502,7 +551,9 @@ export class NotificationService {
       }
     }
 
-    const index = inMemoryNotifications.findIndex((n) => n.id === id);
+    const index = inMemoryNotifications.findIndex(
+      (n) => n.id === id && this.matchesScope(n, scope?.role, scope?.userId)
+    );
     if (index === -1) {
       return null;
     }
@@ -516,15 +567,24 @@ export class NotificationService {
   }
 
   /**
-   * Mark all notifications as read
+   * Mark all notifications as read (scoped by role and userId when provided)
    */
-  public static async markAllAsRead(): Promise<{ updatedCount: number }> {
+  public static async markAllAsRead(scope?: { role?: string; userId?: string }): Promise<{ updatedCount: number }> {
     if (isSupabaseConfigured) {
       try {
-        const { error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('notifications')
           .update({ is_read: true })
           .eq('is_read', false);
+
+        if (scope?.role) {
+          builder = builder.eq('role', scope.role);
+        }
+        if (scope?.userId) {
+          builder = builder.or(`user_id.eq.${scope.userId},user_id.is.null`);
+        }
+
+        const { error } = await builder;
 
         if (error) {
           logger.warn('Supabase markAllAsRead error:', error.message);
@@ -534,10 +594,16 @@ export class NotificationService {
       }
     }
 
-    const previousUnread = inMemoryNotifications.filter((n) => !n.is_read).length;
-    inMemoryNotifications = inMemoryNotifications.map((n) => ({ ...n, is_read: true }));
+    let updatedCount = 0;
+    inMemoryNotifications = inMemoryNotifications.map((n) => {
+      if (!n.is_read && this.matchesScope(n, scope?.role, scope?.userId)) {
+        updatedCount += 1;
+        return { ...n, is_read: true };
+      }
+      return n;
+    });
 
-    return { updatedCount: previousUnread };
+    return { updatedCount };
   }
 
   /**

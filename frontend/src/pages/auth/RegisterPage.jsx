@@ -532,8 +532,13 @@ export default function RegisterPage() {
                     onError={handleGoogleError}
                     disabled={isSubmitting}
                     text="signup_with"
-                    onFallbackClick={() =>
-                      handleGoogleSuccess({ credential: 'mock-google-token-client' })
+                    onFallbackClick={
+                      import.meta.env.DEV
+                        ? () => handleGoogleSuccess({ credential: 'mock-google-token-client' })
+                        : () =>
+                            handleGoogleError(
+                              'Google Sign-In is currently unavailable. Please register with your email.'
+                            )
                     }
                   />
 

@@ -87,7 +87,7 @@ export default function BrokerSales() {
   });
 
   const totalClosedValuation = filtered
-    .filter(s => s.status === 'COMPLETED')
+    .filter(s => (s.status || '').toUpperCase() === 'COMPLETED')
     .reduce((acc, s) => acc + (Number(s.property_value) || 0), 0);
 
   const handleUpdateStatus = async (id, newStatus) => {

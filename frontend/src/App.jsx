@@ -102,7 +102,6 @@ const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const UnauthorizedPage = lazy(() => import('./pages/public/UnauthorizedPage'));
 const UnderDevelopmentPage = lazy(() => import('./pages/public/UnderDevelopmentPage'));
-const DemoApiPage = lazy(() => import('./pages/public/DemoApiPage'));
 const PublicSubdivisionMap = lazy(() => import('./pages/public/PublicSubdivisionMap'));
 
 // Protected Route Guard
@@ -203,7 +202,6 @@ const ROUTE_TITLES = [
   ['/verify-email', 'Verify Email'],
   ['/unauthorized', 'Unauthorized'],
   ['/under-development', 'Under Development'],
-  ['/demo-api', 'Demo API'],
   ['/admin/users', 'Users'],
   ['/admin/cms', 'Website CMS'],
   ['/admin/data-management', 'Data Management'],
@@ -278,10 +276,38 @@ function AppRoutes() {
             <Route path="dashboard" element={<AgentDashboard />} />
             <Route path="properties" element={<AgentProperties />} />
             <Route path="properties/:id" element={<AgentPropertyDetail />} />
-            <Route path="inquiries" element={<AgentInquiries />} />
-            <Route path="inquiries/messages" element={<InquiryMessagesPage role="agent" />} />
-            <Route path="inquiries/messages/:id" element={<InquiryMessagesPage role="agent" />} />
-            <Route path="inquiries/:id" element={<AgentInquiryDetail />} />
+            <Route
+              path="inquiries"
+              element={
+                <ProtectedRoute allowedRoles={['agent']} strictRole>
+                  <AgentInquiries />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/messages"
+              element={
+                <ProtectedRoute allowedRoles={['agent']} strictRole>
+                  <InquiryMessagesPage role="agent" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/messages/:id"
+              element={
+                <ProtectedRoute allowedRoles={['agent']} strictRole>
+                  <InquiryMessagesPage role="agent" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/:id"
+              element={
+                <ProtectedRoute allowedRoles={['agent']} strictRole>
+                  <AgentInquiryDetail />
+                </ProtectedRoute>
+              }
+            />
             <Route path="profile" element={<AgentProfile />} />
           </Route>
 
@@ -303,10 +329,38 @@ function AppRoutes() {
             <Route path="properties/new" element={<BrokerCreateListings />} />
             <Route path="properties/:id/edit" element={<BrokerCreateListings />} />
             <Route path="properties/:id" element={<Navigate to="edit" replace />} />
-            <Route path="inquiries" element={<BrokerInquiries />} />
-            <Route path="inquiries/messages" element={<InquiryMessagesPage role="broker" />} />
-            <Route path="inquiries/messages/:id" element={<InquiryMessagesPage role="broker" />} />
-            <Route path="inquiries/:id" element={<BrokerInquiryDetail />} />
+            <Route
+              path="inquiries"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <BrokerInquiries />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/messages"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <InquiryMessagesPage role="broker" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/messages/:id"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <InquiryMessagesPage role="broker" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/:id"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <BrokerInquiryDetail />
+                </ProtectedRoute>
+              }
+            />
             <Route path="clients" element={<Navigate to="/broker/inquiries" replace />} />
             <Route path="agents" element={<BrokerAgents />} />
             <Route path="agents/invite" element={<Navigate to="/broker/agents" replace />} />
@@ -357,8 +411,22 @@ function AppRoutes() {
             <Route index element={<Navigate to="/client/dashboard" replace />} />
             <Route path="dashboard" element={<ClientDashboard />} />
             <Route path="saved-properties" element={<ClientSavedProperties />} />
-            <Route path="inquiries" element={<ClientInquiries />} />
-            <Route path="inquiries/:id" element={<ClientInquiryDetail />} />
+            <Route
+              path="inquiries"
+              element={
+                <ProtectedRoute allowedRoles={['client']} strictRole>
+                  <ClientInquiries />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/:id"
+              element={
+                <ProtectedRoute allowedRoles={['client']} strictRole>
+                  <ClientInquiryDetail />
+                </ProtectedRoute>
+              }
+            />
             <Route path="profile" element={<ClientProfile />} />
           </Route>
 
@@ -421,7 +489,6 @@ function AppRoutes() {
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route path="/under-development" element={<UnderDevelopmentPage />} />
-        {import.meta.env.DEV && <Route path="/demo-api" element={<DemoApiPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Suspense>

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { NotificationService } from '../services/notification.service';
 import type { ApiResponse } from '../types/api';
@@ -10,12 +11,14 @@ export class NotificationController {
     try {
       const user = (req as any).user;
       const { status, type, role, limit } = req.query as any;
-      // Only brokers/admins may filter by another role; other users are scoped to their own role
-      const effectiveRole = ['broker', 'admin'].includes(user?.role) ? role : (user?.role || 'client');
+      const isPrivileged = !user || ['broker', 'admin'].includes(user.role);
+      const effectiveRole = isPrivileged ? role : user.role;
+      const effectiveUserId = isPrivileged ? undefined : user.id;
       const notifications = await NotificationService.listNotifications({
         status: status || 'ALL',
         type,
         role: effectiveRole,
+        user_id: effectiveUserId,
         limit: limit ? Number(limit) : undefined,
       });
 
@@ -41,8 +44,10 @@ export class NotificationController {
     try {
       const user = (req as any).user;
       const requestedRole = (req.query.role as string) || undefined;
-      const role = ['broker', 'admin'].includes(user?.role) ? requestedRole : (user?.role || 'client');
-      const count = await NotificationService.getUnreadCount(role);
+      const isPrivileged = !user || ['broker', 'admin'].includes(user.role);
+      const role = isPrivileged ? requestedRole : user.role;
+      const userId = isPrivileged ? undefined : user.id;
+      const count = await NotificationService.getUnreadCount(role, userId);
 
       res.status(200).json({
         success: true,
@@ -64,10 +69,13 @@ export class NotificationController {
    */
   public static async markAsRead(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const user = (req as any).user;
       const id = (Array.isArray(req.params.id) ? req.params.id[0] : req.params.id) as string;
       const is_read = req.body.is_read !== undefined ? Boolean(req.body.is_read) : true;
+      const isPrivileged = !user || ['broker', 'admin'].includes(user.role);
+      const scope = isPrivileged ? undefined : { role: user.role, userId: user.id };
 
-      const updated = await NotificationService.markAsRead(id, is_read);
+      const updated = await NotificationService.markAsRead(id, is_read, scope);
 
       if (!updated) {
         res.status(404).json({
@@ -96,9 +104,12 @@ export class NotificationController {
   /**
    * POST /api/notifications/mark-all-read
    */
-  public static async markAllAsRead(_req: Request, res: Response<ApiResponse>): Promise<void> {
+  public static async markAllAsRead(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
-      const result = await NotificationService.markAllAsRead();
+      const user = (req as any).user;
+      const isPrivileged = !user || ['broker', 'admin'].includes(user.role);
+      const scope = isPrivileged ? undefined : { role: user.role, userId: user.id };
+      const result = await NotificationService.markAllAsRead(scope);
 
       res.status(200).json({
         success: true,
@@ -169,12 +180,32 @@ export class NotificationController {
    */
   public static async handleCallback(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const secret = process.env.NOTIFICATION_WEBHOOK_SECRET;
+      if (!secret) {
+        res.status(503).json({
+          success: false,
+          error: 'Notification webhook verification is not configured.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
       const provider = String(req.params.provider) as 'email' | 'whatsapp';
-      const sigHeader = req.headers['x-webhook-signature'] || req.body?.signature;
+      const sigHeader = String(req.headers['x-webhook-signature'] || '');
+      const expected = crypto
+        .createHmac('sha256', secret)
+        .update(JSON.stringify(req.body || {}))
+        .digest('hex');
+
+      const sigBuf = Buffer.from(sigHeader, 'utf8');
+      const expBuf = Buffer.from(expected, 'utf8');
+      const signatureValid =
+        sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf);
+
       const updated = await NotificationService.processProviderCallback(provider, {
         providerRef: req.body.providerRef,
         status: req.body.status,
-        signatureValid: Boolean(sigHeader && sigHeader !== 'invalid'),
+        signatureValid,
         errorMessage: req.body.errorMessage,
       });
 

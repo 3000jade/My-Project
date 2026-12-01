@@ -18,39 +18,40 @@ import {
 } from '../schemas/inquiry.schema';
 
 const router = Router();
+const strictRole = { allowAdminBypass: false };
 
 // Public lead capture & tour request submission
 router.post('/', optionalAuth, validateBody(createInquirySchema), InquiryController.create);
 
 // Authenticated client Request an Agent chat flow
-router.post('/request-agent', requireAuth, validateBody(requestAgentChatSchema), InquiryController.requestAgentChat);
+router.post('/request-agent', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), validateBody(requestAgentChatSchema), InquiryController.requestAgentChat);
 
 // Authenticated client inquiries list (sanitized: strictly no internal notes)
-router.get('/my-inquiries', requireAuth, InquiryController.getMyInquiries);
+router.get('/my-inquiries', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.getMyInquiries);
 
 // Broker monitoring dashboard metrics
-router.get('/broker-metrics', requireAuth, requireRole(['broker', 'admin']), InquiryController.getBrokerMetrics);
+router.get('/broker-metrics', requireAuth, requireRole(['broker'], strictRole), InquiryController.getBrokerMetrics);
 
 // Role-scoped SSE stream for live messaging inbox
-router.get('/stream', requireAuth, requireRole(['agent', 'broker', 'admin']), InquiryController.stream);
+router.get('/stream', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.stream);
 
 // Authenticated list for agents & brokers
-router.get('/', requireAuth, requireRole(['agent', 'broker', 'admin']), validateQuery(queryInquirySchema), InquiryController.list);
+router.get('/', requireAuth, requireRole(['agent', 'broker'], strictRole), validateQuery(queryInquirySchema), InquiryController.list);
 
 // Reconnect & cursor synchronization
-router.get('/:id/reconnect', requireAuth, InquiryController.reconnect);
+router.get('/:id/reconnect', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.reconnect);
 
 // Simplified activity timeline
-router.get('/:id/timeline', requireAuth, InquiryController.getTimeline);
+router.get('/:id/timeline', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.getTimeline);
 
 // Authenticated detail lookup
-router.get('/:id', requireAuth, InquiryController.getById);
+router.get('/:id', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.getById);
 
 // Update inquiry status / closure / details
 router.put(
   '/:id',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(updateInquirySchema),
   InquiryController.update
 );
@@ -59,7 +60,7 @@ router.put(
 router.post(
   '/:id/status',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(changeBusinessStatusSchema),
   InquiryController.changeBusinessStatus
 );
@@ -68,15 +69,15 @@ router.post(
 router.post(
   '/:id/merge',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['broker'], strictRole),
   InquiryController.mergeInquiry
 );
 
-// Assign or reassign agent (Broker / Admin only)
+// Assign or reassign agent (Broker only)
 router.post(
   '/:id/assign',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['broker'], strictRole),
   validateBody(assignInquirySchema),
   InquiryController.assignAgent
 );
@@ -85,24 +86,25 @@ router.post(
 router.post(
   '/:id/messages',
   requireAuth,
+  requireRole(['client', 'agent', 'broker'], strictRole),
   validateBody(postInquiryMessageSchema),
   InquiryController.addMessage
 );
 
 // Mark messages as read
-router.post('/:id/messages/read', requireAuth, InquiryController.markMessagesRead);
+router.post('/:id/messages/read', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.markMessagesRead);
 
 // Edit or redact message
-router.patch('/:id/messages/:msgId', requireAuth, InquiryController.editOrRedactMessage);
+router.patch('/:id/messages/:msgId', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.editOrRedactMessage);
 
 // End communication chat session episode
-router.post('/:id/chat-session/end', requireAuth, InquiryController.endChatSession);
+router.post('/:id/chat-session/end', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.endChatSession);
 
 // Follow-up tasks CRUD
 router.post(
   '/:id/tasks',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(createFollowUpTaskSchema),
   InquiryController.createTask
 );
@@ -110,7 +112,7 @@ router.post(
 router.patch(
   '/:id/tasks/:taskId',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(updateFollowUpTaskSchema),
   InquiryController.updateTask
 );
@@ -119,22 +121,22 @@ router.patch(
 router.post(
   '/:id/ai-summary',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   InquiryController.generateAiSummary
 );
 
 router.patch(
   '/:id/ai-summary/:summaryId',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   InquiryController.reviewAiSummary
 );
 
-// Append private internal note (Agent, Broker, Admin only)
+// Append private internal note (Agent, Broker only)
 router.post(
   '/:id/notes',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(postInquiryNoteSchema),
   InquiryController.addNote
 );
@@ -143,16 +145,16 @@ router.post(
 router.post(
   '/:id/schedule',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['agent', 'broker'], strictRole),
   validateBody(scheduleInquiryTourSchema),
   InquiryController.scheduleViewing
 );
 
-// Delete inquiry (Broker / Admin only)
+// Delete inquiry (Broker only)
 router.delete(
   '/:id',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['broker'], strictRole),
   InquiryController.delete
 );
 

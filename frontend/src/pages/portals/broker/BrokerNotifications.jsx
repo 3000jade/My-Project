@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useContext } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import BrokerAudit from './BrokerAudit';
@@ -43,9 +43,12 @@ import {
   formatNotificationTime,
   getNotificationTargetPath,
 } from '../../../services/notificationService';
+import AuthContext from '../../../context/AuthContext';
 
 export default function BrokerNotifications() {
   const navigate = useNavigate();
+  const auth = useContext(AuthContext);
+  const userRole = auth?.user?.role || 'broker';
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'audit' ? 'audit' : 'notifications';
   const handleTabChange = (next) => {
@@ -84,6 +87,7 @@ export default function BrokerNotifications() {
 
   const toggleRead = async (id, currentStatus) => {
     const nextStatus = !currentStatus;
+    const previous = notifications;
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: nextStatus } : n));
     try {
       await notificationService.markAsRead(id, nextStatus);
@@ -94,11 +98,17 @@ export default function BrokerNotifications() {
         duration: 2000
       });
     } catch (err) {
-      console.warn('Error updating read status:', err.message);
+      setNotifications(previous);
+      toast({
+        title: 'Update Failed',
+        description: err?.message || 'Could not update notification status.',
+        variant: 'destructive',
+      });
     }
   };
 
   const markAllRead = async () => {
+    const previous = notifications;
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     try {
       await notificationService.markAllAsRead();
@@ -108,7 +118,12 @@ export default function BrokerNotifications() {
         variant: 'success',
       });
     } catch (err) {
-      console.warn('Error marking all read:', err.message);
+      setNotifications(previous);
+      toast({
+        title: 'Update Failed',
+        description: err?.message || 'Could not mark notifications as read.',
+        variant: 'destructive',
+      });
     }
   };
 
@@ -266,7 +281,7 @@ export default function BrokerNotifications() {
                   data-testid="broker-card"
                   onClick={async () => {
                     if (!item.is_read) await toggleRead(item.id, false);
-                    navigate(getNotificationTargetPath(item, 'broker'));
+                    navigate(getNotificationTargetPath(item, userRole));
                   }}
                   className={`border border-[#E2E8F0] dark:border-slate-800 shadow-xs transition-colors overflow-hidden cursor-pointer ${
                     !item.is_read ? 'bg-[#FF8559]/5 dark:bg-rose-950/20' : 'bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/60'

@@ -65,8 +65,11 @@ export class GmailService {
       return google.gmail({ version: 'v1', auth: oauth2Client });
     }
 
-    // 2. Google Mail API via Service Account JWT (Domain-Wide Delegation)
+    // 2. Google Mail API via Service Account JWT (Domain-Wide Delegation — Workspace domains only)
+    const senderEmail = (config.integrations.gmailUserEmail || '').toLowerCase();
+    const isPersonalGmail = !senderEmail || senderEmail.endsWith('@gmail.com') || senderEmail.endsWith('@googlemail.com');
     if (
+      !isPersonalGmail &&
       config.integrations.googleDriveServiceAccountEmail &&
       config.integrations.googleDrivePrivateKey
     ) {
@@ -74,7 +77,7 @@ export class GmailService {
         email: config.integrations.googleDriveServiceAccountEmail,
         key: config.integrations.googleDrivePrivateKey,
         scopes: ['https://www.googleapis.com/auth/gmail.send'],
-        subject: config.integrations.gmailUserEmail || undefined,
+        subject: config.integrations.gmailUserEmail,
       });
 
       return google.gmail({ version: 'v1', auth });
@@ -137,9 +140,11 @@ export class GmailService {
       `--${altBoundary}--`,
     ];
 
+    const safeFrom = String(from || '').replace(/[\r\n]+/g, ' ').trim();
+    const safeTo = String(to || '').replace(/[\r\n]+/g, ' ').trim();
     const headers = [
-      `From: ${from}`,
-      `To: ${to}`,
+      `From: ${safeFrom}`,
+      `To: ${safeTo}`,
       `Subject: ${encodedSubject}`,
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: ${messageId}`,
@@ -195,12 +200,13 @@ export class GmailService {
     subject: string,
     html: string,
     inlineAttachment?: { cid: string; filename: string; contentType: string; content: Buffer } | null
-  ): Promise<{ success: boolean; messageId?: string }> {
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const fromHeader = fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
+    let lastError: string | undefined;
 
     // 1. Google Mail API (OAuth2 or Service Account)
     const gmail = this.getGmailClient();
-    if (gmail && !config.integrations.isMockMode) {
+    if (gmail) {
       try {
         const raw = this.createMimeMessage(to, fromHeader, subject, html, inlineAttachment);
         const res = await gmail.users.messages.send({
@@ -210,13 +216,14 @@ export class GmailService {
         logger.info(`[GmailService] Email delivered to ${to} via Google Mail API (ID: ${res.data.id})`);
         return { success: true, messageId: res.data.id || undefined };
       } catch (err: any) {
+        lastError = err.message;
         logger.error('[GmailService] Google Mail API delivery failed:', err.message);
       }
     }
 
     // 2. Google SMTP (App Password)
     const smtp = this.getSmtpTransporter();
-    if (smtp && !config.integrations.isMockMode) {
+    if (smtp) {
       try {
         const info = await smtp.sendMail({
           from: `"${fromName}" <${fromEmail}>`,
@@ -237,59 +244,40 @@ export class GmailService {
         logger.info(`[GmailService] Email delivered to ${to} via Gmail SMTP (ID: ${info.messageId})`);
         return { success: true, messageId: info.messageId };
       } catch (err: any) {
+        lastError = err.message;
         logger.error('[GmailService] Gmail SMTP delivery failed:', err.message);
       }
     }
 
-    return { success: false };
+    logger.warn(
+      `[GmailService] Email not delivered to ${to} (GMAIL_REFRESH_TOKEN missing/expired and GMAIL_APP_PASSWORD not set).`
+    );
+
+    return { success: false, error: lastError };
   }
 
   /**
    * Send new inquiry lead notification to agent and platform
    */
-  public static async sendInquiryNotification(data: InquiryEmailData): Promise<{ success: boolean; messageId?: string }> {
+  public static async sendInquiryNotification(data: InquiryEmailData): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const subject = `[New Inquiry] ${data.propertyTitle} - ${data.clientName}`;
     const html = buildInquiryEmailHtml(data);
     const fromName = 'Human Shelter Realty Concierge';
     const fromEmail = config.integrations.gmailUserEmail || 'concierge@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    // Mock Mode / Development fallback
-    const mockId = `mock-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending inquiry email to ${data.agentEmail} (Mock ID: ${mockId})`);
-    return { success: true, messageId: mockId };
+    return this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
   }
 
   /**
    * Send private showing confirmation email to client
    */
-  public static async sendTourConfirmation(data: TourConfirmationEmailData): Promise<{ success: boolean; messageId?: string }> {
+  public static async sendTourConfirmation(data: TourConfirmationEmailData): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const subject = `Private Tour Confirmed: ${data.propertyTitle}`;
     const html = buildTourConfirmationEmailHtml(data);
     const fromName = 'Human Shelter Realty Concierge';
     const fromEmail = config.integrations.gmailUserEmail || 'concierge@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.clientEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    // Mock Mode / Development fallback
-    const mockId = `mock-tour-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending tour confirmation to ${data.clientEmail}`);
-    return { success: true, messageId: mockId };
+    return this.dispatchEmail(data.clientEmail, fromEmail, fromName, subject, html);
   }
 
   /**
@@ -304,7 +292,7 @@ export class GmailService {
     customMessage?: string;
     invitedByName?: string;
     isResend?: boolean;
-  }): Promise<{ success: boolean; messageId?: string }> {
+  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const agency = data.brokerAgency?.trim() || 'Human Shelter Realty';
     const subject = data.isResend
       ? `Reminder: You're Invited to Join ${agency}`
@@ -323,23 +311,7 @@ export class GmailService {
     const fromName = agency;
     const fromEmail = config.integrations.gmailUserEmail || 'compliance@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.to, fromEmail, fromName, subject, html, logoAttachment);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    // Mock Mode / Development fallback: Always log invitation link
-    const mockId = `mock-invite-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending agent invitation email to ${data.to}`);
-    logger.info(`[GmailService] Onboarding Invitation Link: ${data.inviteUrl}`);
-    return {
-      success: true,
-      messageId: mockId,
-    };
+    return this.dispatchEmail(data.to, fromEmail, fromName, subject, html, logoAttachment);
   }
 
   /**
@@ -347,7 +319,7 @@ export class GmailService {
    */
   public static async sendAgentVerificationStatusEmail(
     data: AgentVerificationStatusEmailData
-  ): Promise<{ success: boolean; messageId?: string }> {
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const agency = data.brokerAgency || 'CP_kerby Luxury Real Estate';
     const subject =
       data.status === 'VERIFIED'
@@ -360,21 +332,7 @@ export class GmailService {
     const fromName = `${agency} Brokerage Compliance`;
     const fromEmail = config.integrations.gmailUserEmail || 'compliance@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    const mockId = `mock-verif-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending verification status email (${data.status}) to ${data.agentEmail}`);
-    return {
-      success: true,
-      messageId: mockId,
-    };
+    return this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
   }
 
   /**
@@ -382,27 +340,13 @@ export class GmailService {
    */
   public static async sendPropertyAssignmentEmail(
     data: PropertyAssignmentEmailData
-  ): Promise<{ success: boolean; messageId?: string }> {
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const subject = `Action Required: New Property Listing Assigned - ${data.propertyTitle}`;
     const html = buildPropertyAssignmentEmailHtml(data);
     const fromName = 'Human Shelter Realty Brokerage';
     const fromEmail = config.integrations.gmailUserEmail || 'brokerage@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    const mockId = `mock-assign-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending property assignment email to ${data.agentEmail}`);
-    return {
-      success: true,
-      messageId: mockId,
-    };
+    return this.dispatchEmail(data.agentEmail, fromEmail, fromName, subject, html);
   }
 
   /**
@@ -410,27 +354,13 @@ export class GmailService {
    */
   public static async sendAssignmentAcceptedEmail(
     data: AssignmentAcceptedEmailData
-  ): Promise<{ success: boolean; messageId?: string }> {
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const subject = `Listing Confirmed and Live: ${data.propertyTitle} accepted by ${data.agentName}`;
     const html = buildAssignmentAcceptedEmailHtml(data);
     const fromName = 'Human Shelter Realty System';
     const fromEmail = config.integrations.gmailUserEmail || 'system@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.brokerEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    const mockId = `mock-accept-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending assignment accepted email to ${data.brokerEmail}`);
-    return {
-      success: true,
-      messageId: mockId,
-    };
+    return this.dispatchEmail(data.brokerEmail, fromEmail, fromName, subject, html);
   }
 
   /**
@@ -438,27 +368,13 @@ export class GmailService {
    */
   public static async sendAssignmentDeclinedEmail(
     data: AssignmentDeclinedEmailData
-  ): Promise<{ success: boolean; messageId?: string }> {
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const subject = `Action Required: ${data.propertyTitle} declined by ${data.agentName}`;
     const html = buildAssignmentDeclinedEmailHtml(data);
     const fromName = 'Human Shelter Realty System';
     const fromEmail = config.integrations.gmailUserEmail || 'system@cpkerby.luxury';
 
-    const dispatchResult = await this.dispatchEmail(data.brokerEmail, fromEmail, fromName, subject, html);
-    if (dispatchResult.success) {
-      return dispatchResult;
-    }
-
-    if (!config.integrations.isMockMode) {
-      return { success: false };
-    }
-
-    const mockId = `mock-decline-msg-${Date.now()}`;
-    logger.warn(`[GmailService] Mock mode active: sending assignment declined email to ${data.brokerEmail}`);
-    return {
-      success: true,
-      messageId: mockId,
-    };
+    return this.dispatchEmail(data.brokerEmail, fromEmail, fromName, subject, html);
   }
 
   private static shareIdempotencyCache = new Map<string, number>();
@@ -490,7 +406,7 @@ export class GmailService {
     let sentCount = 0;
     for (const to of recipients) {
       const res = await this.dispatchEmail(to, fromEmail, fromName, subject, html);
-      if (res.success || config.integrations.isMockMode) {
+      if (res.success) {
         sentCount++;
       }
     }

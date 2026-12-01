@@ -29,8 +29,10 @@ export default function DataTable({
   page,
   onPageChange,
   sortBy,
-  onSortChange
+  onSortChange,
+  size = "sm"
 }) {
+  const isMedium = size === "md";
   const [internalPage, setInternalPage] = useState(1);
   const isServerPaginated = typeof totalRecords === 'number';
   const rawPage = isServerPaginated && typeof page === 'number' ? page : internalPage;
@@ -106,7 +108,7 @@ export default function DataTable({
             <TableRow className="bg-[#F8FAFC] border-b border-[#E2E8F0]">
               {selectable && (
                 <TableHead className={cn(
-                  "w-10 px-3 py-3.5 text-center shrink-0",
+                  isMedium ? "w-12 px-4 py-4 text-center shrink-0" : "w-10 px-3 py-3.5 text-center shrink-0",
                   stickyFirstColumn && "sticky left-0 z-20 bg-[#F8FAFC]"
                 )}>
                   <input
@@ -114,7 +116,10 @@ export default function DataTable({
                     checked={isAllSelected}
                     ref={el => { if (el) el.indeterminate = isSomeSelected; }}
                     onChange={() => onToggleSelectAll && onToggleSelectAll(currentData.map(r => r[keyField]))}
-                    className="w-4 h-4 rounded border-[#CBD5E1] text-[#0F766E] focus:ring-[#0F766E] cursor-pointer"
+                    className={cn(
+                      "rounded border-[#CBD5E1] text-[#0F766E] focus:ring-[#0F766E] cursor-pointer",
+                      isMedium ? "size-4.5" : "w-4 h-4"
+                    )}
                   />
                 </TableHead>
               )}
@@ -122,9 +127,9 @@ export default function DataTable({
                 <TableHead
                   key={idx}
                   className={cn(
-                    "px-3 py-3.5 text-xs font-semibold text-[#1E293B]",
+                    isMedium ? "px-4 py-4 text-xs font-semibold text-[#1E293B]" : "px-3 py-3.5 text-xs font-semibold text-[#1E293B]",
                     stickyFirstColumn && idx === 0 && cn(
-                      selectable ? "sticky left-10 z-20 bg-[#F8FAFC]" : "sticky left-0 z-20 bg-[#F8FAFC]",
+                      selectable ? (isMedium ? "sticky left-12 z-20 bg-[#F8FAFC]" : "sticky left-10 z-20 bg-[#F8FAFC]") : "sticky left-0 z-20 bg-[#F8FAFC]",
                       "shadow-[1px_0_0_#E2E8F0]"
                     ),
                     getResponsiveColumnClass(col),
@@ -147,7 +152,7 @@ export default function DataTable({
               ))}
             </TableRow>
           </TableHeader>
-          <TableBody className="divide-y divide-[#E2E8F0] text-xs">
+          <TableBody className={cn("divide-y divide-[#E2E8F0]", isMedium ? "text-sm" : "text-xs")}>
             {currentData.length > 0 ? (
               currentData.map((row, rowIdx) => {
                 const rowKey = row[keyField] || rowIdx;
@@ -166,7 +171,7 @@ export default function DataTable({
                     {selectable && (
                       <TableCell 
                         className={cn(
-                          "w-10 px-3 py-3.5 text-center shrink-0",
+                          isMedium ? "w-12 px-4 py-4 text-center shrink-0" : "w-10 px-3 py-3.5 text-center shrink-0",
                           stickyFirstColumn && cn(
                             "sticky left-0 z-10",
                             isSelected ? "bg-[#F3F8F8]" : "bg-white group-hover:bg-[#F8FAFC]"
@@ -178,7 +183,10 @@ export default function DataTable({
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => onToggleSelect && onToggleSelect(rowKey)}
-                          className="w-4 h-4 rounded border-[#CBD5E1] text-[#0F766E] focus:ring-[#0F766E] cursor-pointer"
+                          className={cn(
+                            "rounded border-[#CBD5E1] text-[#0F766E] focus:ring-[#0F766E] cursor-pointer",
+                            isMedium ? "size-4.5" : "w-4 h-4"
+                          )}
                         />
                       </TableCell>
                     )}
@@ -186,14 +194,14 @@ export default function DataTable({
                       <TableCell
                         key={colIdx}
                         className={cn(
-                          "px-3 py-3.5 text-[#1E293B] align-middle",
+                          isMedium ? "px-4 py-4 text-[#1E293B] align-middle" : "px-3 py-3.5 text-[#1E293B] align-middle",
                           stickyFirstColumn && colIdx === 0 && cn(
-                            selectable ? "sticky left-10 z-10" : "sticky left-0 z-10",
+                            selectable ? (isMedium ? "sticky left-12 z-10" : "sticky left-10 z-10") : "sticky left-0 z-10",
                             "shadow-[1px_0_0_#E2E8F0]",
                             isSelected ? "bg-[#F3F8F8]" : "bg-white group-hover:bg-[#F8FAFC]"
                           ),
                           getResponsiveColumnClass(col),
-                    col.className
+                          col.className
                         )}
                       >
                         {col.render ? col.render(row) : row[col.accessor]}
@@ -209,8 +217,8 @@ export default function DataTable({
                   className="px-6 py-12 text-center text-slate-400"
                 >
                   <div className="flex flex-col items-center justify-center space-y-2">
-                    <Inbox className="w-8 h-8 text-slate-300 stroke-[1.5]" />
-                    <p className="text-xs font-medium">{emptyMessage}</p>
+                    <Inbox className={cn("text-slate-300 stroke-[1.5]", isMedium ? "size-10" : "w-8 h-8")} />
+                    <p className={cn("font-medium", isMedium ? "text-sm" : "text-xs")}>{emptyMessage}</p>
                   </div>
                 </TableCell>
               </TableRow>
@@ -220,7 +228,10 @@ export default function DataTable({
       </div>
 
       {/* Numbered Pagination Controls */}
-      <div className="px-4 py-3 border-t border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+      <div className={cn(
+        "border-t border-[#E2E8F0] bg-white flex flex-wrap items-center justify-between gap-2 text-[#64748B]",
+        isMedium ? "px-4 py-4 text-sm" : "px-4 py-3 text-xs"
+      )}>
         <div className="tabular-nums">
           Showing <span className="font-semibold text-[#1E293B]">{totalCount > 0 ? startIndex + 1 : 0}</span> to{" "}
           <span className="font-semibold text-[#1E293B]">
@@ -234,16 +245,19 @@ export default function DataTable({
               type="button"
               onClick={() => handlePageChange(currentPage - 1)}
               disabled={currentPage === 1}
-              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+              className={cn(
+                "rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20",
+                isMedium ? "min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 size-10" : "min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9"
+              )}
               title="Previous page"
               aria-label="Previous page"
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className={isMedium ? "size-5" : "size-4"} />
             </button>
 
             {getPageNumbers().map((num, i) =>
               num === '...' ? (
-                <span key={`dots-${i}`} className="size-9 flex items-center justify-center text-slate-400">
+                <span key={`dots-${i}`} className={cn("flex items-center justify-center text-slate-400", isMedium ? "size-10" : "size-9")}>
                   ...
                 </span>
               ) : (
@@ -252,7 +266,8 @@ export default function DataTable({
                   key={`page-${num}`}
                   onClick={() => handlePageChange(num)}
                   className={cn(
-                    "min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9 rounded-lg text-xs font-medium tabular-nums flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/20",
+                    "rounded-lg font-medium tabular-nums flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/20",
+                    isMedium ? "min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 size-10 text-sm" : "min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9 text-xs",
                     currentPage === num
                       ? "bg-[#0F766E] text-white font-semibold shadow-xs"
                       : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
@@ -268,11 +283,14 @@ export default function DataTable({
               type="button"
               onClick={() => handlePageChange(currentPage + 1)}
               disabled={currentPage === totalPages}
-              className="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9 rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+              className={cn(
+                "rounded-lg border border-[#E2E8F0] bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center text-slate-600 cursor-pointer focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20",
+                isMedium ? "min-h-11 min-w-11 sm:min-h-10 sm:min-w-10 size-10" : "min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 size-9"
+              )}
               title="Next page"
               aria-label="Next page"
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className={isMedium ? "size-5" : "size-4"} />
             </button>
           </div>
         )}

@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { InquiryService } from '../services/inquiry.service';
 import { AuditService } from '../services/audit.service';
 import { GmailService } from '../services/gmail.service';
+import { AgentService } from '../services/agent.service';
+import { config } from '../config';
 import { subscribeInquiryStream } from '../utils/inquiryStream';
 import logger from '../utils/logger';
 import type { ApiResponse } from '../types/api';
@@ -33,17 +35,34 @@ export class InquiryController {
 
       const inquiry = await InquiryService.createInquiry(inquiryPayload);
 
-      // Asynchronous notification dispatch via Gmail API
-      void GmailService.sendInquiryNotification({
-        agentName: 'Listing Consultant',
-        agentEmail: 'consultant@cpkerby.luxury',
-        clientName: inquiry.name,
-        clientEmail: inquiry.email,
-        clientPhone: inquiry.phone,
-        propertyTitle: inquiry.propertyTitle || inquiry.property_title || 'Luxury Estate',
-        propertyPrice: inquiry.propertyPrice || inquiry.property_price,
-        message: inquiry.message,
-      }).catch((err) => logger.warn('[InquiryController] Gmail dispatch warning:', err.message));
+      // Asynchronous notification dispatch via Gmail API (use assigned agent's email, fallback to configured brokerage inbox)
+      let targetAgentName = 'Listing Consultant';
+      let targetAgentEmail = config.integrations.gmailUserEmail || '';
+      const assignedAgentId = inquiry.agentId || inquiry.agent_id;
+      if (assignedAgentId) {
+        try {
+          const assignedAgent = await AgentService.getAgentById(String(assignedAgentId));
+          if (assignedAgent?.email) {
+            targetAgentEmail = assignedAgent.email;
+            targetAgentName = assignedAgent.name || targetAgentName;
+          }
+        } catch (lookupErr: any) {
+          logger.warn('[InquiryController] Agent email lookup failed, using brokerage inbox:', lookupErr.message);
+        }
+      }
+
+      if (targetAgentEmail) {
+        void GmailService.sendInquiryNotification({
+          agentName: targetAgentName,
+          agentEmail: targetAgentEmail,
+          clientName: inquiry.name,
+          clientEmail: inquiry.email,
+          clientPhone: inquiry.phone,
+          propertyTitle: inquiry.propertyTitle || inquiry.property_title || 'Luxury Estate',
+          propertyPrice: inquiry.propertyPrice || inquiry.property_price,
+          message: inquiry.message,
+        }).catch((err) => logger.warn('[InquiryController] Gmail dispatch warning:', err.message));
+      }
 
       res.status(201).json({
         success: true,
@@ -692,7 +711,7 @@ export class InquiryController {
       }
 
       const user = (req as any).user;
-      if (!user || !['agent', 'broker', 'admin'].includes(user.role)) {
+      if (!user || !['agent', 'broker'].includes(user.role)) {
         res.status(403).json({
           success: false,
           error: 'Access denied: Only agents and brokers can create internal notes.',

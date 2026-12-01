@@ -110,7 +110,7 @@ export default function DashboardHeader({
 
   useEffect(() => {
     let isMounted = true;
-    (async () => {
+    const safeFetch = async () => {
       try {
         const data = await notificationService.getNotifications();
         if (isMounted && Array.isArray(data)) {
@@ -119,9 +119,16 @@ export default function DashboardHeader({
       } catch {
         // Handled silently
       }
-    })();
+    };
+    safeFetch();
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        safeFetch();
+      }
+    }, 30_000);
     return () => {
       isMounted = false;
+      clearInterval(timer);
     };
   }, []);
 
