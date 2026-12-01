@@ -60,6 +60,24 @@ export interface SessionListDTO {
   ipAddress: string;
 }
 
+export type AdminSessionStatus = 'active' | 'revoked' | 'expired';
+
+export interface AdminSessionRecord {
+  id: string;
+  userId: string;
+  role: string;
+  status: AdminSessionStatus;
+  createdAt: number;
+  lastActiveAt: number;
+  idleExpiresAt: number;
+  absoluteExpiresAt: number;
+  lastHeartbeatAt?: number;
+  revokedAt?: number;
+  revokeReason?: string;
+  userAgent: string;
+  ipAddress: string;
+}
+
 export interface RevokeSessionOptions {
   sessionId: string;
   requestingUserId?: string;
@@ -928,6 +946,279 @@ export class SessionService {
 
   public static async enableUserAccountAsync(userId: string): Promise<void> {
     this.enableUserAccount(userId);
+  }
+
+  /**
+   * List all active and retained ended/expired sessions across all users for Admin Session Management.
+   * Guarantees zero raw token or tokenHash exposure.
+   */
+  public static async listAllSessionsAsync(nowMs: number = Date.now()): Promise<AdminSessionRecord[]> {
+    this.reloadFromPersistence();
+    if (isSupabaseConfigured && supabaseAdmin) {
+      try {
+        const cutoffIso = new Date(nowMs - SESSION_RETENTION_MS).toISOString();
+        const { data } = await supabaseAdmin
+          .from('user_sessions')
+          .select('*')
+          .or(`revoked_at.is.null,revoked_at.gte.${cutoffIso}`)
+          .order('last_active_at', { ascending: false })
+          .limit(1000);
+        if (Array.isArray(data)) {
+          for (const row of data) {
+            if (row?.id && !sessionsById.has(row.id)) {
+              const record = this.mapDbRowToRecord(row);
+              sessionsById.set(record.id, record);
+              if (record.tokenHash) sessionsByTokenHash.set(record.tokenHash, record);
+            }
+          }
+        }
+      } catch {
+        // Fallback to local persisted store
+      }
+    }
+
+    const results: AdminSessionRecord[] = [];
+    for (const session of sessionsById.values()) {
+      if (this.isExpiredBeyondRetention(session, nowMs)) continue;
+      let status: AdminSessionStatus = 'active';
+      if (session.revokedAt) {
+        status = 'revoked';
+      } else if (nowMs >= session.absoluteExpiresAt || nowMs >= session.idleExpiresAt) {
+        status = 'expired';
+      }
+      results.push({
+        id: session.id,
+        userId: session.userId,
+        role: session.role,
+        status,
+        createdAt: session.createdAt,
+        lastActiveAt: session.lastActiveAt,
+        idleExpiresAt: session.idleExpiresAt,
+        absoluteExpiresAt: session.absoluteExpiresAt,
+        lastHeartbeatAt: session.lastHeartbeatAt,
+        revokedAt: session.revokedAt,
+        revokeReason: session.revokeReason,
+        userAgent: session.userAgent || 'Unknown Device',
+        ipAddress: session.ipAddress || 'Unavailable',
+      });
+    }
+
+    return results;
+  }
+
+  /**
+   * Admin revocation of a single session with self-lockout protection and audit logging.
+   */
+  public static async revokeSessionAsAdminAsync(options: {
+    sessionId: string;
+    actorId: string;
+    currentSessionId?: string;
+    reasonNote?: string;
+    nowMs?: number;
+  }): Promise<{
+    ok: boolean;
+    code?: 'CANNOT_REVOKE_CURRENT_SESSION' | 'SESSION_NOT_FOUND' | 'ALREADY_REVOKED';
+    targetUserId?: string;
+  }> {
+    const { sessionId, actorId, currentSessionId, reasonNote, nowMs = Date.now() } = options;
+    if (currentSessionId && sessionId === currentSessionId) {
+      return { ok: false, code: 'CANNOT_REVOKE_CURRENT_SESSION' };
+    }
+
+    const target = await this.getSessionByIdAsync(sessionId);
+    if (!target) {
+      return { ok: false, code: 'SESSION_NOT_FOUND' };
+    }
+    if (target.revokedAt) {
+      return { ok: false, code: 'ALREADY_REVOKED', targetUserId: target.userId };
+    }
+
+    const revoked = await this.revokeSessionAsync(
+      { sessionId, reason: 'admin_action', nowMs },
+      undefined,
+      undefined,
+      nowMs
+    );
+    if (!revoked) {
+      return { ok: false, code: 'ALREADY_REVOKED', targetUserId: target.userId };
+    }
+
+    const sanitizedNote = reasonNote?.trim().slice(0, 200) || undefined;
+    void AuditService.recordEvent({
+      eventType: 'auth.admin_session_revoked',
+      actorId,
+      actorType: 'human',
+      targetType: 'user_session',
+      targetId: sessionId,
+      outcome: 'success',
+      reason: sanitizedNote || 'admin_action',
+      newValues: {
+        targetUserId: target.userId,
+        revokeReason: 'admin_action',
+        ...(sanitizedNote ? { reasonNote: sanitizedNote } : {}),
+      },
+    });
+
+    return { ok: true, targetUserId: target.userId };
+  }
+
+  /**
+   * Admin revocation of all active sessions for a specific user, optionally preserving one session.
+   */
+  public static async revokeAllUserSessionsAsAdminAsync(options: {
+    targetUserId: string;
+    actorId: string;
+    excludeSessionId?: string;
+    reasonNote?: string;
+    nowMs?: number;
+  }): Promise<{ revokedCount: number; preservedCurrentSession: boolean }> {
+    const { targetUserId, actorId, excludeSessionId, reasonNote, nowMs = Date.now() } = options;
+    this.reloadFromPersistence();
+
+    let count = 0;
+    let preservedCurrentSession = false;
+
+    for (const session of sessionsById.values()) {
+      if (session.userId !== targetUserId || session.revokedAt) continue;
+      if (nowMs >= session.absoluteExpiresAt || nowMs >= session.idleExpiresAt) continue;
+      if (excludeSessionId && session.id === excludeSessionId) {
+        preservedCurrentSession = true;
+        continue;
+      }
+      session.revokedAt = nowMs;
+      session.revokeReason = 'admin_action';
+      session.updatedAt = nowMs;
+      count++;
+      void this.syncSessionToDatabase(session);
+    }
+
+    if (!preservedCurrentSession) {
+      presenceStore.delete(targetUserId);
+    }
+    this.saveToPersistence();
+
+    if (isSupabaseConfigured && supabaseAdmin && targetUserId) {
+      try {
+        const isoNow = new Date(nowMs).toISOString();
+        let query = supabaseAdmin
+          .from('user_sessions')
+          .update({
+            revoked_at: isoNow,
+            revoke_reason: 'admin_action',
+            updated_at: isoNow,
+          })
+          .eq('user_id', targetUserId)
+          .is('revoked_at', null);
+        if (excludeSessionId) {
+          query = query.neq('id', excludeSessionId);
+        }
+        const { data } = await query.select('id');
+        if (Array.isArray(data) && data.length > count) {
+          count = data.length;
+        }
+      } catch {
+        // Local count preserved
+      }
+    }
+
+    const sanitizedNote = reasonNote?.trim().slice(0, 200) || undefined;
+    void AuditService.recordEvent({
+      eventType: 'auth.admin_user_sessions_revoked',
+      actorId,
+      actorType: 'human',
+      targetType: 'user_sessions',
+      targetId: targetUserId,
+      outcome: 'success',
+      reason: sanitizedNote || 'admin_action',
+      newValues: {
+        revokedCount: count,
+        preservedCurrentSession,
+        ...(sanitizedNote ? { reasonNote: sanitizedNote } : {}),
+      },
+    });
+
+    return { revokedCount: count, preservedCurrentSession };
+  }
+
+  /**
+   * Emergency platform-wide revocation of all active sessions except the calling admin's session.
+   */
+  public static async revokeAllSessionsExceptAsync(options: {
+    excludeSessionId: string;
+    actorId: string;
+    reasonNote?: string;
+    nowMs?: number;
+  }): Promise<{ revokedCount: number; affectedUsersCount: number }> {
+    const { excludeSessionId, actorId, reasonNote, nowMs = Date.now() } = options;
+    this.reloadFromPersistence();
+
+    let count = 0;
+    const affectedUsers = new Set<string>();
+    let preservedUserId: string | undefined;
+
+    for (const session of sessionsById.values()) {
+      if (session.revokedAt) continue;
+      if (nowMs >= session.absoluteExpiresAt || nowMs >= session.idleExpiresAt) continue;
+      if (session.id === excludeSessionId) {
+        preservedUserId = session.userId;
+        continue;
+      }
+      session.revokedAt = nowMs;
+      session.revokeReason = 'admin_action';
+      session.updatedAt = nowMs;
+      count++;
+      affectedUsers.add(session.userId);
+      void this.syncSessionToDatabase(session);
+    }
+
+    for (const uid of affectedUsers) {
+      if (uid !== preservedUserId) {
+        presenceStore.delete(uid);
+      }
+    }
+    this.saveToPersistence();
+
+    if (isSupabaseConfigured && supabaseAdmin) {
+      try {
+        const isoNow = new Date(nowMs).toISOString();
+        const { data } = await supabaseAdmin
+          .from('user_sessions')
+          .update({
+            revoked_at: isoNow,
+            revoke_reason: 'admin_action',
+            updated_at: isoNow,
+          })
+          .neq('id', excludeSessionId)
+          .is('revoked_at', null)
+          .select('id, user_id');
+        if (Array.isArray(data) && data.length > count) {
+          count = data.length;
+          for (const row of data) {
+            if (row?.user_id) affectedUsers.add(row.user_id);
+          }
+        }
+      } catch {
+        // Local count preserved
+      }
+    }
+
+    const sanitizedNote = reasonNote?.trim().slice(0, 200) || undefined;
+    void AuditService.recordEvent({
+      eventType: 'auth.admin_all_sessions_revoked',
+      actorId,
+      actorType: 'human',
+      targetType: 'user_sessions',
+      targetId: 'all_users',
+      outcome: 'success',
+      reason: sanitizedNote || 'admin_action',
+      newValues: {
+        revokedCount: count,
+        affectedUsersCount: affectedUsers.size,
+        ...(sanitizedNote ? { reasonNote: sanitizedNote } : {}),
+      },
+    });
+
+    return { revokedCount: count, affectedUsersCount: affectedUsers.size };
   }
 }
 
