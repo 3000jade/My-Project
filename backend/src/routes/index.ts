@@ -22,6 +22,7 @@ import auditRoutes from './audit.routes';
 import subdivisionRoutes from './subdivision.routes';
 import cmsRoutes from './cms.routes';
 import dataManagementRoutes from './dataManagement.routes';
+import schedulingRoutes from './scheduling.routes';
 
 const router = Router();
 
@@ -40,6 +41,7 @@ router.use('/agents', agentRoutes);
 router.use('/invitations', invitationRoutes);
 router.use('/agent-credentials', agentCredentialsRoutes);
 router.use('/appointments', appointmentRoutes);
+router.use('/scheduling', schedulingRoutes);
 router.use('/chat', chatRoutes);
 router.use('/profile', profileRoutes);
 router.use('/notifications', notificationRoutes);
