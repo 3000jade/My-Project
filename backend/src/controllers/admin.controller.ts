@@ -383,6 +383,340 @@ export class AdminController {
       });
     }
   }
+
+  /**
+   * GET /api/admin/sessions
+   * System-wide session overview grouped by user with KPI summary, search, filters, and pagination
+   */
+  public static async listSessions(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+      const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
+      const search = String(req.query.search || '').trim().toLowerCase();
+      const roleFilter = String(req.query.role || 'all').trim().toLowerCase();
+      const statusFilter = String(req.query.status || 'active').trim().toLowerCase();
+      const currentSessionId = req.sessionId;
+      const currentUserId = req.user?.id;
+      const nowMs = Date.now();
+
+      const allSessions = await SessionService.listAllSessionsAsync(nowMs);
+      const userIds = Array.from(new Set(allSessions.map((s) => s.userId)));
+
+      const profileMap = new Map<string, { fullName: string; email: string; role?: string }>();
+      if (isSupabaseConfigured && supabaseAdmin && userIds.length > 0) {
+        try {
+          const { data: profiles } = await supabaseAdmin
+            .from('profiles')
+            .select('id, full_name, email, role')
+            .in('id', userIds);
+          if (Array.isArray(profiles)) {
+            for (const p of profiles) {
+              profileMap.set(p.id, {
+                fullName: p.full_name || p.email || 'Unknown User',
+                email: p.email || 'Unavailable',
+                role: p.role,
+              });
+            }
+          }
+        } catch {
+          // Graceful fallback if profile lookup fails
+        }
+      } else {
+        const mockDirectory: Record<string, { fullName: string; email: string; role: string }> = {
+          'usr-admin-1': { fullName: 'System Administrator', email: 'admin@pt.com', role: 'admin' },
+          'usr-broker-1': { fullName: 'Principal Broker', email: 'broker@pt.com', role: 'broker' },
+          'usr-agent-1': { fullName: 'Licensed Agent Vance', email: 'agent@pt.com', role: 'agent' },
+          'usr-client-1': { fullName: 'Investor Clara', email: 'client@pt.com', role: 'client' },
+        };
+        for (const [uid, info] of Object.entries(mockDirectory)) {
+          profileMap.set(uid, info);
+        }
+      }
+
+      let activeSessions = 0;
+      let endedSessions = 0;
+      let revocableActiveSessions = 0;
+      const signedInUserSet = new Set<string>();
+      const onlineUserSet = new Set<string>();
+
+      for (const s of allSessions) {
+        if (s.status === 'active') {
+          activeSessions++;
+          signedInUserSet.add(s.userId);
+          if (s.id !== currentSessionId) {
+            revocableActiveSessions++;
+          }
+          if (SessionService.isUserOnline(s.userId, nowMs)) {
+            onlineUserSet.add(s.userId);
+          }
+        } else {
+          endedSessions++;
+        }
+      }
+
+      const groupMap = new Map<string, any>();
+      for (const s of allSessions) {
+        let group = groupMap.get(s.userId);
+        if (!group) {
+          const prof = profileMap.get(s.userId);
+          group = {
+            userId: s.userId,
+            fullName: prof?.fullName || `User ${s.userId.slice(0, 8)}`,
+            email: prof?.email || 'Unavailable',
+            role: (prof?.role || s.role || 'client').toLowerCase(),
+            isCurrentUser: Boolean(currentUserId && s.userId === currentUserId),
+            isOnline: SessionService.isUserOnline(s.userId, nowMs),
+            activeCount: 0,
+            revocableActiveCount: 0,
+            endedCount: 0,
+            lastActiveAt: 0,
+            sessions: [],
+          };
+          groupMap.set(s.userId, group);
+        }
+
+        const isCurrent = Boolean(currentSessionId && s.id === currentSessionId);
+        if (s.status === 'active') {
+          group.activeCount++;
+          if (!isCurrent) group.revocableActiveCount++;
+        } else {
+          group.endedCount++;
+        }
+        if (s.lastActiveAt > group.lastActiveAt) {
+          group.lastActiveAt = s.lastActiveAt;
+        }
+
+        group.sessions.push({
+          id: s.id,
+          isCurrent,
+          status: s.status,
+          role: s.role,
+          userAgent: s.userAgent,
+          ipAddress: s.ipAddress,
+          createdAt: s.createdAt,
+          lastActiveAt: s.lastActiveAt,
+          idleExpiresAt: s.idleExpiresAt,
+          absoluteExpiresAt: s.absoluteExpiresAt,
+          revokedAt: s.revokedAt,
+          revokeReason: s.revokeReason,
+        });
+      }
+
+      let groups = Array.from(groupMap.values()).map((g) => {
+        g.sessions.sort((a: any, b: any) => {
+          if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+          if ((a.status === 'active') !== (b.status === 'active')) {
+            return a.status === 'active' ? -1 : 1;
+          }
+          return (b.lastActiveAt || 0) - (a.lastActiveAt || 0);
+        });
+        return g;
+      });
+
+      if (roleFilter && roleFilter !== 'all') {
+        groups = groups.filter((g) => g.role === roleFilter);
+      }
+      if (statusFilter === 'active') {
+        groups = groups.filter((g) => g.activeCount > 0);
+      } else if (statusFilter === 'online') {
+        groups = groups.filter((g) => g.activeCount > 0 && g.isOnline);
+      } else if (statusFilter === 'history') {
+        groups = groups.filter((g) => g.endedCount > 0);
+      }
+      if (search) {
+        groups = groups.filter(
+          (g) =>
+            g.fullName.toLowerCase().includes(search) ||
+            g.email.toLowerCase().includes(search) ||
+            g.userId.toLowerCase().includes(search)
+        );
+      }
+
+      groups.sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        if ((a.activeCount > 0) !== (b.activeCount > 0)) return a.activeCount > 0 ? -1 : 1;
+        return b.lastActiveAt - a.lastActiveAt;
+      });
+
+      const total = groups.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const safePage = Math.min(page, totalPages);
+      const offset = (safePage - 1) * limit;
+      const paginatedGroups = groups.slice(offset, offset + limit);
+
+      res.status(200).json({
+        success: true,
+        data: {
+          stats: {
+            activeSessions,
+            onlineUsers: onlineUserSet.size,
+            signedInUsers: signedInUserSet.size,
+            endedSessions,
+            revocableActiveSessions,
+          },
+          groups: paginatedGroups,
+          total,
+          page: safePage,
+          limit,
+          totalPages,
+        },
+        message: 'Admin sessions retrieved successfully.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to load sessions.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * DELETE /api/admin/sessions/:sessionId
+   * Revoke a single session for any user (blocks revoking own current session)
+   */
+  public static async revokeSession(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const sessionId = String(req.params.sessionId || '').trim();
+      const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
+      const actorId = req.user?.id || 'unknown-admin';
+
+      const result = await SessionService.revokeSessionAsAdminAsync({
+        sessionId,
+        actorId,
+        currentSessionId: req.sessionId,
+        reasonNote,
+      });
+
+      if (!result.ok) {
+        if (result.code === 'CANNOT_REVOKE_CURRENT_SESSION') {
+          res.status(400).json({
+            success: false,
+            error: 'You cannot sign out your own current session from here.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+        if (result.code === 'ALREADY_REVOKED') {
+          res.status(409).json({
+            success: false,
+            error: 'This session has already ended or been signed out.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+        res.status(404).json({
+          success: false,
+          error: 'Session not found.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (result.targetUserId) {
+        invalidateAuthCache(result.targetUserId);
+      }
+
+      res.status(200).json({
+        success: true,
+        data: {
+          sessionId,
+          targetUserId: result.targetUserId,
+          revoked: true,
+        },
+        message: 'Session signed out successfully.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to sign out session.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/admin/sessions/users/:userId/revoke-all
+   * Revoke all active sessions for a specific user (preserving caller's current session if self)
+   */
+  public static async revokeUserSessions(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const targetUserId = String(req.params.userId || '').trim();
+      const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
+      const actorId = req.user?.id || 'unknown-admin';
+      const excludeSessionId = targetUserId === actorId ? req.sessionId : undefined;
+
+      const result = await SessionService.revokeAllUserSessionsAsAdminAsync({
+        targetUserId,
+        actorId,
+        excludeSessionId,
+        reasonNote,
+      });
+
+      invalidateAuthCache(targetUserId);
+
+      res.status(200).json({
+        success: true,
+        data: {
+          userId: targetUserId,
+          revokedCount: result.revokedCount,
+          preservedCurrentSession: result.preservedCurrentSession,
+        },
+        message:
+          result.revokedCount > 0
+            ? `Signed out ${result.revokedCount} active session(s).`
+            : 'No other active sessions found for this user.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to sign out user sessions.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/admin/sessions/revoke-all
+   * Emergency revocation of all active sessions across the platform except caller's current session
+   */
+  public static async revokeAllSessions(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const reasonNote = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : undefined;
+      const actorId = req.user?.id || 'unknown-admin';
+      const currentSessionId = req.sessionId || '';
+
+      const result = await SessionService.revokeAllSessionsExceptAsync({
+        excludeSessionId: currentSessionId,
+        actorId,
+        reasonNote,
+      });
+
+      invalidateAuthCache();
+
+      res.status(200).json({
+        success: true,
+        data: {
+          revokedCount: result.revokedCount,
+          affectedUsersCount: result.affectedUsersCount,
+        },
+        message:
+          result.revokedCount > 0
+            ? `Signed out ${result.revokedCount} active session(s) across ${result.affectedUsersCount} user(s).`
+            : 'No other active sessions to sign out.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to sign out all users.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
 }
 
 export default AdminController;

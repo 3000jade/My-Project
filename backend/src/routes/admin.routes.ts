@@ -14,4 +14,10 @@ router.get('/users', AdminController.listUsers);
 router.patch('/users/:id/role', AdminController.updateUserRole);
 router.patch('/users/:id/status', AdminController.updateUserStatus);
 
+// System-wide Session Management
+router.get('/sessions', AdminController.listSessions);
+router.post('/sessions/revoke-all', AdminController.revokeAllSessions);
+router.post('/sessions/users/:userId/revoke-all', AdminController.revokeUserSessions);
+router.delete('/sessions/:sessionId', AdminController.revokeSession);
+
 export default router;
