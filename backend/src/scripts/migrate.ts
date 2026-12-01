@@ -31,6 +31,7 @@ async function runMigrations() {
       'cleanup_unused_property_columns_migration.sql',
       'cms_content_migration.sql',
       'cms_expand_content_types_migration.sql',
+      'enterprise_scheduling_phase1_migration.sql',
     ];
 
     for (const file of files) {
