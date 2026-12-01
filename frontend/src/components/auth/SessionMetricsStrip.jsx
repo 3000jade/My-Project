@@ -40,7 +40,7 @@ export default function SessionMetricsStrip({
     },
     {
       id: 'history',
-      title: 'Ended / History',
+      title: 'Past Sessions',
       value: stats?.endedSessions ?? 0,
       footer: 'Revoked or expired (24h)',
       icon: History,
