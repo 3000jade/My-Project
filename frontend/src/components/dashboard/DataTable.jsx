@@ -17,7 +17,7 @@ export default function DataTable({
   columns = [],
   data = [],
   keyField = "id",
-  pageSize = 10,
+  pageSize = 100,
   emptyMessage = "No records found.",
   onRowClick,
   selectable = false,

@@ -404,7 +404,7 @@ export class AdminController {
   public static async listSessions(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
       const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
-      const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
+      const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '10'), 10) || 10));
       const search = String(req.query.search || '').trim().toLowerCase();
       const roleFilter = String(req.query.role || 'all').trim().toLowerCase();
       const statusFilter = String(req.query.status || 'active').trim().toLowerCase();

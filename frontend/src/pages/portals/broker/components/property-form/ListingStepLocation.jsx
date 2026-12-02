@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { cn } from 'cn';
 import {
   MapPin,
@@ -13,10 +13,16 @@ import {
   Sparkles,
   Loader2,
   Route,
-  TrainFront,
   GraduationCap,
   Cross,
   ShoppingBag,
+  Briefcase,
+  Trees,
+  Plus,
+  Pencil,
+  Trash2,
+  Car,
+  Footprints,
   Info,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,10 +38,26 @@ import {
   InputGroupInput,
   InputGroupText,
 } from '@/components/ui/input-group';
+import {
+  MAX_PLACES_PER_CATEGORY,
+  groupNearbyPlaceItems,
+  normalizeNearbyPlaceItems,
+  syncNearbyPinsFromItems,
+} from '@/lib/nearbyPlaces';
 import CondoLocationFields from './CondoLocationFields';
 import FormSelect from './FormSelect';
-import LocationPinMap from './LocationPinMap';
+import NearbyPlacePinModal from './NearbyPlacePinModal';
 import { isStrataFamily } from './propertyTypeConfig';
+
+const CATEGORY_ICONS = {
+  school: GraduationCap,
+  hospital: Cross,
+  mall_grocery: ShoppingBag,
+  transit_highway: Route,
+  workplace_cbd: Briefcase,
+  park_lifestyle: Trees,
+  custom: MapPin,
+};
 
 const ADDRESS_MAX = 160;
 const SHOW_ON_MAP_OPTIONS = [
@@ -77,25 +99,53 @@ export default function ListingStepLocation({
   addressSuggestions = [],
   onSelectAddressSuggestion,
   onSuggestNearbyPlaces,
+  onToast,
   renderMap,
 }) {
-  const [showNearbyMap, setShowNearbyMap] = useState(false);
   const [isSuggestingNearby, setIsSuggestingNearby] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [editingPlace, setEditingPlace] = useState(null);
   const isCondoType = isStrataFamily(formData.property_type);
   const updateField = (patch) => {
     setIsDirty?.(true);
     setFormData((prev) => ({ ...prev, ...patch }));
   };
 
-  const updateNearby = (patch) => {
-    setIsDirty?.(true);
-    setFormData((prev) => ({
-      ...prev,
-      nearbyPlaces: {
-        ...(prev.nearbyPlaces || {}),
-        ...patch,
-      },
-    }));
+  const nearbyItems = normalizeNearbyPlaceItems(formData.nearbyPlacesItems);
+  const groupedNearby = groupNearbyPlaceItems(nearbyItems);
+
+  const commitNearbyItems = (nextItems) => {
+    const normalized = normalizeNearbyPlaceItems(nextItems);
+    updateField({
+      nearbyPlacesItems: normalized,
+      nearbyPlacesPins: syncNearbyPinsFromItems(normalized),
+    });
+  };
+
+  const handleSaveNearbyPlace = (savedPlace) => {
+    const exists = nearbyItems.some((item) => item.id === savedPlace.id);
+    if (exists) {
+      commitNearbyItems(
+        nearbyItems.map((item) => (item.id === savedPlace.id ? savedPlace : item))
+      );
+      return;
+    }
+
+    const catCount = nearbyItems.filter((item) => item.category === savedPlace.category).length;
+    if (catCount >= MAX_PLACES_PER_CATEGORY) {
+      onToast?.({
+        title: 'Category limit reached',
+        description: `You can add up to ${MAX_PLACES_PER_CATEGORY} places per category.`,
+        variant: 'warning',
+      });
+      return;
+    }
+
+    commitNearbyItems([...nearbyItems, savedPlace]);
+  };
+
+  const handleRemoveNearbyPlace = (placeId) => {
+    commitNearbyItems(nearbyItems.filter((item) => item.id !== placeId));
   };
 
   const handleAiFillNearby = async () => {
@@ -454,20 +504,20 @@ export default function ListingStepLocation({
         </CardContent>
       </Card>
 
-      {/* Card 3: Nearby Places with AI Auto-Fill + Optional Map View */}
-      <Card className="bg-white border-[#E2E8F0] rounded-xl shadow-xs">
+      {/* Card 3: Nearby Places with Google Places AI Auto-Fill + Custom Pin Modal */}
+      <Card className="bg-surface border-outline rounded-xl shadow-xs">
         <CardHeader className="pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="size-9 rounded-lg bg-[#F0FDFA] text-[#0F766E] flex items-center justify-center">
-                <Compass className="size-4" />
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <div className="size-8 rounded-lg bg-tertiary-container text-primary flex items-center justify-center shrink-0">
+                <Compass className="size-4" aria-hidden="true" />
               </div>
               <div>
-                <CardTitle className="text-lg font-semibold text-[#1E293B]">
+                <CardTitle className="text-lg font-semibold text-on-surface">
                   Nearby Places
                 </CardTitle>
-                <CardDescription className="text-sm text-[#64748B]">
-                  Help buyers picture daily travel times around the area.
+                <CardDescription className="text-sm text-on-surface-variant">
+                  Add verified landmarks with distance, travel time, and exact map pins (up to {MAX_PLACES_PER_CATEGORY} per category).
                 </CardDescription>
               </div>
             </div>
@@ -478,161 +528,134 @@ export default function ListingStepLocation({
                 variant="outline"
                 disabled={isSuggestingNearby}
                 onClick={handleAiFillNearby}
-                className="min-h-11 px-3 border-[#E2E8F0] hover:border-[#0F766E] text-[#0F766E] font-semibold rounded-lg cursor-pointer"
+                className="min-h-11 px-4 border-outline hover:border-primary text-primary font-semibold rounded-lg cursor-pointer"
               >
                 {isSuggestingNearby ? (
-                  <Loader2 className="animate-spin" data-icon="inline-start" />
+                  <Loader2 className="motion-safe:animate-spin" data-icon="inline-start" aria-hidden="true" />
                 ) : (
-                  <Sparkles data-icon="inline-start" />
+                  <Sparkles data-icon="inline-start" aria-hidden="true" />
                 )}
-                {isSuggestingNearby ? 'Finding Places...' : 'AI Auto-Fill'}
+                {isSuggestingNearby ? 'Searching Places...' : 'AI Auto-Fill'}
               </Button>
 
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setShowNearbyMap((prev) => !prev)}
-                className="min-h-11 px-3 border-[#E2E8F0] text-[#1E293B] font-semibold rounded-lg cursor-pointer"
+                onClick={() => {
+                  setEditingPlace(null);
+                  setPinModalOpen(true);
+                }}
+                className="min-h-11 px-4 border-outline bg-surface text-on-surface font-semibold rounded-lg cursor-pointer"
               >
-                <MapPin data-icon="inline-start" />
-                {showNearbyMap ? 'Hide Map' : 'Show Map'}
+                <Plus data-icon="inline-start" aria-hidden="true" />
+                Add Place
               </Button>
             </div>
           </div>
         </CardHeader>
-        <Separator className="bg-[#E2E8F0]" />
+        <Separator className="bg-outline" />
 
-        <CardContent className="pt-5 flex flex-col gap-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="nearest-highway" className="text-sm font-semibold text-[#1E293B]">
-                Nearest Highway
-              </FieldLabel>
-              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                <InputGroupAddon align="inline-start">
-                  <Route className="text-[#64748B]" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="nearest-highway"
-                  type="text"
-                  maxLength={80}
-                  placeholder="e.g. SLEX Alabang Exit (5 mins)"
-                  value={formData.nearbyPlaces?.highway || ''}
-                  onChange={(e) => updateNearby({ highway: e.target.value })}
-                  className="text-sm"
-                />
-              </InputGroup>
-            </Field>
+        <CardContent className="pt-6 flex flex-col gap-4">
+          {groupedNearby.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-outline bg-surface-variant/60 p-6 text-center flex flex-col items-center gap-2">
+              <MapPin className="size-6 text-on-surface-variant" aria-hidden="true" />
+              <p className="text-sm font-semibold text-on-surface">
+                No nearby places added yet
+              </p>
+              <p className="text-xs text-on-surface-variant max-w-md">
+                Click &quot;AI Auto-Fill&quot; to pull real landmarks from Google Places around your property pin, or click &quot;Add Place&quot; to drop a custom pin.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {groupedNearby.map((group) => {
+                const GroupIcon = CATEGORY_ICONS[group.value] || MapPin;
+                return (
+                  <div key={group.value} className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        <GroupIcon className="size-3.5 text-primary" aria-hidden="true" />
+                        {group.groupLabel}
+                      </span>
+                      <span className="text-xs text-on-surface-variant tabular-nums">
+                        {group.items.length} / {MAX_PLACES_PER_CATEGORY}
+                      </span>
+                    </div>
 
-            <Field>
-              <FieldLabel htmlFor="nearest-transit" className="text-sm font-semibold text-[#1E293B]">
-                Nearest Transit
-              </FieldLabel>
-              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                <InputGroupAddon align="inline-start">
-                  <TrainFront className="text-[#64748B]" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="nearest-transit"
-                  type="text"
-                  maxLength={80}
-                  placeholder="e.g. MRT Ayala Station (10 mins)"
-                  value={formData.nearbyPlaces?.transit || ''}
-                  onChange={(e) => updateNearby({ transit: e.target.value })}
-                  className="text-sm"
-                />
-              </InputGroup>
-            </Field>
+                    <div className="flex flex-col gap-2">
+                      {group.items.map((place) => {
+                        const ModeIcon = place.travelMode === 'walk' ? Footprints : Car;
+                        return (
+                          <div
+                            key={place.id}
+                            className="rounded-lg border border-outline bg-surface p-4 flex flex-wrap items-center justify-between gap-4"
+                          >
+                            <div className="min-w-0 flex-1 flex flex-col gap-1">
+                              <span className="text-sm font-semibold text-on-surface truncate">
+                                {place.name}
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant tabular-nums">
+                                <Badge variant="outline" className="bg-surface-variant border-outline text-on-surface font-medium">
+                                  {place.distanceKm} km
+                                </Badge>
+                                <Badge variant="outline" className="bg-surface border-outline text-primary font-medium gap-1">
+                                  <ModeIcon className="size-3" aria-hidden="true" />
+                                  {place.travelMins} mins {place.travelMode === 'walk' ? 'walk' : 'drive'}
+                                </Badge>
+                                {place.lat != null && place.lng != null && (
+                                  <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant">
+                                    <MapPin className="size-3 text-primary" aria-hidden="true" />
+                                    Pinned
+                                  </span>
+                                )}
+                              </div>
+                            </div>
 
-            <Field>
-              <FieldLabel htmlFor="nearest-school" className="text-sm font-semibold text-[#1E293B]">
-                Nearest School
-              </FieldLabel>
-              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                <InputGroupAddon align="inline-start">
-                  <GraduationCap className="text-[#64748B]" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="nearest-school"
-                  type="text"
-                  maxLength={80}
-                  placeholder="e.g. De La Salle Zobel (4 mins)"
-                  value={formData.nearbyPlaces?.school || ''}
-                  onChange={(e) => updateNearby({ school: e.target.value })}
-                  className="text-sm"
-                />
-              </InputGroup>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="nearest-hospital" className="text-sm font-semibold text-[#1E293B]">
-                Nearest Hospital
-              </FieldLabel>
-              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                <InputGroupAddon align="inline-start">
-                  <Cross className="text-[#64748B]" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="nearest-hospital"
-                  type="text"
-                  maxLength={80}
-                  placeholder="e.g. Asian Hospital (6 mins)"
-                  value={formData.nearbyPlaces?.hospital || ''}
-                  onChange={(e) => updateNearby({ hospital: e.target.value })}
-                  className="text-sm"
-                />
-              </InputGroup>
-            </Field>
-
-            <Field className="md:col-span-2">
-              <FieldLabel htmlFor="nearest-mall" className="text-sm font-semibold text-[#1E293B]">
-                Nearest Mall
-              </FieldLabel>
-              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                <InputGroupAddon align="inline-start">
-                  <ShoppingBag className="text-[#64748B]" />
-                </InputGroupAddon>
-                <InputGroupInput
-                  id="nearest-mall"
-                  type="text"
-                  maxLength={80}
-                  placeholder="e.g. Alabang Town Center (5 mins)"
-                  value={formData.nearbyPlaces?.mall || ''}
-                  onChange={(e) => updateNearby({ mall: e.target.value })}
-                  className="text-sm"
-                />
-              </InputGroup>
-            </Field>
-          </div>
-
-          <AnimatePresence initial={false}>
-            {showNearbyMap && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.22 }}
-                className="overflow-hidden flex flex-col gap-2"
-              >
-                <div className="rounded-xl overflow-hidden border border-[#E2E8F0] isolate z-0 relative">
-                  <LocationPinMap
-                    position={nearbyMapCenter}
-                    zoom={14}
-                    interactive={false}
-                    extraPins={formData.nearbyPlacesPins || []}
-                    className="h-64 w-full"
-                  />
-                </div>
-                <p className="text-xs text-[#64748B]">
-                  {formData.nearbyPlacesPins?.length > 0
-                    ? `Showing ${formData.nearbyPlacesPins.length} suggested nearby landmarks around the property pin.`
-                    : 'Click "AI Auto-Fill" above to plot nearby landmarks around your property location.'}
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingPlace(place);
+                                  setPinModalOpen(true);
+                                }}
+                                className="min-h-9 rounded-lg border-outline bg-surface text-on-surface cursor-pointer"
+                              >
+                                <Pencil className="size-3.5 text-primary" aria-hidden="true" />
+                                Edit Pin
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Remove ${place.name}`}
+                                onClick={() => handleRemoveNearbyPlace(place.id)}
+                                className="size-9 text-on-surface-variant hover:text-accent cursor-pointer"
+                              >
+                                <Trash2 className="size-4" aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      <NearbyPlacePinModal
+        open={pinModalOpen}
+        onOpenChange={setPinModalOpen}
+        initialPlace={editingPlace}
+        propertyCoords={nearbyMapCenter}
+        propertyTitle={formData.title || 'Property Location'}
+        onSave={handleSaveNearbyPlace}
+      />
     </div>
   );
 }

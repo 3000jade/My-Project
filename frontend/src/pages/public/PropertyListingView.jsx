@@ -16,6 +16,10 @@ import {
   GraduationCap,
   Cross,
   ShoppingBag,
+  Briefcase,
+  Trees,
+  Car,
+  Footprints,
   RefreshCw,
 } from 'lucide-react';
 
@@ -38,6 +42,9 @@ import { stripHtml } from '../portals/broker/components/property-form/Descriptio
 import InspectionScheduleModal from '../../components/ui/modals/InspectionScheduleModal';
 import PublicAgentProfileModal from '../../components/ui/modals/PublicAgentProfileModal';
 import ShareListingModal from '../../components/ui/modals/ShareListingModal';
+import PropertyAmortizationPanel from '../../components/ui/sections/PropertyAmortizationPanel';
+import { normalizeFinancingPlans } from '../../lib/amortization';
+import { groupNearbyPlaceItems } from '../../lib/nearbyPlaces';
 import {
   GooglePropertyMap,
   CommuteAnalysisCard,
@@ -184,18 +191,7 @@ export default function PropertyListingView() {
   const isVacantLot = isLandFamily(propertyType) || propertyCategory === 'Land';
   const isCondo = isStrataFamily(propertyType);
 
-  const transactionType =
-    property?.transaction_type ||
-    property?.transactionType ||
-    property?.specs?.transactionType ||
-    '';
-  const isRent = Boolean(
-    property?.rent_frequency ||
-    property?.priceSuffix ||
-    (transactionType && transactionType.toLowerCase().includes('rent')) ||
-    (property?.status && property?.status.toLowerCase().includes('rent'))
-  );
-  const transactionLabel = transactionType || (isRent ? 'For Rent' : 'For Sale');
+  const transactionLabel = 'For Sale';
   const isFeatured = Boolean(property?.is_featured || property?.isFeatured);
 
   const standardStatus =
@@ -234,10 +230,6 @@ export default function PropertyListingView() {
     (typeof property?.price === 'number'
       ? property.price
       : Number(String(property?.price || '0').replace(/[^0-9.-]+/g, '')) || 0);
-  const rentFreq =
-    property?.rent_frequency ||
-    property?.pricing?.rentFrequency ||
-    (property?.priceSuffix ? property.priceSuffix.replace(/^\s*\/?\s*/, '') : 'mo');
   const currency = property?.currency || property?.pricing?.currency || 'PHP';
   const currencySymbol = currency === 'PHP' ? '₱' : currency;
 
@@ -294,27 +286,12 @@ export default function PropertyListingView() {
     return null;
   }, [custom.pricePerSqm, isVacantLot, lotArea, livingArea, rawPrice]);
 
-  const assocFee =
-    property?.AssociationFee ??
-    property?.pricing?.associationFee ??
-    property?.pricing?.association_fee ??
-    property?.association_fee ??
-    property?.associationFee ??
-    null;
   const paymentBreakdown = custom.paymentBreakdown || null;
   const partneredBanks = Array.isArray(custom.partneredBanks) ? custom.partneredBanks : [];
-  const leaseTerm =
-    property?.pricing?.leaseTerm ?? property?.pricing?.lease_term ?? property?.lease_term ?? null;
-  const securityDeposit =
-    property?.pricing?.securityDeposit ??
-    property?.pricing?.security_deposit ??
-    property?.security_deposit ??
-    null;
-  const advanceRent =
-    property?.pricing?.advanceRent ??
-    property?.pricing?.advance_rent ??
-    property?.advance_rent ??
-    null;
+  const financingPlans = useMemo(
+    () => normalizeFinancingPlans(custom.financingPlans),
+    [custom.financingPlans]
+  );
 
   // Location (Step 2)
   const region = property?.region || property?.location?.region || '';
@@ -521,6 +498,11 @@ export default function PropertyListingView() {
     if (outdoor.length > 0) groups.push({ label: 'Exterior Features', items: outdoor });
     return groups;
   }, [property, custom]);
+
+  const groupedNearbyPlaces = useMemo(
+    () => groupNearbyPlaceItems(custom.nearbyPlacesItems),
+    [custom.nearbyPlacesItems]
+  );
 
   const nearbyRows = useMemo(() => {
     const np = custom.nearbyPlaces || {};
@@ -736,11 +718,9 @@ export default function PropertyListingView() {
     paymentBreakdown?.downpayment ||
     paymentBreakdown?.loanableAmount ||
     paymentBreakdown?.monthlyAmortization ||
-    paymentBreakdown?.moveInFees ||
     custom.pricePerSqm ||
     partneredBanks.length > 0 ||
-    assocFee != null ||
-    isRent ||
+    financingPlans.length > 0 ||
     rawPrice > 0
   );
 
@@ -1005,8 +985,6 @@ export default function PropertyListingView() {
             isFeatured={isFeatured}
             standardStatus={standardStatus}
             isStatusPending={isStatusPending}
-            isRent={isRent}
-            rentFreq={rentFreq}
             formattedPriceDisplay={formattedPriceDisplay}
             pricePerSqm={pricePerSqm}
             onOpenGallery={handleOpenGallery}
@@ -1216,43 +1194,101 @@ export default function PropertyListingView() {
                     </CardDescription>
                   </CardHeader>
 
-                  <CardContent className="p-6 pt-4 border-t border-[#E2E8F0] flex flex-col gap-4">
-                    {nearbyRows.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {nearbyRows.map((row) => {
-                          const RowIcon = row.icon;
+                  <CardContent className="p-6 pt-4 border-t border-outline flex flex-col gap-4">
+                    {groupedNearbyPlaces.length > 0 ? (
+                      <div className="flex flex-col gap-4" data-testid="grouped-nearby-places">
+                        {groupedNearbyPlaces.map((group) => {
+                          const GroupIcon =
+                            group.value === 'school'
+                              ? GraduationCap
+                              : group.value === 'hospital'
+                                ? Cross
+                                : group.value === 'mall_grocery'
+                                  ? ShoppingBag
+                                  : group.value === 'transit_highway'
+                                    ? Route
+                                    : group.value === 'workplace_cbd'
+                                      ? Briefcase
+                                      : group.value === 'park_lifestyle'
+                                        ? Trees
+                                        : MapPin;
                           return (
-                            <div
-                              key={row.label}
-                              className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-4"
-                            >
-                              <div className="size-8 rounded-full bg-[#CCFBF1] border border-[#E2E8F0] text-[#0F766E] flex items-center justify-center shrink-0">
-                                <RowIcon className="size-4" />
-                              </div>
-                              <div className="min-w-0">
-                                <span className="text-xs text-[#64748B] block">{row.label}</span>
-                                <span className="text-sm font-semibold text-[#1E293B] block truncate">
-                                  {row.value}
-                                </span>
+                            <div key={group.value} className="flex flex-col gap-2">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                                <GroupIcon className="size-3.5 text-primary" aria-hidden="true" />
+                                {group.groupLabel}
+                              </span>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {group.items.map((place) => {
+                                  const ModeIcon = place.travelMode === 'walk' ? Footprints : Car;
+                                  return (
+                                    <div
+                                      key={place.id}
+                                      className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex items-center justify-between gap-2"
+                                    >
+                                      <span className="text-sm font-semibold text-on-surface truncate">
+                                        {place.name}
+                                      </span>
+                                      <div className="flex items-center gap-2 shrink-0 text-xs tabular-nums">
+                                        <span className="text-on-surface-variant font-medium">
+                                          {place.distanceKm} km
+                                        </span>
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-surface border-outline text-primary font-medium gap-1 normal-case tracking-normal"
+                                        >
+                                          <ModeIcon className="size-3" aria-hidden="true" />
+                                          {place.travelMins} mins {place.travelMode === 'walk' ? 'walk' : 'drive'}
+                                        </Badge>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
                             </div>
                           );
                         })}
                       </div>
-                    )}
+                    ) : (
+                      <>
+                        {nearbyRows.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {nearbyRows.map((row) => {
+                              const RowIcon = row.icon;
+                              return (
+                                <div
+                                  key={row.label}
+                                  className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex items-center gap-4"
+                                >
+                                  <div className="size-8 rounded-full bg-tertiary-container border border-outline text-primary flex items-center justify-center shrink-0">
+                                    <RowIcon className="size-4" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <span className="text-xs text-on-surface-variant block">{row.label}</span>
+                                    <span className="text-sm font-semibold text-on-surface block truncate">
+                                      {row.value}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
-                    {nearbyPins.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {nearbyPins.map((pin, idx) => (
-                          <Badge
-                            key={pin.id || idx}
-                            variant="outline"
-                            className="bg-[#F8FAFC] border-[#E2E8F0] text-[#1E293B] rounded-full normal-case tracking-normal"
-                          >
-                            {pin.name || pin.label || pin.category}
-                          </Badge>
-                        ))}
-                      </div>
+                        {nearbyPins.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {nearbyPins.map((pin, idx) => (
+                              <Badge
+                                key={pin.id || idx}
+                                variant="outline"
+                                className="bg-surface-variant border-outline text-on-surface rounded-full normal-case tracking-normal"
+                              >
+                                {pin.name || pin.label || pin.category}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </>
                     )}
 
                     <div
@@ -1330,7 +1366,7 @@ export default function PropertyListingView() {
                             </span>
                           </div>
                         )}
-                        {paymentBreakdown?.downpayment && (
+                        {financingPlans.length === 0 && paymentBreakdown?.downpayment && (
                           <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
                             <span className="text-[#64748B]">Downpayment</span>
                             <span className="font-semibold text-[#1E293B]">
@@ -1339,7 +1375,7 @@ export default function PropertyListingView() {
                             </span>
                           </div>
                         )}
-                        {Number(String(paymentBreakdown?.loanableAmount ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
+                        {financingPlans.length === 0 && Number(String(paymentBreakdown?.loanableAmount ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
                           <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
                             <span className="text-[#64748B]">Loanable Amount</span>
                             <span className="font-mono font-semibold text-[#1E293B]">
@@ -1347,13 +1383,13 @@ export default function PropertyListingView() {
                             </span>
                           </div>
                         )}
-                        {paymentBreakdown?.loanTerm && (
+                        {financingPlans.length === 0 && paymentBreakdown?.loanTerm && (
                           <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
                             <span className="text-[#64748B]">Loan Term</span>
                             <span className="font-semibold text-[#1E293B]">{paymentBreakdown.loanTerm}</span>
                           </div>
                         )}
-                        {Number(String(paymentBreakdown?.monthlyAmortization ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
+                        {financingPlans.length === 0 && Number(String(paymentBreakdown?.monthlyAmortization ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
                           <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
                             <span className="text-[#64748B]">Est. Monthly</span>
                             <span className="font-semibold text-[#1E293B]">
@@ -1361,50 +1397,14 @@ export default function PropertyListingView() {
                             </span>
                           </div>
                         )}
-                        {Number(String(paymentBreakdown?.moveInFees ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
-                          <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                            <span className="text-[#64748B]">Move-in Fees</span>
-                            <span className="font-semibold text-[#1E293B]">
-                              {formatPhpCurrency(paymentBreakdown.moveInFees)}
-                            </span>
-                          </div>
-                        )}
-                        {isRent && (
-                          <>
-                            <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                              <span className="text-[#64748B]">Minimum Lease Term</span>
-                              <span className="font-semibold text-[#1E293B]">{leaseTerm || '12 Months'}</span>
-                            </div>
-                            {Number(String(securityDeposit ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
-                              <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                                <span className="text-[#64748B]">Security Deposit</span>
-                                <span className="font-semibold text-[#1E293B]">
-                                  {formatPhpCurrency(securityDeposit)}
-                                </span>
-                              </div>
-                            )}
-                            {Number(String(advanceRent ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
-                              <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                                <span className="text-[#64748B]">Advance Rent</span>
-                                <span className="font-semibold text-[#1E293B]">
-                                  {formatPhpCurrency(advanceRent)}
-                                </span>
-                              </div>
-                            )}
-                          </>
-                        )}
-                        {Number(assocFee) > 0 && (
-                          <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                            <span className="text-[#64748B]">HOA Fee</span>
-                            <span
-                              data-testid="reso-hoa-fee"
-                              className="font-semibold text-[#1E293B]"
-                            >
-                              {`₱${Number(assocFee).toLocaleString('en-PH')}`}
-                            </span>
-                          </div>
-                        )}
                       </div>
+
+                      {financingPlans.length > 0 && (
+                        <PropertyAmortizationPanel
+                          financingPlans={financingPlans}
+                          sellingPrice={rawPrice}
+                        />
+                      )}
 
                       {partneredBanks.length > 0 && (
                         <div className="flex flex-col gap-2">

@@ -1,0 +1,60 @@
+HUMAN SHELTER REALTY - CSS SYSTEM & FUNCTIONS OVERVIEW
+====================================================
+
+1. HOW THE CSS SYSTEM IS SET UP
+-------------------------------
+The frontend uses Tailwind CSS v4 (via @tailwindcss/vite) together with
+shadcn/ui components. All design tokens live in one main stylesheet:
+frontend/src/index.css, following the rules in DESIGN.md.
+
+Instead of hardcoding colors or pixel sizes inside every component,
+components use shared names (tokens) like:
+- bg-background / bg-surface (page background and card surfaces)
+- text-on-surface / text-on-surface-variant (main and secondary text)
+- bg-primary / hover:bg-primary-hover (main Teal brand actions)
+- bg-accent / text-on-accent (Coral conversion callouts)
+- border-outline (1px hairline borders)
+
+Because these names point to CSS variables, switching between Light Mode
+and Dark Mode (.dark) updates the entire interface automatically.
+
+
+2. CORE DESIGN RULES
+--------------------
+- 8-point spacing grid: Padding, margins, and gaps use multiples of 8px
+  (such as gap-2, gap-4, gap-6, p-4, p-6), with 4px (gap-1, p-1) only
+  for tight icon-to-text pairs.
+- No arbitrary [...] values in JSX: Avoid one-off classes like p-[13px]
+  or text-[11px]. Put custom dynamic rules in index.css as named tokens.
+- Use shadcn/ui components: Use Button, Card, Input, Badge, Dialog, etc.
+  from frontend/src/components/ui/ instead of raw <button> or <input>.
+- Reduced motion: Animations respect prefers-reduced-motion so users
+  who turn off motion do not see spinning or sliding effects.
+
+
+3. CSS FUNCTIONS USED FOR DYNAMIC DESIGN
+----------------------------------------
+CSS functions act like built-in calculators so styles adjust on their own
+without extra JavaScript:
+
+- clamp(min, preferred, max)
+  Scales values smoothly between a minimum and maximum limit.
+  Used for fluid H1 headings (--text-h1) and split-view map heights
+  (.map-split-list and .map-split-viewport) in index.css.
+
+- calc()
+  Combines different units (such as viewport height minus the 64px top
+  header: calc(100vh - 10rem)) and scales border radii from --radius.
+
+- color-mix()
+  Blends two colors directly in CSS. Used for --color-primary-hover so
+  hover shades automatically stay in sync with the main brand color.
+
+- var()
+  Reads shared CSS variables (like --primary, --background, --border)
+  so components adapt immediately when the theme or density changes.
+
+- @container (Tailwind v4 container queries)
+  Lets cards (such as property cards in BrokerProperties.jsx) adjust
+  their layout based on the width of their parent column rather than
+  only the full browser window.

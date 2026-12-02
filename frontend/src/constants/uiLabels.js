@@ -19,16 +19,12 @@ export const STATUS_LABELS = Object.freeze({
   pendingReview: 'Pending Review',
   reserved: 'Reserved',
   sold: 'Sold',
-  rented: 'Rented',
   draft: 'Draft',
   archived: 'Archived',
 });
 
 export function getPriceLabel(transactionType = '') {
   const normalized = String(transactionType).trim().toLowerCase();
-  if (normalized.includes('rent') || normalized.includes('lease')) {
-    return 'Monthly Rent';
-  }
   if (normalized.includes('foreclosure')) {
     return 'Foreclosure Price';
   }

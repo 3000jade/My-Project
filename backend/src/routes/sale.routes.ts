@@ -3,7 +3,7 @@ import { SaleController } from '../controllers/sale.controller';
 import { requireAuth } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { validateBody } from '../middleware/validate.middleware';
-import { createSaleSchema, updateSaleSchema } from '../schemas/sale.schema';
+import { createSaleSchema, updateSaleSchema, upsertSalesTargetSchema } from '../schemas/sale.schema';
 
 const router = Router();
 
@@ -18,6 +18,24 @@ router.get('/', requireAuth, requireRole(['agent', 'broker', 'admin']), SaleCont
  * Aggregate deal pipeline statistics and projected commission
  */
 router.get('/pipeline-metrics', requireAuth, requireRole(['agent', 'broker', 'admin']), SaleController.getPipelineMetrics);
+
+/**
+ * GET /api/sales/monitoring
+ * Broker sales monitoring KPIs, funnel, location demand, and decision signals
+ */
+router.get('/monitoring', requireAuth, requireRole(['broker', 'admin']), SaleController.getMonitoring);
+
+/**
+ * PUT /api/sales/targets
+ * Create or update brokerage sales target for a period
+ */
+router.put(
+  '/targets',
+  requireAuth,
+  requireRole(['broker', 'admin']),
+  validateBody(upsertSalesTargetSchema),
+  SaleController.upsertTarget
+);
 
 /**
  * GET /api/sales/:id

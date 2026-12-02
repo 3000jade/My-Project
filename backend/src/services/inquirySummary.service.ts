@@ -190,16 +190,10 @@ export class InquirySummaryService {
         };
       }
 
-      // Extract buying/renting intent
+      // Extract buying intent
       if (/\b(buy|purchase|acquire|residence|letter of intent|LOI)\b/i.test(sanitized)) {
         intentFact = {
           value: 'Purchase / Acquisition',
-          sourceMessageIds: [msg.id],
-          basis: 'explicit',
-        };
-      } else if (/\b(lease|leasing|rent|renting)\b/i.test(sanitized)) {
-        intentFact = {
-          value: 'Lease / Rental',
           sourceMessageIds: [msg.id],
           basis: 'explicit',
         };

@@ -13,7 +13,6 @@ import {
   ChevronDown,
   ChevronUp,
   Tag,
-  KeyRound,
   Clock,
   AlertCircle,
 } from 'lucide-react';
@@ -35,17 +34,9 @@ const SALE_PRICE_PRESETS = [
   { label: 'Over ₱50M', min: 50000000, max: null },
 ];
 
-const RENT_PRICE_PRESETS = [
-  { label: 'Under ₱25K/mo', min: null, max: 25000 },
-  { label: '₱25K – ₱60K/mo', min: 25000, max: 60000 },
-  { label: '₱60K – ₱150K/mo', min: 60000, max: 150000 },
-  { label: 'Over ₱150K/mo', min: 150000, max: null },
-];
-
 const TRANSACTION_OPTIONS = [
   { value: 'All', label: 'All', icon: LayoutGrid },
   { value: 'For Sale', label: 'For Sale', icon: Tag },
-  { value: 'For Rent', label: 'For Rent', icon: KeyRound },
   { value: 'Pre-Selling', label: 'Pre-Selling', icon: Clock },
 ];
 
@@ -208,14 +199,13 @@ export default function UnifiedSearchBar({
     }
   };
 
-  const isRentMode = (filters.transactionType || 'All') === 'For Rent';
-  const activePricePresets = isRentMode ? RENT_PRICE_PRESETS : SALE_PRICE_PRESETS;
+  const activePricePresets = SALE_PRICE_PRESETS;
   const isPriceRangeInvalid = Boolean(
     filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice)
   );
 
   const getPriceLabel = () => {
-    if (!filters.minPrice && !filters.maxPrice) return isRentMode ? 'Monthly Rent' : 'Price';
+    if (!filters.minPrice && !filters.maxPrice) return 'Price';
     if (filters.minPrice && !filters.maxPrice) return `From ${formatCompactPhp(filters.minPrice)}`;
     if (!filters.minPrice && filters.maxPrice) return `Up to ${formatCompactPhp(filters.maxPrice)}`;
     return `${formatCompactPhp(filters.minPrice)} – ${formatCompactPhp(filters.maxPrice)}`;
@@ -445,10 +435,10 @@ export default function UnifiedSearchBar({
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-primary">
-                        {isRentMode ? 'Monthly Rent (PHP)' : 'Budget Range (PHP)'}
+                        Budget Range (PHP)
                       </h4>
                       <p className="text-xs text-on-surface-variant mt-0.5">
-                        {isRentMode ? 'Set your monthly rental budget' : 'Enter min/max or pick a quick range'}
+                        Enter a price range or pick a quick option
                       </p>
                     </div>
                     {hasPriceFilter && (

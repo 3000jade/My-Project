@@ -17,10 +17,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Calendar,
-  CalendarClock,
-  Boxes,
-  SlidersHorizontal,
-  Clock,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import AuthContext from '../../context/AuthContext';
@@ -93,14 +89,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       items: [
         { to: '/broker/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
-      ],
-    },
-    {
-      title: 'Scheduling',
-      items: [
-        { to: '/broker/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
-        { to: '/broker/scheduling/resources', label: 'Resources & Hours', icon: Boxes },
-        { to: '/broker/scheduling/policies', label: 'Rules & Buffers', icon: SlidersHorizontal },
+        { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
+        { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
       ],
     },
   ];
@@ -115,15 +105,9 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       items: [
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
         { to: '/broker/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+        { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
         { to: '/broker/agents', label: 'Agents', icon: Users },
-      ],
-    },
-    {
-      title: 'Scheduling',
-      items: [
-        { to: '/broker/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
-        { to: '/broker/scheduling/resources', label: 'Resources & Hours', icon: Boxes },
-        { to: '/broker/scheduling/policies', label: 'Rules & Buffers', icon: SlidersHorizontal },
+        { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
       ],
     },
   ];
@@ -132,12 +116,14 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
     { to: '/agent/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/agent/properties', label: 'Properties', icon: Building2 },
     { to: '/agent/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+    { to: '/agent/appointments', label: 'Appointments', icon: Calendar },
   ];
 
   const clientLinks = [
     { to: '/client/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/client/saved-properties', label: 'Saved Properties', icon: Bookmark },
     { to: '/client/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+    { to: '/client/appointments', label: 'Appointments', icon: Calendar },
     { to: '/properties', label: 'Explore Listings', icon: Compass },
   ];
 
@@ -154,18 +140,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       ? adminSections
       : role === 'broker'
       ? brokerSections
-      : role === 'agent'
-      ? [
-          { title: 'Workspace', items: agentLinks },
-          {
-            title: 'Scheduling',
-            items: [
-              { to: '/agent/scheduling', label: 'Schedule & Slots', icon: CalendarClock },
-              { to: '/agent/scheduling/availability', label: 'My Hours & Blackouts', icon: Clock },
-            ],
-          },
-        ]
-      : [{ title: 'Workspace', items: clientLinks }];
+      : [{ title: 'Workspace', items: role === 'client' ? clientLinks : agentLinks }];
 
   const roleLabel =
     role === 'admin'

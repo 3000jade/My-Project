@@ -19,10 +19,8 @@ import whatsappRoutes from './whatsapp.routes';
 import mapsRoutes from './maps.routes';
 import agentCredentialsRoutes from './agentCredentials.routes';
 import auditRoutes from './audit.routes';
-import subdivisionRoutes from './subdivision.routes';
 import cmsRoutes from './cms.routes';
 import dataManagementRoutes from './dataManagement.routes';
-import schedulingRoutes from './scheduling.routes';
 
 const router = Router();
 
@@ -31,7 +29,6 @@ router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
 router.use('/properties', propertyRoutes);
-router.use('/subdivisions', subdivisionRoutes);
 router.use('/cms', cmsRoutes);
 router.use('/data-management', dataManagementRoutes);
 router.use('/valuations', valuationRoutes);
@@ -41,7 +38,6 @@ router.use('/agents', agentRoutes);
 router.use('/invitations', invitationRoutes);
 router.use('/agent-credentials', agentCredentialsRoutes);
 router.use('/appointments', appointmentRoutes);
-router.use('/scheduling', schedulingRoutes);
 router.use('/chat', chatRoutes);
 router.use('/profile', profileRoutes);
 router.use('/notifications', notificationRoutes);

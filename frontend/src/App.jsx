@@ -100,9 +100,9 @@ const AgentRegisterPage = lazy(() => import('./pages/auth/AgentRegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
+const AppointmentApprovalPage = lazy(() => import('./pages/public/AppointmentApprovalPage'));
 const UnauthorizedPage = lazy(() => import('./pages/public/UnauthorizedPage'));
 const UnderDevelopmentPage = lazy(() => import('./pages/public/UnderDevelopmentPage'));
-const PublicSubdivisionMap = lazy(() => import('./pages/public/PublicSubdivisionMap'));
 
 // Protected Route Guard
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -118,6 +118,7 @@ const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries')
 const AgentInquiryDetail = lazy(() => import('./pages/portals/agent/AgentInquiryDetail'));
 const InquiryMessagesPage = lazy(() => import('./pages/portals/InquiryMessagesPage'));
 const AgentProfile = lazy(() => import('./pages/portals/agent/AgentProfile'));
+const AgentAppointments = lazy(() => import('./pages/portals/agent/AgentAppointments'));
 
 // Broker Portal Pages (Code-split)
 const BrokerDashboard = lazy(() => import('./pages/portals/broker/BrokerDashboard'));
@@ -132,8 +133,7 @@ const BrokerSales = lazy(() => import('./pages/portals/broker/BrokerSales'));
 const BrokerAudit = lazy(() => import('./pages/portals/broker/BrokerAudit'));
 const BrokerNotifications = lazy(() => import('./pages/portals/broker/BrokerNotifications'));
 const BrokerProfile = lazy(() => import('./pages/portals/broker/BrokerProfile'));
-const BrokerSubdivisionInventory = lazy(() => import('./pages/portals/broker/BrokerSubdivisionInventory'));
-const SubdivisionMapEditor = lazy(() => import('./pages/portals/broker/SubdivisionMapEditor'));
+const BrokerAppointments = lazy(() => import('./pages/portals/broker/BrokerAppointments'));
 const BrokerFullViewMap = lazy(() => import('./pages/portals/broker/BrokerFullViewMap'));
 
 // Client Portal Pages
@@ -142,17 +142,12 @@ const ClientProfile = lazy(() => import('./pages/portals/client/ClientProfile'))
 const ClientSavedProperties = lazy(() => import('./pages/portals/client/ClientSavedProperties'));
 const ClientInquiries = lazy(() => import('./pages/portals/client/ClientInquiries'));
 const ClientInquiryDetail = lazy(() => import('./pages/portals/client/ClientInquiryDetail'));
+const ClientAppointments = lazy(() => import('./pages/portals/client/ClientAppointments'));
 
 // Super Admin Portal Pages
 const AdminUsersPage = lazy(() => import('./pages/portals/super-admin/AdminUsersPage'));
 const AdminCmsPage = lazy(() => import('./pages/portals/super-admin/AdminCmsPage'));
 const AdminDataManagementPage = lazy(() => import('./pages/portals/super-admin/AdminDataManagementPage'));
-
-// Enterprise Scheduling Portal Pages (Staff Only)
-const SchedulingWorkspacePage = lazy(() => import('./pages/portals/scheduling/SchedulingWorkspacePage'));
-const SchedulingResourcesPage = lazy(() => import('./pages/portals/scheduling/SchedulingResourcesPage'));
-const SchedulingPoliciesPage = lazy(() => import('./pages/portals/scheduling/SchedulingPoliciesPage'));
-const AgentSchedulingAvailabilityPage = lazy(() => import('./pages/portals/scheduling/AgentSchedulingAvailabilityPage'));
 
 // Session Inactivity Watcher
 import SessionWatcher from './components/auth/SessionWatcher';
@@ -219,7 +214,6 @@ function getPageTitle(pathname) {
   if (exact) return `${exact[1]} | Human Shelter`;
   if (/^\/(properties|listing)\/[^/]+$/.test(clean)) return 'Property Details | Human Shelter';
   if (/^\/guides\/[^/]+$/.test(clean)) return 'Guides | Human Shelter';
-  if (/^\/subdivisions\/[^/]+\/map$/.test(clean)) return 'Subdivision Map | Human Shelter';
   if (/\/dashboard$/.test(clean)) return 'Dashboard | Human Shelter';
   if (/\/properties\/(create|new)$/.test(clean)) return 'Create Listing | Human Shelter';
   if (/\/properties\/[^/]+\/edit$/.test(clean)) return 'Edit Listing | Human Shelter';
@@ -236,8 +230,6 @@ function getPageTitle(pathname) {
   if (/\/notifications$/.test(clean)) return 'Notifications | Human Shelter';
   if (/\/profile$/.test(clean)) return 'Profile | Human Shelter';
   if (/\/saved-properties$/.test(clean)) return 'Saved Properties | Human Shelter';
-  if (/\/subdivisions\/[^/]+\/inventory$/.test(clean)) return 'Subdivision Inventory | Human Shelter';
-  if (/\/subdivisions\/[^/]+\/editor$/.test(clean)) return 'Subdivision Map Editor | Human Shelter';
   return 'Human Shelter';
 }
 
@@ -314,8 +306,7 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
-            <Route path="scheduling" element={<SchedulingWorkspacePage />} />
-            <Route path="scheduling/availability" element={<AgentSchedulingAvailabilityPage />} />
+            <Route path="appointments" element={<AgentAppointments />} />
             <Route path="profile" element={<AgentProfile />} />
           </Route>
 
@@ -377,22 +368,9 @@ function AppRoutes() {
             <Route path="sales" element={<BrokerSales />} />
             <Route path="audit" element={<BrokerAudit />} />
             <Route path="notifications" element={<BrokerNotifications />} />
+            <Route path="appointments" element={<BrokerAppointments />} />
             <Route path="profile" element={<BrokerProfile />} />
-            <Route path="subdivisions" element={<Navigate to="/broker/properties" replace />} />
-            <Route path="subdivisions/:id/inventory" element={<BrokerSubdivisionInventory />} />
-            <Route path="scheduling" element={<SchedulingWorkspacePage />} />
-            <Route path="scheduling/resources" element={<SchedulingResourcesPage />} />
-            <Route path="scheduling/policies" element={<SchedulingPoliciesPage />} />
           </Route>
-          {/* Fullscreen Subdivision Map Editor (Protected for Broker & Admin) */}
-          <Route
-            path="/broker/subdivisions/:id/editor"
-            element={
-              <ProtectedRoute allowedRoles={['broker', 'admin']}>
-                <SubdivisionMapEditor />
-              </ProtectedRoute>
-            }
-          />
           {/* Fullscreen Location Pinpoint Map Studio (Protected for Broker & Admin) */}
           <Route
             path="/broker/properties/location-map"
@@ -438,6 +416,7 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
+            <Route path="appointments" element={<ClientAppointments />} />
             <Route path="profile" element={<ClientProfile />} />
           </Route>
 
@@ -468,7 +447,7 @@ function AppRoutes() {
     location.pathname === '/forgot-password' ||
     location.pathname === '/reset-password' ||
     location.pathname === '/verify-email' ||
-    (location.pathname.startsWith('/subdivisions/') && location.pathname.endsWith('/map'));
+    location.pathname.startsWith('/appointments/approve/');
 
   const hideFooter =
     isAuthRoute ||
@@ -482,7 +461,6 @@ function AppRoutes() {
         <Route path="/properties" element={<PropertiesPage />} />
         <Route path="/properties/:id" element={<PropertyListingView />} />
         <Route path="/listing/:id" element={<PropertyListingView />} />
-        <Route path="/subdivisions/:id/map" element={<PublicSubdivisionMap />} />
         <Route path="/about" element={<AboutPage />} />
         <Route path="/guides" element={<GuidesPage />} />
         <Route path="/guides/:slug" element={<GuidesPage />} />
@@ -498,6 +476,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/appointments/approve/:token" element={<AppointmentApprovalPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route path="/under-development" element={<UnderDevelopmentPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

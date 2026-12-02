@@ -14,7 +14,6 @@ import {
 } from '@tabler/icons-react';
 import {
   Tag,
-  KeyRound,
   Landmark,
   CheckCircle2,
   Clock,
@@ -32,10 +31,9 @@ import ViewPropertyButton from '../buttons/ViewPropertyButton';
 import ShareListingModal from '../modals/ShareListingModal';
 import PublicAgentProfileModal from '../modals/PublicAgentProfileModal';
 
-function getTransactionIcon(transactionType = '', isRent = false) {
+function getTransactionIcon(transactionType = '') {
   const normalized = String(transactionType).toLowerCase();
   if (normalized.includes('foreclos')) return Landmark;
-  if (isRent || normalized.includes('rent')) return KeyRound;
   return Tag;
 }
 
@@ -83,14 +81,9 @@ export default function PropertyCard({
   // Title mapping (Name -> properties.title)
   const propertyTitle = formatPropertyAddressHeading(property, 'Metro Manila, Philippines');
 
-  // Transaction classification & Badge: For Sale / For Rent
+  // Transaction classification & Badge: For Sale
   const transactionType = property.transaction_type || property.transactionType || property.specs?.transactionType || '';
-  const isRent = Boolean(
-    (transactionType && transactionType.toLowerCase().includes('rent')) ||
-    property.priceSuffix ||
-    (property.status && property.status.toLowerCase().includes('rent'))
-  );
-  const typeBadgeLabel = isRent ? 'For Rent' : 'For Sale';
+  const typeBadgeLabel = 'For Sale';
   const isFeatured = Boolean(property.is_featured || property.isFeatured);
   const statusPill = formatMergedStatusPill(property);
 
@@ -99,7 +92,6 @@ export default function PropertyCard({
 
   // Price formatting
   const rawPrice = property.price_raw ?? (typeof property.price === 'number' ? property.price : Number(String(property.price || '0').replace(/[^0-9.-]+/g, '')) || 0);
-  const rentFreq = property.rent_frequency || property.pricing?.rentFrequency || (property.priceSuffix ? property.priceSuffix.replace(/^\s*\/?\s*/, '') : 'mo');
 
   let formattedPriceDisplay = '';
   if (property.formattedPrice) {
@@ -112,9 +104,7 @@ export default function PropertyCard({
     formattedPriceDisplay = '-';
   }
 
-  const priceWithFrequency = isRent && !formattedPriceDisplay.includes('/') && !formattedPriceDisplay.toLowerCase().includes('mo')
-    ? `${formattedPriceDisplay} / ${rentFreq}`
-    : formattedPriceDisplay;
+  const priceWithFrequency = formattedPriceDisplay;
 
   // Location mapping (City / Municipality, Province)
   const propertyDescription = stripHtml(
@@ -131,7 +121,7 @@ export default function PropertyCard({
   const beds = property.bedrooms_total ?? property.bedroomsTotal ?? property.beds ?? property.specs?.beds ?? property.specs?.bedroomsTotal ?? null;
   const baths = property.bathrooms_total_integer ?? property.bathroomsTotalInteger ?? property.baths ?? property.specs?.baths ?? property.specs?.bathroomsTotalInteger ?? null;
   const parking = property.parking_total ?? property.parkingTotal ?? property.parking ?? property.specs?.parkingTotal ?? null;
-  const TransactionIcon = getTransactionIcon(transactionType, isRent);
+  const TransactionIcon = getTransactionIcon(transactionType);
   const ConditionIcon = getConditionIcon(property.property_condition || property.propertyCondition || property.condition || property.specs?.propertyCondition || property.specs?.condition || '');
 
   const floorAreaValue = property.living_area ?? property.livingArea ?? property.specs?.livingArea ?? property.sqm ?? property.floor_area ?? property.sqft ?? property.area ?? null;
@@ -225,10 +215,10 @@ export default function PropertyCard({
                 }`}
             />
 
-            {/* Top-Left Pill: For sale / For rent + Condition State + RESO Status Badges */}
+            {/* Top-Left Pill: For Sale + Condition State + RESO Status Badges */}
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap max-w-[75%]">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-medium text-[#1E293B] shadow-xs">
-                <TransactionIcon className={`size-3.5 shrink-0 ${isRent ? 'text-amber-600' : 'text-[#0F766E]'}`} aria-hidden="true" />
+                <TransactionIcon className="size-3.5 shrink-0 text-[#0F766E]" aria-hidden="true" />
                 <span>{typeBadgeLabel}</span>
               </span>
 

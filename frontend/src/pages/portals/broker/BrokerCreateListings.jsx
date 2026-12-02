@@ -25,6 +25,8 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerFooter,
+  Toaster,
+  useToast,
 } from '../../../components/ui';
 import {
   Dialog,
@@ -53,6 +55,12 @@ import ListingStepCredentialsReview from './components/property-form/ListingStep
 import ListingPreviewCard from './components/property-form/ListingPreviewCard';
 import LocationPinMap from './components/property-form/LocationPinMap';
 import { getPropertyTypeConfig } from './components/property-form/propertyTypeConfig';
+import { normalizeFinancingPlans } from '../../../lib/amortization';
+import {
+  normalizeNearbyPlaceItems,
+  mergeNearbyPlaceItems,
+  syncNearbyPinsFromItems,
+} from '../../../lib/nearbyPlaces';
 
 const STEPS = [
   { id: 1, title: 'Details & Price', icon: Tag },
@@ -74,19 +82,13 @@ const INITIAL_FORM_DATA = {
   price: '',
   pricePerSqm: '',
   partneredBanks: [],
+  financingPlans: [],
   selectedGalleryAreas: [],
   customGalleryCategories: [],
   categoryDescriptions: {},
   paymentBreakdown: {
     reservationFee: '',
-    downpayment: '',
-    downpaymentTerm: '',
-    loanTerm: '15 Years',
-    monthlyAmortization: '',
-    moveInFees: '',
   },
-  association_fee: '',
-  associationFee: '',
   // Location
   region: '',
   region_psgc_code: '',
@@ -124,6 +126,7 @@ const INITIAL_FORM_DATA = {
     hospital: '',
     mall: '',
   },
+  nearbyPlacesItems: [],
   nearbyPlacesPins: [],
   // Media
   description: '',
@@ -159,6 +162,7 @@ export default function BrokerCreateListings() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const { toast } = useToast();
   const isEditing = Boolean(id && id !== 'new');
 
   const queryParams = new URLSearchParams(location.search);
@@ -265,7 +269,7 @@ export default function BrokerCreateListings() {
           listing_id: p.listing_id || p.listingId || '',
           title: p.title || '',
           description: p.description || p.publicRemarks || '',
-          transaction_type: p.transaction_type || p.specs?.transactionType || 'For Sale',
+          transaction_type: 'For Sale',
           propertyCategory: p.property_category || p.propertyCategory || custom.propertyCategory || 'Residential',
           property_type: p.property_type || p.type || 'House & Lot',
           property_type_id: p.property_type_id || p.specs?.propertyTypeId || 1,
@@ -274,12 +278,13 @@ export default function BrokerCreateListings() {
           price: numericPrice > 0 ? numericPrice.toLocaleString() : '',
           pricePerSqm: custom.pricePerSqm || '',
           partneredBanks: Array.isArray(custom.partneredBanks) ? custom.partneredBanks : [],
+          financingPlans: normalizeFinancingPlans(custom.financingPlans),
           selectedGalleryAreas: Array.isArray(custom.selectedGalleryAreas) ? custom.selectedGalleryAreas : [],
           customGalleryCategories: Array.isArray(custom.customGalleryCategories) ? custom.customGalleryCategories : [],
           categoryDescriptions: custom.categoryDescriptions || {},
-          paymentBreakdown: custom.paymentBreakdown || prev.paymentBreakdown,
-          association_fee: p.association_fee ?? p.associationFee ?? custom.associationFee ?? '',
-          associationFee: p.association_fee ?? p.associationFee ?? custom.associationFee ?? '',
+          paymentBreakdown: {
+            reservationFee: custom.paymentBreakdown?.reservationFee || '',
+          },
           // Location
           region: p.location?.region || p.region || '',
           region_psgc_code: p.location?.region_psgc_code || p.region_psgc_code || '',
@@ -316,6 +321,7 @@ export default function BrokerCreateListings() {
           amenities: Array.isArray(p.features) ? p.features : p.amenities || [],
           utilities: Array.isArray(custom.utilities) ? custom.utilities : [],
           nearbyPlaces: custom.nearbyPlaces || prev.nearbyPlaces,
+          nearbyPlacesItems: normalizeNearbyPlaceItems(custom.nearbyPlacesItems),
           nearbyPlacesPins: Array.isArray(custom.nearbyPlacesPins) ? custom.nearbyPlacesPins : [],
           description: p.publicRemarks || p.description || '',
           list_agent_key: p.list_agent_key || p.listAgentKey || null,
@@ -673,16 +679,50 @@ export default function BrokerCreateListings() {
   };
 
   const handleSuggestNearbyPlaces = async () => {
-    const result = await mapsService.suggestNearbyPlaces({
-      latitude: formData.latitude ? Number(formData.latitude) : undefined,
-      longitude: formData.longitude ? Number(formData.longitude) : undefined,
-      address: formData.address,
-      barangay: formData.barangay,
-      city: formData.city || formData.location,
-      province: formData.province,
-      region: formData.region,
-    });
-    if (result) {
+    const lat = Number(formData.latitude);
+    const lng = Number(formData.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+      toast({
+        title: 'Drop a property pin first',
+        description: 'Pin the property on the map above so nearby landmarks can be found.',
+        variant: 'warning',
+      });
+      return null;
+    }
+
+    try {
+      const result = await mapsService.suggestNearbyPlaces({
+        latitude: lat,
+        longitude: lng,
+        address: formData.address,
+        barangay: formData.barangay,
+        city: formData.city || formData.location,
+        province: formData.province,
+        region: formData.region,
+      });
+
+      if (!result || !Array.isArray(result.items) || result.items.length === 0) {
+        toast({
+          title: 'Nearby places unavailable',
+          description:
+            result?.notice ||
+            'Google Places and AI lookup had no results. Use Add Place to drop custom pins.',
+          variant: 'warning',
+        });
+        return result;
+      }
+
+      const merged = mergeNearbyPlaceItems(formData.nearbyPlacesItems, result.items);
+      if (merged.addedCount === 0) {
+        toast({
+          title: 'No new places added',
+          description:
+            'Your categories are already full or already include the nearest matches.',
+          variant: 'warning',
+        });
+        return result;
+      }
+
       setIsDirty(true);
       setFormData((prev) => ({
         ...prev,
@@ -693,8 +733,43 @@ export default function BrokerCreateListings() {
           hospital: result.hospital || prev.nearbyPlaces?.hospital || '',
           mall: result.mall || prev.nearbyPlaces?.mall || '',
         },
-        nearbyPlacesPins: Array.isArray(result.nearbyPins) ? result.nearbyPins : prev.nearbyPlacesPins,
+        nearbyPlacesItems: merged.items,
+        nearbyPlacesPins: syncNearbyPinsFromItems(merged.items),
       }));
+
+      const isAiFallback = result.source === 'ai_fallback';
+      if (isAiFallback) {
+        toast({
+          title: 'Nearby places added (AI fallback)',
+          description:
+            merged.keptManualCount > 0
+              ? `Google Places had no response — added ${merged.addedCount} AI-suggested places and kept your ${merged.keptManualCount} manual entries. Review or adjust pins if needed.`
+              : `Google Places had no response — added ${merged.addedCount} AI-suggested places across ${merged.categoryCount} categories. Review or adjust pins if needed.`,
+          variant: 'success',
+        });
+      } else if (merged.keptManualCount > 0) {
+        toast({
+          title: 'Nearby places updated',
+          description: `Added ${merged.addedCount} new places and kept your ${merged.keptManualCount} manual entries.`,
+          variant: 'success',
+        });
+      } else {
+        toast({
+          title: 'Nearby places added',
+          description: `Added ${merged.addedCount} verified places across ${merged.categoryCount} categories from Google Places.`,
+          variant: 'success',
+        });
+      }
+
+      return result;
+    } catch {
+      toast({
+        title: 'Nearby search failed',
+        description:
+          'Could not reach Google Places or AI lookup right now. Try again or add places manually with Add Place.',
+        variant: 'destructive',
+      });
+      return null;
     }
   };
 
@@ -948,7 +1023,7 @@ export default function BrokerCreateListings() {
     }
     const numericPrice = Number(String(formData.price || '').replace(/[^0-9.]/g, '')) || 0;
     if (!numericPrice) {
-      errors.push({ field: 'Price', value: 'Not set', step: 1, message: 'Enter a selling price or monthly rent in Step 1.' });
+      errors.push({ field: 'Price', value: 'Not set', step: 1, message: 'Enter a selling price in Step 1.' });
     }
     if (!isDraft) {
       if (!(formData.city || formData.location)) {
@@ -1309,10 +1384,14 @@ export default function BrokerCreateListings() {
                       addressSuggestions={addressSuggestions}
                       onSelectAddressSuggestion={handleSelectAddressSuggestion}
                       onSuggestNearbyPlaces={handleSuggestNearbyPlaces}
+                      onToast={toast}
                       renderMap={() => (
                         <LocationPinMap
                           position={mapPosition}
                           zoom={formData.latitude ? 15 : 11}
+                          price={formData.price}
+                          title={formData.title}
+                          extraPins={formData.nearbyPlacesPins || []}
                           showApproximateCircle={
                             formData.mapPinPrivacy === 'General Area Only' ||
                             formData.mapPinPrivacy === 'Approximate Area (250m)'
@@ -1653,6 +1732,7 @@ export default function BrokerCreateListings() {
             })()}
           </DialogContent>
         </Dialog>
+        <Toaster position="top-right" />
       </div>
     </MotionConfig>
   );

@@ -7,7 +7,6 @@ import {
   FileText,
   Globe,
   Home,
-  KeyRound,
   Landmark,
   Mail,
   MapPin,
@@ -139,12 +138,6 @@ export default function Footer() {
               <Link className={LINK_CLS} to="/properties">
                 <Landmark className="size-4 text-[#CCFBF1] shrink-0" aria-hidden="true" />
                 <span>Affordable Homes</span>
-              </Link>
-            </li>
-            <li>
-              <Link className={LINK_CLS} to="/properties">
-                <KeyRound className="size-4 text-[#CCFBF1] shrink-0" aria-hidden="true" />
-                <span>Rent-to-Own</span>
               </Link>
             </li>
             <li>

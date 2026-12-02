@@ -968,7 +968,6 @@ export default function BrokerAgents() {
                   <DataTable
                     columns={columns}
                     data={filteredAndSortedAgents}
-                    pageSize={8}
                     selectable={true}
                     stickyFirstColumn={true}
                     selectedKeys={selectedKeys}
@@ -1047,7 +1046,6 @@ export default function BrokerAgents() {
           <DataTable
             columns={invitationColumns}
             data={filteredInvitations}
-            pageSize={8}
           />
         </div>
       )}

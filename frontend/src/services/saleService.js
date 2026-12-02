@@ -227,6 +227,26 @@ export const saleService = {
     }
     return false;
   },
+
+  /**
+   * Fetch broker sales monitoring KPIs, funnel, demand breakdown, and decision signals
+   */
+  async getBrokerMonitoring(period = 'quarter') {
+    const response = await apiClient.get('/sales/monitoring', { params: { period } });
+    return response?.data?.data || response?.data;
+  },
+
+  /**
+   * Save or update brokerage sales target for a given period
+   */
+  async saveSalesTarget({ periodType, periodKey, targetAmount }) {
+    const response = await apiClient.put('/sales/targets', {
+      periodType,
+      periodKey,
+      targetAmount: Number(targetAmount),
+    });
+    return response?.data?.data || response?.data;
+  },
 };
 
 export default saleService;

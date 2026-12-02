@@ -37,13 +37,6 @@ const SALE_PRICE_PRESETS = [
   { label: 'Over ₱50M', min: 50000000, max: null },
 ];
 
-const RENT_PRICE_PRESETS = [
-  { label: 'Under ₱25K/mo', min: null, max: 25000 },
-  { label: '₱25K – ₱60K/mo', min: 25000, max: 60000 },
-  { label: '₱60K – ₱150K/mo', min: 60000, max: 150000 },
-  { label: 'Over ₱150K/mo', min: 150000, max: null },
-];
-
 const SORT_OPTIONS = [
   { value: 'Newest', label: 'Newest First' },
   { value: 'Price: Low to High', label: 'Lowest Price' },
@@ -77,8 +70,7 @@ export default function AllFiltersDrawer({
   sortBy = 'Newest',
   setSortBy,
 }) {
-  const isRentMode = (filters.transactionType || 'All') === 'For Rent';
-  const activePricePresets = isRentMode ? RENT_PRICE_PRESETS : SALE_PRICE_PRESETS;
+  const activePricePresets = SALE_PRICE_PRESETS;
   const isPriceRangeInvalid = Boolean(
     filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice)
   );
@@ -151,8 +143,8 @@ export default function AllFiltersDrawer({
             <section className="space-y-3">
               <FilterSectionHeader
                 icon={Banknote}
-                title={isRentMode ? 'Monthly Rent (PHP)' : 'Price Range (PHP)'}
-                context={isRentMode ? 'Set your monthly rent budget' : 'Enter min/max or pick a quick range'}
+                title="Price Range (PHP)"
+                context="Enter a price range or pick a quick option"
               />
               <div className="grid grid-cols-2 gap-2">
                 <div>

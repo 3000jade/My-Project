@@ -1,7 +1,7 @@
 import apiClient from './apiClient';
 
 export const adminSessionService = {
-  async listSessions({ search, role, status, page = 1, limit = 10 } = {}) {
+  async listSessions({ search, role, status, page = 1, limit = 100 } = {}) {
     const res = await apiClient.get('/admin/sessions', {
       params: {
         search: search?.trim() || undefined,

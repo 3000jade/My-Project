@@ -3,7 +3,6 @@ import {
   Building2,
   Camera,
   Tag,
-  KeyRound,
   Landmark,
   CheckCircle2,
 } from 'lucide-react';
@@ -14,7 +13,6 @@ import { Button } from '@/components/ui/button';
 function getTransactionIcon(transactionLabel = '') {
   const lower = String(transactionLabel).toLowerCase();
   if (lower.includes('foreclos')) return Landmark;
-  if (lower.includes('rent')) return KeyRound;
   return Tag;
 }
 
@@ -31,8 +29,6 @@ export default function PropertyBrochureGallery({
   isFeatured = false,
   standardStatus = 'Active',
   isStatusPending = false,
-  isRent = false,
-  rentFreq = 'mo',
   formattedPriceDisplay = 'Price on Request',
   pricePerSqm = null,
   onOpenGallery,
@@ -82,7 +78,7 @@ export default function PropertyBrochureGallery({
   const priceOverlay = (
     <div className="bg-white/95 backdrop-blur-xs border border-[#E2E8F0] rounded-lg px-4 py-2 shadow-xs">
       <span className="block text-xs font-medium text-[#64748B]">
-        {isRent ? 'Monthly Rent' : 'Selling Price'}
+        Selling Price
       </span>
       <div className="flex flex-wrap items-baseline gap-2">
         <span
@@ -90,9 +86,6 @@ export default function PropertyBrochureGallery({
           className="text-xl sm:text-2xl font-bold text-[#0F766E] tracking-tight"
         >
           {formattedPriceDisplay}
-          {isRent && (
-            <span className="text-xs font-sans font-normal text-[#64748B]"> / {rentFreq}</span>
-          )}
         </span>
         {pricePerSqm && (
           <span className="text-xs font-sans text-[#64748B]">{pricePerSqm}</span>

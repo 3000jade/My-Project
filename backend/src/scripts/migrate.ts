@@ -25,13 +25,11 @@ async function runMigrations() {
       'agent_biodata_branches_permissions_migration.sql',
       'property_assignment_confirmation_migration.sql',
       'user_profiles_preferences_migration.sql',
-      'subdivision_map_tables_migration.sql',
       'communication_audit_session_migration.sql',
       'user_sessions_migration.sql',
       'cleanup_unused_property_columns_migration.sql',
       'cms_content_migration.sql',
       'cms_expand_content_types_migration.sql',
-      'enterprise_scheduling_phase1_migration.sql',
     ];
 
     for (const file of files) {

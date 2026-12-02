@@ -19,7 +19,6 @@ const ALL_VALUE = 'all';
 const STATUS_OPTIONS = [
   { value: ALL_VALUE, label: 'All Property Status' },
   { value: 'For Sale', label: 'For Sale' },
-  { value: 'For Rent', label: 'For Rent' },
   { value: 'Pre-Selling', label: 'Pre-Selling' },
 ];
 

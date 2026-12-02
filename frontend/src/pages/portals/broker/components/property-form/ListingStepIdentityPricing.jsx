@@ -3,12 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from 'cn';
 import {
   Tag,
-  KeyRound,
   Landmark,
   Banknote,
-  ChevronDown,
   Calculator,
-  Sparkles,
   Home,
   Building2,
   Trees,
@@ -20,12 +17,11 @@ import {
   BadgeCheck,
   Upload,
   Trash2,
-  Hash,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -34,6 +30,12 @@ import {
   InputGroupInput,
   InputGroupText,
 } from '@/components/ui/input-group';
+import {
+  FINANCING_PLAN_PRESETS,
+  DOWNPAYMENT_TERM_OPTIONS,
+  calculateAmortization,
+  createDefaultFinancingPlan,
+} from '@/lib/amortization';
 import { COMMON_PROPERTY_TYPES } from './propertyTypeConfig';
 import FormSelect from './FormSelect';
 import PartneredBankMultiSelect from './PartneredBankMultiSelect';
@@ -41,11 +43,6 @@ import DescriptionEditorModal, { stripHtml } from './DescriptionEditorModal';
 
 const TITLE_MAX = 120;
 const DESCRIPTION_MAX = 3000;
-
-const TRANSACTION_TYPES = [
-  { value: 'For Sale', label: 'For Sale', icon: Tag },
-  { value: 'For Rent', label: 'For Rent', icon: KeyRound },
-];
 
 const PROPERTY_CATEGORIES = [
   { value: 'Residential', label: 'Residential', icon: Home },
@@ -90,17 +87,6 @@ const PROPERTY_STATUSES = [
   { value: 'Sold', label: 'Sold', icon: BadgeCheck },
 ];
 
-const DOWNPAYMENT_TERM_OPTIONS = [
-  'Spot Cash',
-  '6 Months',
-  '12 Months',
-  '18 Months',
-  '24 Months',
-  '36 Months',
-];
-
-const LOAN_TERM_OPTIONS = ['5 Years', '10 Years', '15 Years', '20 Years', '25 Years'];
-
 const Req = () => <span className="text-[#FF8559]" aria-hidden="true">*</span>;
 
 /**
@@ -116,13 +102,6 @@ export default function ListingStepIdentityPricing({
   onPriceBlur,
   onUploadBankLogo,
 }) {
-  const [showBreakdown, setShowBreakdown] = useState(
-    Boolean(
-      formData.paymentBreakdown?.reservationFee ||
-      formData.paymentBreakdown?.downpayment ||
-      formData.association_fee
-    )
-  );
   const [descEditorOpen, setDescEditorOpen] = useState(false);
 
   const updateField = (patch) => {
@@ -167,30 +146,30 @@ export default function ListingStepIdentityPricing({
     return categoryDefaults.length > 0 ? categoryDefaults : merged;
   }, [selectedCategory, propertyTypes]);
 
-  const isRental = formData.transaction_type === 'For Rent';
-  const numericPrice = Number(String(formData.price || '').replace(/[^0-9.]/g, '')) || 0;
+  const financingPlans = Array.isArray(formData.financingPlans)
+    ? formData.financingPlans
+    : [];
 
-  const estimatedMonthlyAmort = useMemo(() => {
-    if (!numericPrice || isRental) return 0;
-    const dpRaw = String(formData.paymentBreakdown?.downpayment || '20').replace(/[^0-9.]/g, '');
-    const dpValue = Number(dpRaw) || 20;
-    const principal =
-      dpValue <= 100
-        ? numericPrice * (1 - dpValue / 100)
-        : Math.max(0, numericPrice - dpValue);
-    const years =
-      Number(String(formData.paymentBreakdown?.loanTerm || '15').replace(/[^0-9]/g, '')) || 15;
-    const monthlyRate = 0.075 / 12;
-    const months = years * 12;
-    if (!principal || !months) return 0;
-    const factor = Math.pow(1 + monthlyRate, months);
-    return Math.round((principal * monthlyRate * factor) / (factor - 1));
-  }, [
-    numericPrice,
-    isRental,
-    formData.paymentBreakdown?.downpayment,
-    formData.paymentBreakdown?.loanTerm,
-  ]);
+  const handleToggleFinancingPlan = (planType, enabled) => {
+    if (enabled) {
+      if (financingPlans.some((p) => p.type === planType)) return;
+      updateField({
+        financingPlans: [...financingPlans, createDefaultFinancingPlan(planType)],
+      });
+    } else {
+      updateField({
+        financingPlans: financingPlans.filter((p) => p.type !== planType),
+      });
+    }
+  };
+
+  const handleUpdateFinancingPlan = (planType, patch) => {
+    updateField({
+      financingPlans: financingPlans.map((p) =>
+        p.type === planType ? { ...p, ...patch } : p
+      ),
+    });
+  };
 
   const partneredBanks = Array.isArray(formData.partneredBanks)
     ? formData.partneredBanks
@@ -257,63 +236,33 @@ export default function ListingStepIdentityPricing({
 
         <CardContent className="pt-5">
           <FieldGroup className="gap-5">
-            {/* Reference Code & Listing Title */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Field>
-                <FieldLabel htmlFor="reference-code" className="text-sm font-semibold text-[#1E293B]">
-                  Reference Code
-                </FieldLabel>
-                <div
-                  id="reference-code"
-                  className="h-11 px-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg flex items-center justify-between gap-2 text-sm"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Hash className="size-4 text-[#64748B] shrink-0" />
-                    <span
-                      className={cn(
-                        'truncate font-medium',
-                        formData.listing_id ? 'text-[#1E293B]' : 'text-[#64748B]'
-                      )}
-                    >
-                      {formData.listing_id || 'Auto-generated on save'}
-                    </span>
-                  </div>
-                  <Badge
-                    variant="outline"
-                    className="text-[11px] bg-white text-[#0F766E] border-[#0F766E]/25 shrink-0"
+            {/* Listing Title */}
+            <Field>
+              <FieldLabel htmlFor="listing-title" className="text-sm font-semibold text-[#1E293B]">
+                Listing Title <Req />
+              </FieldLabel>
+              <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
+                <InputGroupInput
+                  id="listing-title"
+                  type="text"
+                  maxLength={TITLE_MAX}
+                  placeholder="e.g. Modern 3-Bedroom House in Ayala Alabang"
+                  value={titleValue}
+                  onChange={(e) => updateField({ title: e.target.value })}
+                  className="text-sm text-[#1E293B]"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupText
+                    className={cn(
+                      'text-xs tabular-nums',
+                      titleNearLimit ? 'text-[#FF8559] font-semibold' : 'text-[#64748B]'
+                    )}
                   >
-                    Auto
-                  </Badge>
-                </div>
-              </Field>
-
-              <Field className="md:col-span-2">
-                <FieldLabel htmlFor="listing-title" className="text-sm font-semibold text-[#1E293B]">
-                  Listing Title <Req />
-                </FieldLabel>
-                <InputGroup className="h-11 bg-white border-[#E2E8F0] rounded-lg">
-                  <InputGroupInput
-                    id="listing-title"
-                    type="text"
-                    maxLength={TITLE_MAX}
-                    placeholder="e.g. Modern 3-Bedroom House in Ayala Alabang"
-                    value={titleValue}
-                    onChange={(e) => updateField({ title: e.target.value })}
-                    className="text-sm text-[#1E293B]"
-                  />
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupText
-                      className={cn(
-                        'text-xs tabular-nums',
-                        titleNearLimit ? 'text-[#FF8559] font-semibold' : 'text-[#64748B]'
-                      )}
-                    >
-                      {titleValue.length} / {TITLE_MAX}
-                    </InputGroupText>
-                  </InputGroupAddon>
-                </InputGroup>
-              </Field>
-            </div>
+                    {titleValue.length} / {TITLE_MAX}
+                  </InputGroupText>
+                </InputGroupAddon>
+              </InputGroup>
+            </Field>
 
             {/* Property Description (Rich Text Editor Tool) */}
             <Field>
@@ -359,40 +308,6 @@ export default function ListingStepIdentityPricing({
                 <span className="text-xs tabular-nums text-on-surface-variant self-end">
                   {descriptionPlain.length} / {DESCRIPTION_MAX}
                 </span>
-              </div>
-            </Field>
-
-            {/* Transaction Type (For Sale, For Rent) */}
-            <Field>
-              <FieldLabel className="text-sm font-semibold text-[#1E293B]">
-                Transaction Type <Req />
-              </FieldLabel>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl">
-                {TRANSACTION_TYPES.map((type) => {
-                  const Icon = type.icon;
-                  const isActive = formData.transaction_type === type.value;
-                  return (
-                    <button
-                      key={type.value}
-                      type="button"
-                      onClick={() => updateField({ transaction_type: type.value })}
-                      className={cn(
-                        'relative min-h-11 px-3 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2',
-                        isActive ? 'text-white' : 'text-[#475569] hover:text-[#1E293B]'
-                      )}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="transaction-type-pill"
-                          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                          className="absolute inset-0 rounded-lg bg-[#0F766E] shadow-xs"
-                        />
-                      )}
-                      <Icon className="size-4 relative z-10 shrink-0" />
-                      <span className="relative z-10">{type.label}</span>
-                    </button>
-                  );
-                })}
               </div>
             </Field>
 
@@ -485,27 +400,27 @@ export default function ListingStepIdentityPricing({
 
         <CardContent className="pt-5">
           <FieldGroup className="gap-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Field>
-                <FieldLabel htmlFor="listing-price" className="text-sm font-semibold text-[#1E293B]">
-                  {isRental ? 'Monthly Rent' : 'Selling Price'} (PHP) <Req />
+                <FieldLabel htmlFor="listing-price" className="text-sm font-semibold text-on-surface">
+                  Selling Price (PHP) <Req />
                 </FieldLabel>
                 <Input
                   id="listing-price"
                   type="text"
                   inputMode="decimal"
                   maxLength={18}
-                  placeholder={isRental ? 'e.g. 45,000' : 'e.g. 12,500,000'}
+                  placeholder="e.g. 12,500,000"
                   value={formData.price || ''}
                   onChange={onPriceChange}
                   onFocus={onPriceFocus}
                   onBlur={onPriceBlur}
-                  className="h-11 bg-white border-[#E2E8F0] rounded-lg text-base font-semibold text-[#1E293B]"
+                  className="h-11 bg-surface border-outline rounded-lg text-base font-semibold text-on-surface"
                 />
               </Field>
 
               <Field>
-                <FieldLabel htmlFor="price-per-sqm" className="text-sm font-semibold text-[#1E293B]">
+                <FieldLabel htmlFor="price-per-sqm" className="text-sm font-semibold text-on-surface">
                   Price per Sqm (PHP)
                 </FieldLabel>
                 <Input
@@ -518,7 +433,23 @@ export default function ListingStepIdentityPricing({
                   onChange={(e) =>
                     updateField({ pricePerSqm: e.target.value.replace(/[^0-9.,]/g, '') })
                   }
-                  className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm font-medium text-[#1E293B]"
+                  className="h-11 bg-surface border-outline rounded-lg text-sm font-medium text-on-surface"
+                />
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor="reservation-fee" className="text-sm font-semibold text-on-surface">
+                  Reservation Fee (PHP)
+                </FieldLabel>
+                <Input
+                  id="reservation-fee"
+                  type="text"
+                  inputMode="decimal"
+                  maxLength={18}
+                  placeholder="e.g. 50,000"
+                  value={formData.paymentBreakdown?.reservationFee || ''}
+                  onChange={(e) => updateBreakdown({ reservationFee: e.target.value })}
+                  className="h-11 bg-surface border-outline rounded-lg text-sm font-medium text-on-surface"
                 />
               </Field>
             </div>
@@ -608,173 +539,201 @@ export default function ListingStepIdentityPricing({
               )}
             </Field>
 
-            {/* Collapsible Payment Breakdown */}
-            <div className="border border-[#E2E8F0] rounded-xl overflow-hidden bg-[#F8FAFC]">
-              <button
-                type="button"
-                onClick={() => setShowBreakdown((prev) => !prev)}
-                className="w-full min-h-11 px-4 py-3 flex items-center justify-between text-left cursor-pointer hover:bg-slate-100/70 transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Calculator className="size-4 text-[#0F766E]" />
-                  <div>
-                    <p className="text-sm font-semibold text-[#1E293B]">
-                      Payment Breakdown
-                    </p>
-                    <p className="text-xs text-[#64748B]">
-                      Reservation fee, downpayment, monthly estimate, and dues
-                    </p>
-                  </div>
+            {/* Financing Plans & Amortization */}
+            <div className="flex flex-col gap-4 pt-2">
+              <div className="flex items-center gap-2">
+                <div className="size-8 rounded-lg bg-tertiary-container text-primary flex items-center justify-center shrink-0">
+                  <Calculator className="size-4" aria-hidden="true" />
                 </div>
-                <motion.span
-                  animate={{ rotate: showBreakdown ? 180 : 0 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <ChevronDown className="size-4 text-[#475569]" />
-                </motion.span>
-              </button>
+                <div>
+                  <p className="text-sm font-semibold text-on-surface">
+                    Financing Plans &amp; Amortization
+                  </p>
+                  <p className="text-xs text-on-surface-variant">
+                    Turn on the payment options buyers can use. Monthly amortization updates automatically from the selling price.
+                  </p>
+                </div>
+              </div>
 
-              <AnimatePresence initial={false}>
-                {showBreakdown && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.22 }}
-                    className="overflow-hidden"
-                  >
-                    <Separator className="bg-[#E2E8F0]" />
-                    <div className="p-4 bg-white grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <Field>
-                        <FieldLabel htmlFor="reservation-fee" className="text-sm font-semibold text-[#1E293B]">
-                          Reservation Fee (PHP)
-                        </FieldLabel>
-                        <Input
-                          id="reservation-fee"
-                          type="text"
-                          maxLength={18}
-                          placeholder="e.g. 50,000"
-                          value={formData.paymentBreakdown?.reservationFee || ''}
-                          onChange={(e) => updateBreakdown({ reservationFee: e.target.value })}
-                          className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-                        />
-                      </Field>
+              <div className="flex flex-col gap-4">
+                {FINANCING_PLAN_PRESETS.map((preset) => {
+                  const activePlan = financingPlans.find((p) => p.type === preset.type);
+                  const isEnabled = Boolean(activePlan);
+                  const calc = activePlan
+                    ? calculateAmortization({
+                        price: formData.price,
+                        downpaymentPercent: activePlan.downpaymentPercent,
+                        interestRate: activePlan.interestRate,
+                        termYears: activePlan.termYears,
+                      })
+                    : null;
 
-                      <Field>
-                        <FieldLabel htmlFor="downpayment" className="text-sm font-semibold text-[#1E293B]">
-                          Downpayment (% or PHP)
-                        </FieldLabel>
-                        <Input
-                          id="downpayment"
-                          type="text"
-                          maxLength={18}
-                          placeholder="e.g. 20%"
-                          value={formData.paymentBreakdown?.downpayment || ''}
-                          onChange={(e) => updateBreakdown({ downpayment: e.target.value })}
-                          className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-                        />
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="downpayment-term" className="text-sm font-semibold text-[#1E293B]">
-                          Downpayment Term
-                        </FieldLabel>
-                        <FormSelect
-                          id="downpayment-term"
-                          value={formData.paymentBreakdown?.downpaymentTerm || ''}
-                          options={DOWNPAYMENT_TERM_OPTIONS}
-                          placeholder="Select downpayment term"
-                          allowClear
-                          onValueChange={(val) => updateBreakdown({ downpaymentTerm: val })}
-                        />
-                      </Field>
-
-                      <Field>
-                        <FieldLabel htmlFor="loan-term" className="text-sm font-semibold text-[#1E293B]">
-                          Loan Term
-                        </FieldLabel>
-                        <FormSelect
-                          id="loan-term"
-                          value={formData.paymentBreakdown?.loanTerm || '15 Years'}
-                          options={LOAN_TERM_OPTIONS}
-                          placeholder="Select loan term"
-                          onValueChange={(val) => updateBreakdown({ loanTerm: val })}
-                        />
-                      </Field>
-
-                      <Field>
-                        <div className="flex items-center justify-between gap-2">
-                          <FieldLabel htmlFor="monthly-amortization" className="text-sm font-semibold text-[#1E293B]">
-                            Monthly Amortization (PHP)
-                          </FieldLabel>
-                          {estimatedMonthlyAmort > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateBreakdown({
-                                  monthlyAmortization: estimatedMonthlyAmort.toLocaleString(),
-                                })
-                              }
-                              className="text-xs font-semibold text-[#0F766E] hover:underline flex items-center gap-1 cursor-pointer"
-                            >
-                              <Sparkles className="size-3" />
-                              Use ~₱{estimatedMonthlyAmort.toLocaleString()}
-                            </button>
-                          )}
+                  return (
+                    <div
+                      key={preset.type}
+                      className={cn(
+                        'rounded-xl border transition-colors',
+                        isEnabled
+                          ? 'border-primary/40 bg-surface'
+                          : 'border-outline bg-surface-variant/60'
+                      )}
+                    >
+                      <div className="px-4 py-4 flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <label
+                            htmlFor={`financing-toggle-${preset.type}`}
+                            className="text-sm font-semibold text-on-surface cursor-pointer block"
+                          >
+                            {preset.label}
+                          </label>
+                          <p className="text-xs text-on-surface-variant">
+                            Default: {preset.defaultDownpaymentPercent}% down, {preset.defaultInterestRate}% interest, {preset.defaultTermYears} yrs
+                          </p>
                         </div>
-                        <Input
-                          id="monthly-amortization"
-                          type="text"
-                          maxLength={18}
-                          placeholder={
-                            estimatedMonthlyAmort > 0
-                              ? `Estimated: ₱${estimatedMonthlyAmort.toLocaleString()}`
-                              : 'e.g. 72,500'
+                        <Switch
+                          id={`financing-toggle-${preset.type}`}
+                          checked={isEnabled}
+                          onCheckedChange={(checked) =>
+                            handleToggleFinancingPlan(preset.type, Boolean(checked))
                           }
-                          value={formData.paymentBreakdown?.monthlyAmortization || ''}
-                          onChange={(e) => updateBreakdown({ monthlyAmortization: e.target.value })}
-                          className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
+                          aria-label={`Enable ${preset.label}`}
                         />
-                      </Field>
+                      </div>
 
-                      <Field>
-                        <FieldLabel htmlFor="hoa-fees" className="text-sm font-semibold text-[#1E293B]">
-                          HOA Fees (Monthly PHP)
-                        </FieldLabel>
-                        <Input
-                          id="hoa-fees"
-                          type="text"
-                          maxLength={18}
-                          placeholder="e.g. 3,500"
-                          value={formData.association_fee || ''}
-                          onChange={(e) =>
-                            updateField({
-                              association_fee: e.target.value,
-                              associationFee: e.target.value,
-                            })
-                          }
-                          className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-                        />
-                      </Field>
+                      {isEnabled && activePlan && (
+                        <>
+                          <Separator className="bg-outline" />
+                          <div className="p-4 flex flex-col gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                              <Field>
+                                <FieldLabel
+                                  htmlFor={`${preset.type}-dp`}
+                                  className="text-xs font-semibold text-on-surface"
+                                >
+                                  Downpayment (%)
+                                </FieldLabel>
+                                <Input
+                                  id={`${preset.type}-dp`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step={1}
+                                  value={activePlan.downpaymentPercent}
+                                  onChange={(e) =>
+                                    handleUpdateFinancingPlan(preset.type, {
+                                      downpaymentPercent: e.target.value === '' ? '' : Number(e.target.value),
+                                    })
+                                  }
+                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                                />
+                              </Field>
 
-                      <Field className="md:col-span-2">
-                        <FieldLabel htmlFor="move-in-fees" className="text-sm font-semibold text-[#1E293B]">
-                          Move-in Fees (PHP)
-                        </FieldLabel>
-                        <Input
-                          id="move-in-fees"
-                          type="text"
-                          maxLength={18}
-                          placeholder="e.g. 25,000"
-                          value={formData.paymentBreakdown?.moveInFees || ''}
-                          onChange={(e) => updateBreakdown({ moveInFees: e.target.value })}
-                          className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-                        />
-                      </Field>
+                              <Field>
+                                <FieldLabel
+                                  htmlFor={`${preset.type}-rate`}
+                                  className="text-xs font-semibold text-on-surface"
+                                >
+                                  Interest Rate (% / yr)
+                                </FieldLabel>
+                                <Input
+                                  id={`${preset.type}-rate`}
+                                  type="number"
+                                  min={0}
+                                  max={30}
+                                  step={0.25}
+                                  value={activePlan.interestRate}
+                                  onChange={(e) =>
+                                    handleUpdateFinancingPlan(preset.type, {
+                                      interestRate: e.target.value === '' ? '' : Number(e.target.value),
+                                    })
+                                  }
+                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                                />
+                              </Field>
+
+                              <Field>
+                                <FieldLabel
+                                  htmlFor={`${preset.type}-years`}
+                                  className="text-xs font-semibold text-on-surface"
+                                >
+                                  Loan Term (Years)
+                                </FieldLabel>
+                                <Input
+                                  id={`${preset.type}-years`}
+                                  type="number"
+                                  min={1}
+                                  max={preset.maxTermYears}
+                                  step={1}
+                                  value={activePlan.termYears}
+                                  onChange={(e) =>
+                                    handleUpdateFinancingPlan(preset.type, {
+                                      termYears: e.target.value === '' ? '' : Number(e.target.value),
+                                    })
+                                  }
+                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                                />
+                              </Field>
+
+                              <Field>
+                                <FieldLabel
+                                  htmlFor={`${preset.type}-dp-term`}
+                                  className="text-xs font-semibold text-on-surface"
+                                >
+                                  Downpayment Term
+                                </FieldLabel>
+                                <FormSelect
+                                  id={`${preset.type}-dp-term`}
+                                  value={activePlan.downpaymentTerm || ''}
+                                  options={DOWNPAYMENT_TERM_OPTIONS}
+                                  placeholder="Optional"
+                                  allowClear
+                                  onValueChange={(val) =>
+                                    handleUpdateFinancingPlan(preset.type, { downpaymentTerm: val })
+                                  }
+                                />
+                              </Field>
+                            </div>
+
+                            {/* Live Amortization Preview Strip */}
+                            <div className="rounded-lg bg-surface-variant border border-outline p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                              <div>
+                                <span className="text-xs font-medium text-on-surface-variant block">
+                                  Downpayment
+                                </span>
+                                <span className="text-sm font-semibold text-on-surface tabular-nums">
+                                  {calc && calc.sellingPrice > 0
+                                    ? `₱${calc.downpaymentAmount.toLocaleString('en-PH')}`
+                                    : 'Enter selling price'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-xs font-medium text-on-surface-variant block">
+                                  Loanable Amount
+                                </span>
+                                <span className="text-sm font-semibold text-on-surface tabular-nums">
+                                  {calc && calc.sellingPrice > 0
+                                    ? `₱${calc.loanableAmount.toLocaleString('en-PH')}`
+                                    : '—'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-xs font-medium text-on-surface-variant block">
+                                  Est. Monthly Amortization
+                                </span>
+                                <span className="text-base font-bold text-primary tabular-nums">
+                                  {calc && calc.monthlyAmortization > 0
+                                    ? `₱${calc.monthlyAmortization.toLocaleString('en-PH')} / mo`
+                                    : '—'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  );
+                })}
+              </div>
             </div>
           </FieldGroup>
         </CardContent>

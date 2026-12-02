@@ -298,6 +298,10 @@ export class GoogleMapsService {
    * Generate Nearby Places (highway, transit, school, hospital, mall) + map coordinates
    * using Google Places Nearby Search and/or Groq AI, with clean Philippine city fallbacks.
    */
+  /**
+   * Fetch verified nearby landmarks around a property's coordinates using Google Places API.
+   * Returns structured items across 6 core buyer categories (up to 3 each), plus backwards-compatible fields.
+   */
   public static async suggestNearbyPlaces(context: {
     latitude?: number;
     longitude?: number;
@@ -312,30 +316,177 @@ export class GoogleMapsService {
     school: string;
     hospital: string;
     mall: string;
+    items: Array<{
+      id: string;
+      name: string;
+      category: string;
+      distanceKm: number;
+      travelMins: number;
+      travelMode: 'drive' | 'walk';
+      lat: number;
+      lng: number;
+      source: 'google_places' | 'ai_fallback';
+    }>;
     nearbyPins: Array<{ category: string; label: string; lat: number; lng: number }>;
     source: string;
+    notice?: string;
   }> {
-    const baseLat = Number(context.latitude) || 14.5547;
-    const baseLng = Number(context.longitude) || 121.0244;
+    const baseLat = Number(context.latitude);
+    const baseLng = Number(context.longitude);
+    const hasCoords = Number.isFinite(baseLat) && Number.isFinite(baseLng) && (baseLat !== 0 || baseLng !== 0);
+    const { googleMapsApiKey, isMockMode } = config.integrations;
     const cityLabel = [context.barangay, context.city, context.province, context.region]
       .filter(Boolean)
       .join(', ') || 'Metro Manila, Philippines';
 
-    // 1. Try Groq AI for rich local context when configured
-    const groqKey = config.groqApiKey || (config.xaiApiKey?.startsWith('gsk_') ? config.xaiApiKey : '');
-    if (groqKey && !config.integrations.isMockMode) {
+    const emptyResponse = (notice: string) => ({
+      highway: '',
+      transit: '',
+      school: '',
+      hospital: '',
+      mall: '',
+      items: [],
+      nearbyPins: [],
+      source: 'unavailable',
+      notice,
+    });
+
+    if (!hasCoords) {
+      return emptyResponse('Drop the property pin on the map first so nearby landmarks can be found around the exact location.');
+    }
+
+    const calcDistanceKm = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.round(km * 10) / 10;
+    };
+
+    const buildResponse = (
+      items: Array<{
+        id: string;
+        name: string;
+        category: string;
+        distanceKm: number;
+        travelMins: number;
+        travelMode: 'drive' | 'walk';
+        lat: number;
+        lng: number;
+        source: 'google_places' | 'ai_fallback';
+      }>,
+      source: 'google_places' | 'ai_fallback'
+    ) => {
+      const firstLabel = (cat: string) => {
+        const hit = items.find((item) => item.category === cat);
+        return hit ? `${hit.name} (${hit.travelMins} mins)` : '';
+      };
+
+      const nearbyPins = items.map((item) => ({
+        category: item.category,
+        label: `${item.name} (${item.travelMins} mins ${item.travelMode})`,
+        lat: item.lat,
+        lng: item.lng,
+      }));
+
+      return {
+        highway: firstLabel('transit_highway'),
+        transit: firstLabel('transit_highway'),
+        school: firstLabel('school'),
+        hospital: firstLabel('hospital'),
+        mall: firstLabel('mall_grocery'),
+        items,
+        nearbyPins,
+        source,
+      };
+    };
+
+    const CATEGORY_QUERIES: Array<{
+      category: string;
+      params: Record<string, string | number>;
+    }> = [
+      { category: 'school', params: { type: 'school', rankby: 'distance' } },
+      { category: 'hospital', params: { type: 'hospital', rankby: 'distance' } },
+      { category: 'mall_grocery', params: { keyword: 'mall OR supermarket OR grocery', rankby: 'distance' } },
+      { category: 'transit_highway', params: { keyword: 'station OR terminal OR highway exit', rankby: 'distance' } },
+      { category: 'workplace_cbd', params: { keyword: 'business park OR corporate center OR IT park', radius: 6000 } },
+      { category: 'park_lifestyle', params: { type: 'park', rankby: 'distance' } },
+    ];
+
+    // 1. Primary: Google Places Nearby Search API
+    if (!isMockMode && googleMapsApiKey) {
       try {
-        const prompt = `Given this Philippine property location: "${context.address || ''} ${cityLabel}" (lat: ${baseLat}, lng: ${baseLng}), identify the closest real landmarks with short estimated driving time in parentheses, e.g. "SLEX Alabang Exit (5 mins)".
-Return strictly valid JSON with keys: "highway", "transit", "school", "hospital", "mall", and "nearbyPins" (array of objects with { "category": "highway"|"transit"|"school"|"hospital"|"mall", "label": string, "lat": number, "lng": number }).`;
+        const results = await Promise.all(
+          CATEGORY_QUERIES.map(async ({ category, params }) => {
+            const response = await axios.get('https://maps.googleapis.com/maps/api/place/nearbysearch/json', {
+              params: {
+                location: `${baseLat},${baseLng}`,
+                ...params,
+                key: googleMapsApiKey,
+              },
+              timeout: 8000,
+            });
+            const status = response.data?.status;
+            if (status && status !== 'OK' && status !== 'ZERO_RESULTS') {
+              logger.warn(`[GoogleMapsService] Places nearbysearch (${category}) status: ${status}`);
+              return [];
+            }
+            const rawList = Array.isArray(response.data?.results) ? response.data.results : [];
+            return rawList
+              .filter((place: any) => place?.name && place?.geometry?.location)
+              .slice(0, 3)
+              .map((place: any, idx: number) => {
+                const pLat = Number(place.geometry.location.lat);
+                const pLng = Number(place.geometry.location.lng);
+                const distanceKm = calcDistanceKm(baseLat, baseLng, pLat, pLng);
+                const travelMode: 'drive' | 'walk' = distanceKm <= 0.8 ? 'walk' : 'drive';
+                const roadKm = distanceKm * 1.25;
+                const speedKmh = travelMode === 'walk' ? 4.5 : 22;
+                const travelMins = Math.max(2, Math.round((roadKm / speedKmh) * 60));
+                return {
+                  id: place.place_id || `${category}-${idx}-${Date.now()}`,
+                  name: String(place.name).trim(),
+                  category,
+                  distanceKm,
+                  travelMins,
+                  travelMode,
+                  lat: pLat,
+                  lng: pLng,
+                  source: 'google_places' as const,
+                };
+              });
+          })
+        );
+
+        const googleItems = results.flat();
+        if (googleItems.length > 0) {
+          return buildResponse(googleItems, 'google_places');
+        }
+      } catch (err: any) {
+        logger.warn('[GoogleMapsService] Google Places nearby lookup failed, trying AI fallback:', err.message);
+      }
+    }
+
+    // 2. Fallback: Use AI model when Google Places API has no key or no response
+    const groqKey = config.groqApiKey || (config.xaiApiKey?.startsWith('gsk_') ? config.xaiApiKey : '');
+    if (groqKey) {
+      try {
+        const prompt = `Given this Philippine property location: "${context.address || ''} ${cityLabel}" (lat: ${baseLat}, lng: ${baseLng}), find real nearby landmarks from public map knowledge across these categories: "school", "hospital", "mall_grocery", "transit_highway", "workplace_cbd", "park_lifestyle".
+Return strictly valid JSON with a single key "items": an array of up to 2 real places per category, each object having:
+{ "name": string, "category": "school"|"hospital"|"mall_grocery"|"transit_highway"|"workplace_cbd"|"park_lifestyle", "lat": number, "lng": number }.
+Use accurate coordinates near (${baseLat}, ${baseLng}).`;
 
         const aiResp = await axios.post(
           'https://api.groq.com/openai/v1/chat/completions',
           {
-            model: config.aiModel || 'llama-3.3-70b-versatile',
+            model: config.aiModel || 'openai/gpt-oss-120b',
             temperature: 0.2,
             response_format: { type: 'json_object' },
             messages: [
-              { role: 'system', content: 'You are a Philippine real estate location assistant. Return only JSON.' },
+              { role: 'system', content: 'You are a Philippine real estate location assistant. Return only valid JSON.' },
               { role: 'user', content: prompt },
             ],
           },
@@ -344,77 +495,55 @@ Return strictly valid JSON with keys: "highway", "transit", "school", "hospital"
               Authorization: `Bearer ${groqKey}`,
               'Content-Type': 'application/json',
             },
-            timeout: 8000,
+            timeout: 10000,
           }
         );
 
         const rawJson = aiResp.data?.choices?.[0]?.message?.content;
         if (rawJson) {
           const parsed = JSON.parse(rawJson);
-          if (parsed.highway && parsed.school && parsed.mall) {
-            return {
-              highway: String(parsed.highway),
-              transit: String(parsed.transit || ''),
-              school: String(parsed.school),
-              hospital: String(parsed.hospital || ''),
-              mall: String(parsed.mall),
-              nearbyPins: Array.isArray(parsed.nearbyPins) ? parsed.nearbyPins : [],
-              source: 'groq_ai',
-            };
+          const validCategories = new Set([
+            'school',
+            'hospital',
+            'mall_grocery',
+            'transit_highway',
+            'workplace_cbd',
+            'park_lifestyle',
+          ]);
+          const aiList = Array.isArray(parsed?.items) ? parsed.items : [];
+          const aiItems = aiList
+            .filter((p: any) => p?.name && validCategories.has(p.category) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
+            .map((p: any, idx: number) => {
+              const pLat = Number(p.lat);
+              const pLng = Number(p.lng);
+              const distanceKm = calcDistanceKm(baseLat, baseLng, pLat, pLng);
+              const travelMode: 'drive' | 'walk' = distanceKm <= 0.8 ? 'walk' : 'drive';
+              const roadKm = distanceKm * 1.25;
+              const speedKmh = travelMode === 'walk' ? 4.5 : 22;
+              const travelMins = Math.max(2, Math.round((roadKm / speedKmh) * 60));
+              return {
+                id: `ai-${p.category}-${idx}-${Date.now()}`,
+                name: String(p.name).trim(),
+                category: String(p.category),
+                distanceKm,
+                travelMins,
+                travelMode,
+                lat: pLat,
+                lng: pLng,
+                source: 'ai_fallback' as const,
+              };
+            });
+
+          if (aiItems.length > 0) {
+            return buildResponse(aiItems, 'ai_fallback');
           }
         }
       } catch (aiErr: any) {
-        logger.warn('[GoogleMapsService] AI nearby fallback triggered:', aiErr.message);
+        logger.warn('[GoogleMapsService] AI nearby fallback failed:', aiErr.message);
       }
     }
 
-    // 2. City-aware Philippine landmark fallback anchored near [baseLat, baseLng]
-    const lower = cityLabel.toLowerCase();
-    const preset = lower.includes('muntinlupa') || lower.includes('alabang')
-      ? {
-          highway: 'SLEX Alabang Exit (6 mins)',
-          transit: 'Alabang P2P Terminal (7 mins)',
-          school: 'De La Salle Santiago Zobel (5 mins)',
-          hospital: 'Asian Hospital and Medical Center (6 mins)',
-          mall: 'Alabang Town Center (5 mins)',
-        }
-      : lower.includes('taguig') || lower.includes('bgc')
-      ? {
-          highway: 'C-5 Kalayaan Flyover (4 mins)',
-          transit: 'BGC Bus Central Stop (3 mins)',
-          school: 'International School Manila (5 mins)',
-          hospital: 'St. Luke’s Medical Center BGC (5 mins)',
-          mall: 'Bonifacio High Street / SM Aura (4 mins)',
-        }
-      : lower.includes('quezon')
-      ? {
-          highway: 'EDSA / Commonwealth Ave (5 mins)',
-          transit: 'MRT-3 North Ave / Quezon Ave (8 mins)',
-          school: 'UP Diliman / Ateneo de Manila (10 mins)',
-          hospital: 'Philippine Heart Center / St. Luke’s QC (8 mins)',
-          mall: 'TriNoma / SM City North EDSA (7 mins)',
-        }
-      : {
-          highway: 'EDSA / Skyway Buendia Exit (5 mins)',
-          transit: 'MRT-3 Ayala Station (6 mins)',
-          school: 'Assumption College / AIM (5 mins)',
-          hospital: 'Makati Medical Center (6 mins)',
-          mall: 'Greenbelt / Glorietta Mall (5 mins)',
-        };
-
-    const nearbyPins = [
-      { category: 'highway', label: preset.highway, lat: baseLat + 0.0042, lng: baseLng - 0.0038 },
-      { category: 'transit', label: preset.transit, lat: baseLat - 0.0031, lng: baseLng + 0.0045 },
-      { category: 'school', label: preset.school, lat: baseLat + 0.0028, lng: baseLng + 0.0034 },
-      { category: 'hospital', label: preset.hospital, lat: baseLat - 0.0044, lng: baseLng - 0.0029 },
-      { category: 'mall', label: preset.mall, lat: baseLat + 0.0019, lng: baseLng + 0.0051 },
-    ];
-
-    return {
-      ...preset,
-      nearbyPins,
-      source: 'city_fallback',
-    };
+    return emptyResponse('Google Places and AI lookup are unavailable right now. Add nearby places manually with the pin picker.');
   }
 }
 

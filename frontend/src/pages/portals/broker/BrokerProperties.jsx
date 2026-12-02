@@ -1574,7 +1574,6 @@ export default function BrokerProperties() {
             columns={proposalColumns}
             data={proposals}
             keyField="id"
-            pageSize={8}
             size="md"
             onRowClick={(row) => setSelectedProposal(row)}
             emptyMessage="No pending edit proposals."
@@ -1860,7 +1859,6 @@ export default function BrokerProperties() {
             columns={displayedColumns}
             data={filteredProperties}
             keyField="id"
-            pageSize={8}
             size="md"
             selectable={true}
             selectedKeys={selectedKeys}

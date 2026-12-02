@@ -16,12 +16,8 @@ const basePropertySchema = z.object({
   taxAnnualAmount: z.number().nonnegative().optional(),
   pricing: z.object({
     currency: z.string().max(3).optional().default('PHP'),
-    rentFrequency: z.string().optional(),
-    leaseTerm: z.string().optional(),
     associationFee: z.number().nonnegative().optional(),
     associationFeeIncludes: z.array(z.string()).optional(),
-    securityDeposit: z.number().nonnegative().optional(),
-    advanceRent: z.number().nonnegative().optional(),
   }).optional(),
   location: z
     .object({
@@ -64,7 +60,7 @@ const basePropertySchema = z.object({
       propertyType: z.string().optional(),
       propertyTypeId: z.number().int().positive().optional(),
       property_type_id: z.number().int().positive().optional(),
-      transactionType: z.enum(['For Sale', 'For Rent', 'For Rent / Lease']).optional(),
+      transactionType: z.enum(['For Sale']).optional(),
       propertyCondition: z.string().optional(),
       propertySubType: z.string().optional(),
       parkingTotal: z.number().int().nonnegative().optional(),

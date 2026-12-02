@@ -260,6 +260,15 @@ function makeSeedAppointment(raw: {
   };
 }
 
+function offsetSeedDate(daysFromToday: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysFromToday);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 const seedAppointments: AppointmentItemDTO[] = [
   makeSeedAppointment({
     id: 'apt-201',
@@ -270,12 +279,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'Ayala Alabang Estate',
     agent_id: 'agent-1',
     agent_name: 'Elena Rossi',
-    appointment_date: '2026-09-08',
+    appointment_date: offsetSeedDate(0),
     appointment_time: '10:00 AM',
     appointment_type: 'Site Visit',
-    status: 'REQUESTED',
+    status: 'CONFIRMED',
     notes: 'Client requested entry gate gatepass clearance for two vehicles. Bring site architectural plans.',
-    created_at: '2026-09-04T10:00:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-202',
@@ -286,12 +295,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'The Proscenium Penthouse',
     agent_id: 'agent-1',
     agent_name: 'Elena Rossi',
-    appointment_date: '2026-09-09',
-    appointment_time: '02:30 PM',
+    appointment_date: offsetSeedDate(0),
+    appointment_time: '02:00 PM',
     appointment_type: 'Document Signing',
-    status: 'CONFIRMED',
+    status: 'REQUESTED',
     notes: 'Reservation agreement signing and issuance of earnest deposit receipt at Rockwell Club.',
-    created_at: '2026-09-02T14:30:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-203',
@@ -302,12 +311,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'Forbes Park Modern Residence',
     agent_id: 'agent-1',
     agent_name: 'Elena Rossi',
-    appointment_date: '2026-09-11',
-    appointment_time: '11:00 AM',
+    appointment_date: offsetSeedDate(0),
+    appointment_time: '04:30 PM',
     appointment_type: 'Site Visit',
     status: 'CONFIRMED',
     notes: "Structural ocular inspection with buyer's certified structural engineer.",
-    created_at: '2026-08-30T11:00:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-204',
@@ -318,12 +327,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'One Serendra Garden Villa',
     agent_id: 'agent-1',
     agent_name: 'Elena Rossi',
-    appointment_date: '2026-08-25',
+    appointment_date: offsetSeedDate(-2),
     appointment_time: '03:00 PM',
     appointment_type: 'Document Signing',
     status: 'COMPLETED',
     notes: 'Turnover deed execution completed. Key handover ceremony executed.',
-    created_at: '2026-08-15T15:00:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-205',
@@ -334,12 +343,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'Tagaytay Ridge Sanctuary',
     agent_id: 'agent-1',
     agent_name: 'Elena Rossi',
-    appointment_date: '2026-08-19',
+    appointment_date: offsetSeedDate(-1),
     appointment_time: '01:00 PM',
     appointment_type: 'Site Visit',
     status: 'CANCELLED',
     notes: 'Client rescheduled due to heavy monsoon rains in Tagaytay.',
-    created_at: '2026-08-10T13:00:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-206',
@@ -350,12 +359,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'Aurelia Residences Horizon Suite',
     agent_id: 'agent-2',
     agent_name: 'Alexander Sterling',
-    appointment_date: '2026-09-10',
-    appointment_time: '04:00 PM',
+    appointment_date: offsetSeedDate(1),
+    appointment_time: '11:00 AM',
     appointment_type: 'Online Consultation',
     status: 'CONFIRMED',
     notes: 'Zoom virtual walkthrough and 3D digital twin presentation.',
-    created_at: '2026-09-05T16:00:00.000Z',
+    created_at: new Date().toISOString(),
   }),
   makeSeedAppointment({
     id: 'apt-207',
@@ -366,12 +375,12 @@ const seedAppointments: AppointmentItemDTO[] = [
     property_title: 'Greenhills West Contemporary Villa',
     agent_id: 'agent-2',
     agent_name: 'Alexander Sterling',
-    appointment_date: '2026-09-12',
+    appointment_date: offsetSeedDate(2),
     appointment_time: '09:30 AM',
     appointment_type: 'Site Visit',
     status: 'REQUESTED',
     notes: 'Inspection of interior master suite and garden drainage systems.',
-    created_at: '2026-09-01T09:30:00.000Z',
+    created_at: new Date().toISOString(),
   }),
 ];
 

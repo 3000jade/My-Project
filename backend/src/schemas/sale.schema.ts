@@ -62,3 +62,23 @@ export type CreateSaleInput = z.infer<typeof createSaleSchema>;
 export type UpdateSaleInput = z.infer<typeof updateSaleSchema>;
 export type DealStage = z.infer<typeof DealStageEnum>;
 export type PayoutStatus = z.infer<typeof PayoutStatusEnum>;
+
+export const MonitoringPeriodEnum = z.enum(['month', 'quarter', 'year', 'all']);
+export const TargetPeriodTypeEnum = z.enum(['MONTHLY', 'QUARTERLY', 'YEARLY']);
+
+export const monitoringQuerySchema = z.object({
+  period: MonitoringPeriodEnum.optional().default('quarter'),
+});
+
+export const upsertSalesTargetSchema = z.object({
+  periodType: TargetPeriodTypeEnum,
+  periodKey: z.string().trim().min(4, 'Period key is required.').max(16),
+  targetAmount: z.coerce
+    .number()
+    .finite('Target amount must be a valid number.')
+    .positive('Target amount must be greater than zero.'),
+});
+
+export type MonitoringPeriod = z.infer<typeof MonitoringPeriodEnum>;
+export type TargetPeriodType = z.infer<typeof TargetPeriodTypeEnum>;
+export type UpsertSalesTargetInput = z.infer<typeof upsertSalesTargetSchema>;

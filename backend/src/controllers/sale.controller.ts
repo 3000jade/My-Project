@@ -1,5 +1,8 @@
 import { Request, Response } from 'express';
 import { SaleService } from '../services/sale.service';
+import { SalesMonitoringService } from '../services/salesMonitoring.service';
+import { AuditService } from '../services/audit.service';
+import { monitoringQuerySchema } from '../schemas/sale.schema';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import type { ApiResponse } from '../types/api';
 
@@ -49,6 +52,78 @@ export class SaleController {
       res.status(500).json({
         success: false,
         error: err.message || 'Failed to calculate sales pipeline metrics.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * GET /api/sales/monitoring
+   */
+  public static async getMonitoring(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const parsed = monitoringQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Invalid monitoring period.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const summary = await SalesMonitoringService.getMonitoringSummary(parsed.data.period);
+
+      res.status(200).json({
+        success: true,
+        data: summary,
+        message: 'Broker sales monitoring summary retrieved.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to compute sales monitoring summary.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PUT /api/sales/targets
+   */
+  public static async upsertTarget(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const user = req.user as any;
+      const saved = await SalesMonitoringService.upsertSalesTarget(req.body, user?.id);
+
+      await AuditService.recordEvent({
+        eventType: 'sales.target_updated',
+        actorId: user?.id || 'broker',
+        actorName: user?.name || user?.email || 'Broker',
+        actorType: 'human',
+        actorRole: user?.role || 'broker',
+        targetType: 'sales_target',
+        targetId: saved.id,
+        outcome: 'success',
+        reason: `Updated ${saved.period_type} sales target (${saved.period_key}) to PHP ${saved.target_amount.toLocaleString()}`,
+        newValues: {
+          periodType: saved.period_type,
+          periodKey: saved.period_key,
+          targetAmount: saved.target_amount,
+        },
+      }).catch(() => {});
+
+      res.status(200).json({
+        success: true,
+        data: saved,
+        message: 'Sales target saved.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to save sales target.',
         timestamp: new Date().toISOString(),
       });
     }

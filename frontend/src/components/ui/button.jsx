@@ -5,22 +5,22 @@ import { cn } from "@/utils/cn";
 import { Spinner } from "./spinner";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-xs font-semibold uppercase tracking-wider transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer rounded-md",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-xs font-semibold uppercase tracking-wider transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer rounded-md",
   {
     variants: {
       variant: {
-        default: "bg-[#0F766E] text-white hover:bg-[#115E59] shadow-xs active:bg-[#134E4A] [&_svg]:text-white [&_.material-symbols-outlined]:text-white [&_[data-icon]]:text-white",
-        coral: "bg-[#FF8559] text-white hover:bg-[#F07144] shadow-xs font-bold active:bg-[#E54848]",
-        secondary: "bg-[#14B8A6] text-white hover:bg-[#0F766E] shadow-xs",
-        outline: "border border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC] hover:border-slate-300 shadow-2xs",
-        ghost: "text-[#1E293B] hover:bg-slate-100",
-        destructive: "bg-[#DC2626] text-white hover:bg-[#B91C1C] shadow-xs",
+        default: "bg-primary text-on-primary hover:bg-primary-hover shadow-xs active:bg-primary-container [&_svg]:text-on-primary [&_.material-symbols-outlined]:text-on-primary [&_[data-icon]]:text-on-primary",
+        coral: "bg-accent text-on-accent hover:bg-accent-hover shadow-xs font-bold",
+        secondary: "bg-teal-500 text-white hover:bg-primary shadow-xs",
+        outline: "border border-outline bg-surface text-on-surface hover:bg-background hover:border-outline-variant shadow-2xs",
+        ghost: "text-on-surface hover:bg-surface-variant",
+        destructive: "bg-destructive text-white hover:bg-red-700 shadow-xs",
       },
       size: {
-        default: "h-[38px] px-4 py-2",
-        sm: "h-[32px] px-3 text-[11px]",
-        lg: "h-[44px] px-6 text-sm",
-        icon: "h-[38px] w-[38px] p-0",
+        default: "h-10 px-4 py-2",
+        sm: "h-8 px-3 text-xs",
+        lg: "h-11 px-6 text-sm",
+        icon: "size-10 p-0",
       },
     },
     defaultVariants: {
@@ -43,7 +43,7 @@ export const Button = React.forwardRef(
         {...props}
       >
         {loading && (
-          <Spinner size="sm" className="text-current shrink-0 animate-spin mr-1.5" />
+          <Spinner size="sm" className="text-current shrink-0 motion-safe:animate-spin mr-1.5" />
         )}
         <Slottable>{children}</Slottable>
       </Comp>

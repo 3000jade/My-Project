@@ -16,6 +16,7 @@ import {
   ExternalLink,
   Mail,
   Calendar,
+  Clock,
   ShieldCheck,
   Banknote,
   Building2,
@@ -32,6 +33,7 @@ import {
   getNotificationTargetPath,
 } from '../../services/notificationService';
 import { useAuth } from '../../context/AuthContext';
+import { useUserLocalDateTime } from '../../hooks/useUserLocalDateTime';
 import { DashboardTitleContext } from './DashboardLayout';
 import { cn } from '@/utils/cn';
 import {
@@ -56,9 +58,9 @@ const ROUTE_META = [
   ['/broker/properties/new', 'New Property', Building2],
   ['/broker/properties/create', 'New Property', Building2],
   ['/broker/properties', 'Properties', Building2],
-  ['/broker/subdivisions', 'Properties', Building2],
   ['/broker/inquiries/messages', 'Messages', MessageSquare],
   ['/broker/inquiries', 'Inquiries', MessageSquare],
+  ['/broker/appointments', 'Appointments', Calendar],
   ['/broker/agents/invite', 'Invite Agent', Users],
   ['/broker/agents', 'Agents', Users],
   ['/broker/audit', 'Audit Log', ShieldCheck],
@@ -69,10 +71,12 @@ const ROUTE_META = [
   ['/agent/properties', 'Properties', Building2],
   ['/agent/inquiries/messages', 'Messages', MessageSquare],
   ['/agent/inquiries', 'Inquiries', MessageSquare],
+  ['/agent/appointments', 'Appointments', Calendar],
   ['/agent/profile', 'Profile', User],
   ['/client/dashboard', 'Dashboard', LayoutDashboard],
   ['/client/saved-properties', 'Saved Properties', Bookmark],
   ['/client/inquiries', 'Inquiries', MessageSquare],
+  ['/client/appointments', 'Appointments', Calendar],
   ['/client/profile', 'Profile', User],
   ['/admin/cms', 'Website CMS', Globe],
   ['/admin/users', 'Users', Shield],
@@ -99,6 +103,7 @@ export default function DashboardHeader({
   const location = useLocation();
   const { pageTitle } = useContext(DashboardTitleContext);
   const { user, logout } = useAuth();
+  const localDateTime = useUserLocalDateTime();
   // Prefer common route labels over verbose per-page titles
   const routeMeta = getRouteMeta(location.pathname);
   const resolvedTitle = routeMeta?.label || pageTitle || title;
@@ -451,7 +456,13 @@ export default function DashboardHeader({
               </div>
               <div className="hidden sm:block text-left leading-tight">
                 <span className="block text-sm font-semibold text-[#1E293B]">{effectiveUserName}</span>
-                <span className="block text-xs text-[#64748B]">{roleLabel}</span>
+                <time
+                  data-testid="header-user-datetime"
+                  title={localDateTime.timeZoneName ? `Local time (${localDateTime.timeZoneName})` : undefined}
+                  className="block text-xs text-[#64748B] tabular-nums whitespace-nowrap"
+                >
+                  {localDateTime.formatted}
+                </time>
               </div>
               <ChevronDown className="size-5 text-slate-400 shrink-0 transition-transform duration-200" />
             </button>
@@ -468,6 +479,16 @@ export default function DashboardHeader({
                 <span className="px-2 py-0.5 bg-teal-50 text-[#0F766E] border border-teal-200 font-semibold text-xs rounded-full uppercase tracking-wider">
                   {roleLabel}
                 </span>
+              </div>
+              <div className="mt-2 flex items-center gap-1 text-xs text-[#64748B] sm:hidden">
+                <Clock className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <time
+                  data-testid="dropdown-user-datetime"
+                  title={localDateTime.timeZoneName ? `Local time (${localDateTime.timeZoneName})` : undefined}
+                  className="tabular-nums truncate"
+                >
+                  {localDateTime.formatted}
+                </time>
               </div>
             </div>
 

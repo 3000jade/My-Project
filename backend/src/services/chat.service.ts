@@ -140,7 +140,7 @@ const CHAT_TOOLS = [
           city: { type: 'string', description: 'City name (e.g. Makati, Taguig, Alabang, Cebu).' },
           district: { type: 'string', description: 'District, subdivision, or neighborhood name.' },
           propertyType: { type: 'string', description: 'Property type (e.g. Condominium, House and Lot, Townhouse, Lot).' },
-          transactionType: { type: 'string', description: 'Transaction type (e.g. For Sale, For Rent).' },
+          transactionType: { type: 'string', description: 'Transaction type (For Sale).' },
           minPrice: { type: 'number', description: 'Minimum price in PHP.' },
           maxPrice: { type: 'number', description: 'Maximum price in PHP.' },
           beds: { type: 'number', description: 'Minimum number of bedrooms.' },

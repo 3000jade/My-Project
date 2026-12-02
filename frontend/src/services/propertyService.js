@@ -54,16 +54,11 @@ export function resolveCanonicalStandardStatus(standardStatus, status) {
 export function resolvePropertyLifecycleState(input = {}) {
   let rawStandard = input.standardStatus || input.standard_status;
   let rawStatus = (input.status || '').toUpperCase();
-  let rawType = input.transactionType || input.transaction_type;
 
   const key = typeof input === 'string' ? input : (input.propertyStatusKey || input.lifecycleKey || '');
   if (key) {
     const k = key.toLowerCase();
-    if (k.includes('rent')) {
-      rawType = 'For Rent';
-      rawStatus = 'AVAILABLE';
-      rawStandard = 'Active';
-    } else if (k.includes('reserve') || k.includes('under contract')) {
+    if (k.includes('reserve') || k.includes('under contract')) {
       rawStatus = 'RESERVED';
       rawStandard = 'Active Under Contract';
     } else if (k.includes('sold') || k.includes('close')) {
@@ -73,7 +68,6 @@ export function resolvePropertyLifecycleState(input = {}) {
       rawStatus = 'INACTIVE';
       rawStandard = 'Draft';
     } else if (k.includes('sale') || k.includes('avail') || k.includes('active')) {
-      rawType = 'For Sale';
       rawStatus = 'AVAILABLE';
       rawStandard = 'Active';
     }
@@ -87,14 +81,12 @@ export function resolvePropertyLifecycleState(input = {}) {
   let canonicalAvailability = 'available';
   let lifecycleKey = 'For Sale';
 
-  const isRent = String(rawType || '').toLowerCase().includes('rent');
-
   if (standardStatus === 'Active') {
     status = 'AVAILABLE';
     isPublished = true;
     dbStatus = 'available';
     canonicalAvailability = 'available';
-    lifecycleKey = isRent ? 'For Rent' : 'For Sale';
+    lifecycleKey = 'For Sale';
   } else if (standardStatus === 'Active Under Contract' || rawStatus === 'RESERVED' || rawStatus.includes('CONTRACT')) {
     status = 'RESERVED';
     isPublished = true;
@@ -116,8 +108,6 @@ export function resolvePropertyLifecycleState(input = {}) {
     lifecycleKey = 'Draft';
   }
 
-  const transactionType = isRent ? 'For Rent' : 'For Sale';
-
   return {
     lifecycleKey,
     status,
@@ -125,7 +115,7 @@ export function resolvePropertyLifecycleState(input = {}) {
     isPublished,
     dbStatus,
     canonicalAvailability,
-    transactionType,
+    transactionType: 'For Sale',
   };
 }
 
@@ -139,7 +129,6 @@ export function formatMergedStatusPill(property = {}) {
     key: lifecycle.lifecycleKey,
     isClosed: lifecycle.standardStatus === 'Closed',
     isUnderContract: lifecycle.standardStatus === 'Active Under Contract',
-    isRent: lifecycle.transactionType === 'For Rent',
     isPublished: lifecycle.isPublished,
   };
 }
@@ -275,7 +264,7 @@ export function normalizeProperty(rawItem = {}) {
   const lifecycle = resolvePropertyLifecycleState({
     status: rawItem.status,
     standardStatus: rawItem.standard_status || rawItem.standardStatus,
-    transactionType: rawItem.transaction_type || rawItem.transactionType || rawItem.specs?.transactionType || rawItem.customAttributes?.canonicalPayload?.transactionType || (rawItem.pricing?.rentFrequency ? 'For Rent' : 'For Sale'),
+    transactionType: 'For Sale',
     isPublished: rawItem.is_published !== undefined ? rawItem.is_published : rawItem.isPublished,
   });
 
@@ -412,21 +401,17 @@ export function normalizeProperty(rawItem = {}) {
     listing_key: listingKey,
     standard_status: canonicalStandardStatus,
     standardStatus: canonicalStandardStatus,
-    transaction_type: rawItem.transaction_type || rawItem.specs?.transactionType || rawItem.transactionType || rawItem.customAttributes?.canonicalPayload?.transactionType || (rawItem.pricing?.rentFrequency ? 'For Rent' : 'For Sale'),
-    transactionType: rawItem.transactionType || rawItem.transaction_type || rawItem.specs?.transactionType || rawItem.customAttributes?.canonicalPayload?.transactionType || (rawItem.pricing?.rentFrequency ? 'For Rent' : 'For Sale'),
+    transaction_type: 'For Sale',
+    transactionType: 'For Sale',
     district: rawItem.district || rawItem.location?.district || rawItem.location?.subdivisionName || rawItem.subdivisionName || rawItem.location?.city || rawItem.city || '',
     association_fee: rawItem.association_fee ?? rawItem.associationFee ?? rawItem.pricing?.associationFee ?? rawItem.pricing?.association_fee ?? 0,
     associationFee: rawItem.associationFee ?? rawItem.association_fee ?? rawItem.pricing?.associationFee ?? rawItem.pricing?.association_fee ?? 0,
     association_fee_frequency: rawItem.pricing?.associationFeeFrequency ?? rawItem.pricing?.association_fee_frequency ?? rawItem.association_fee_frequency ?? rawItem.associationFeeFrequency ?? 'Monthly',
     associationFeeFrequency: rawItem.pricing?.associationFeeFrequency ?? rawItem.pricing?.association_fee_frequency ?? rawItem.association_fee_frequency ?? rawItem.associationFeeFrequency ?? 'Monthly',
     currency: rawItem.pricing?.currency || rawItem.currency || rawItem.listPriceCurrency || rawItem.list_price_currency || 'PHP',
-    rent_frequency: rawItem.pricing?.rentFrequency || rawItem.pricing?.rent_frequency || rawItem.rent_frequency || null,
-    lease_term: rawItem.pricing?.leaseTerm || rawItem.pricing?.lease_term || rawItem.lease_term || '',
     association_fee_includes: Array.isArray(rawItem.pricing?.associationFeeIncludes || rawItem.pricing?.association_fee_includes || rawItem.association_fee_includes)
       ? (rawItem.pricing?.associationFeeIncludes || rawItem.pricing?.association_fee_includes || rawItem.association_fee_includes)
       : [],
-    security_deposit: rawItem.pricing?.securityDeposit ?? rawItem.pricing?.security_deposit ?? rawItem.security_deposit ?? '',
-    advance_rent: rawItem.pricing?.advanceRent ?? rawItem.pricing?.advance_rent ?? rawItem.advance_rent ?? '',
     pricing: rawItem.pricing || {},
     tax_annual_amount: rawItem.tax_annual_amount ?? rawItem.taxAnnualAmount ?? null,
     taxAnnualAmount: rawItem.tax_annual_amount ?? rawItem.taxAnnualAmount ?? null,
@@ -905,13 +890,9 @@ export function toApiPayload(item = {}) {
     },
     pricing: {
       currency: item.currency || item.listPriceCurrency || 'PHP',
-      rentFrequency: item.transaction_type === 'For Rent' || item.transactionType === 'For Rent' ? (item.rent_frequency || item.rentFrequency || 'Monthly') : undefined,
-      leaseTerm: item.transaction_type === 'For Rent' || item.transactionType === 'For Rent' ? (item.lease_term || item.leaseTerm || '12 Months') : undefined,
       associationFee: parseNonnegativeNumber(item.association_fee ?? item.associationFee),
       associationFeeFrequency: item.association_fee_frequency || item.associationFeeFrequency || 'Monthly',
       associationFeeIncludes: Array.isArray(item.association_fee_includes) ? item.association_fee_includes : (Array.isArray(item.associationFeeIncludes) ? item.associationFeeIncludes : []),
-      securityDeposit: parseNonnegativeNumber(item.security_deposit ?? item.securityDeposit),
-      advanceRent: parseNonnegativeNumber(item.advance_rent ?? item.advanceRent),
     },
     customResoAttributes: {
       ...(item.customResoAttributes || {}),
@@ -925,6 +906,7 @@ export function toApiPayload(item = {}) {
       propertyStatus: item.propertyStatus || item.property_status || undefined,
       pricePerSqm: item.pricePerSqm || item.price_per_sqm || undefined,
       partneredBanks: Array.isArray(item.partneredBanks) && item.partneredBanks.length > 0 ? item.partneredBanks : undefined,
+      financingPlans: Array.isArray(item.financingPlans) && item.financingPlans.length > 0 ? item.financingPlans : undefined,
       paymentBreakdown: item.paymentBreakdown || undefined,
       categoryVideos: item.categoryVideos || undefined,
       categoryDescriptions: item.categoryDescriptions && Object.keys(item.categoryDescriptions).length > 0 ? item.categoryDescriptions : undefined,
@@ -938,6 +920,7 @@ export function toApiPayload(item = {}) {
       securityFeatures: Array.isArray(item.securityFeatures) && item.securityFeatures.length > 0 ? item.securityFeatures : undefined,
       utilities: Array.isArray(item.utilities) && item.utilities.length > 0 ? item.utilities : undefined,
       nearbyPlaces: item.nearbyPlaces || undefined,
+      nearbyPlacesItems: Array.isArray(item.nearbyPlacesItems) && item.nearbyPlacesItems.length > 0 ? item.nearbyPlacesItems : undefined,
       nearbyPlacesPins: Array.isArray(item.nearbyPlacesPins) && item.nearbyPlacesPins.length > 0 ? item.nearbyPlacesPins : undefined,
       credentials: item.credentials || undefined,
       handlerMode: item.handlerMode || undefined,

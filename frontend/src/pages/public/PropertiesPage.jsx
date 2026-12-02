@@ -208,7 +208,7 @@ export default function PropertiesPage() {
     const maxPriceParam = searchParams.get('maxPrice');
     const searchParam = searchParams.get('search');
 
-    if (statusParam) {
+    if (statusParam && !statusParam.toLowerCase().includes('rent')) {
       setFilter('transactionType', statusParam);
     }
     if (typeParam) {

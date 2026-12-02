@@ -69,7 +69,7 @@ export function usePropertyFilterEngine(initialProperties = [], options = {}) {
           property.status ||
           ''
         ).toLowerCase();
-        if (!pTrans.includes(fTrans) && !(fTrans === 'for sale' && pTrans === 'buy') && !(fTrans === 'for rent' && pTrans === 'rent')) {
+        if (!pTrans.includes(fTrans) && !(fTrans === 'for sale' && pTrans === 'buy')) {
           return false;
         }
       }

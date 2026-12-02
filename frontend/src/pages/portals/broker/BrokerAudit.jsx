@@ -401,7 +401,6 @@ export default function BrokerAudit() {
                   columns={columns}
                   data={filteredEvents}
                   keyField="id"
-                  pageSize={10}
                   emptyMessage="No audit events matched your search or facet filters."
                 />
               </CardContent>

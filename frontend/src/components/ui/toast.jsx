@@ -128,6 +128,7 @@ export const toastVariants = cva(
         primary: "border-[#0F766E]/20 bg-teal-50 text-[#0F766E]",
         coral: "border-[#FF8559]/20 bg-rose-50 text-[#1E293B]",
         success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+        warning: "border-amber-200 bg-amber-50 text-amber-800",
         destructive: "border-red-200 bg-red-50 text-red-600",
       },
     },
@@ -141,7 +142,7 @@ export function Toast({ className, variant, title, description, action, onClose,
   if (!open) return null;
 
   const Icon = variant === 'success' ? CheckCircle2 :
-               variant === 'destructive' ? AlertCircle :
+               variant === 'warning' || variant === 'destructive' ? AlertCircle :
                variant === 'primary' ? Info : null;
 
   return (

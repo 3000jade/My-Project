@@ -1,23 +1,83 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { isGoogleMapsConfigured, loadGoogleMapsApi } from '@/services/googleMapsLoader';
 import { LUXURY_MAP_STYLES } from '@/components/ui/map/GooglePropertyMap';
+import {
+  createPriceBadgeElement,
+  createTeardropPinElement,
+  formatPriceBadge,
+} from '@/components/ui/map/googleMapMarkers';
+import { parseNumericAmount } from '@/lib/amortization';
 
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
-  iconUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
-});
+// Street-level zoom switches from price pill to exact teardrop pin for pinpoint placement
+const EXACT_PIN_MIN_ZOOM = 17;
+
+function buildGooglePinIcon(google, { showPricePin, priceLabel }) {
+  if (showPricePin) {
+    const safeLabel = String(priceLabel).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const width = Math.max(76, safeLabel.length * 9 + 26);
+    const height = 34;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+      <rect x="1" y="1" width="${width - 2}" height="${height - 2}" rx="${(height - 2) / 2}" fill="#0F766E" stroke="#FFFFFF" stroke-width="2"/>
+      <text x="${width / 2}" y="${height / 2 + 4}" text-anchor="middle" fill="#FFFFFF" font-family="Figtree, Inter, sans-serif" font-size="12" font-weight="700">${safeLabel}</text>
+    </svg>`;
+    return {
+      url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+      scaledSize: new google.maps.Size(width, height),
+      anchor: new google.maps.Point(width / 2, height / 2),
+    };
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36" fill="none">
+    <path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#0F766E" stroke="#0B5953" stroke-width="1.5"/>
+    <circle cx="14" cy="14" r="5" fill="#FFFFFF"/>
+    <circle cx="14" cy="14" r="2.5" fill="#FF8559"/>
+  </svg>`;
+  return {
+    url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+    scaledSize: new google.maps.Size(28, 36),
+    anchor: new google.maps.Point(14, 36),
+  };
+}
+
+function buildLeafletPinIcon({ showPricePin, numericPrice, title }) {
+  const prop = {
+    id: 'listing-pin',
+    price_raw: numericPrice,
+    price: numericPrice,
+    title: title || 'Property Location',
+  };
+
+  if (showPricePin) {
+    const el = createPriceBadgeElement(prop, { isSelected: true });
+    return L.divIcon({
+      html: el,
+      className: 'location-pin-price-wrapper',
+      iconSize: [104, 32],
+      iconAnchor: [52, 16],
+    });
+  }
+
+  const el = createTeardropPinElement(prop, { isSelected: true });
+  return L.divIcon({
+    html: el,
+    className: 'location-pin-exact-wrapper',
+    iconSize: [28, 36],
+    iconAnchor: [14, 36],
+  });
+}
 
 /**
  * Interactive location picker & viewer powered by Google Maps JS API (when configured)
  * with vanilla Leaflet fallback (using Google Maps road tiles — no react-leaflet or OSM).
+ * Switches between a price pill pin (zoom < 17) and an exact teardrop pin (zoom >= 17).
  */
 export default function LocationPinMap({
   position = [14.5995, 120.9842],
   zoom = 13,
+  price = '',
+  title = '',
   interactive = true,
   showApproximateCircle = false,
   onChange,
@@ -30,9 +90,13 @@ export default function LocationPinMap({
   const circleRef = useRef(null);
   const extraMarkersRef = useRef([]);
   const modeRef = useRef(null);
+  const [currentZoom, setCurrentZoom] = useState(zoom);
 
   const lat = Number(position?.[0]) || 14.5995;
   const lng = Number(position?.[1]) || 120.9842;
+  const numericPrice = parseNumericAmount(price);
+  const priceLabel = numericPrice > 0 ? formatPriceBadge(numericPrice, 'PHP') : '';
+  const showPricePin = Boolean(priceLabel) && currentZoom < EXACT_PIN_MIN_ZOOM;
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +104,7 @@ export default function LocationPinMap({
     if (!container) return;
 
     const cleanup = () => {
-      extraMarkersRef.current.forEach((m) => m.setMap ? m.setMap(null) : m.remove?.());
+      extraMarkersRef.current.forEach((m) => (m.setMap ? m.setMap(null) : m.remove?.()));
       extraMarkersRef.current = [];
       if (circleRef.current) {
         if (circleRef.current.setMap) circleRef.current.setMap(null);
@@ -80,9 +144,15 @@ export default function LocationPinMap({
             position: { lat, lng },
             map,
             draggable: interactive,
-            title: 'Property Location',
+            title: title || 'Property Location',
+            icon: buildGooglePinIcon(google, { showPricePin, priceLabel }),
           });
           markerRef.current = marker;
+
+          map.addListener('zoom_changed', () => {
+            const nextZoom = map.getZoom();
+            if (typeof nextZoom === 'number') setCurrentZoom(nextZoom);
+          });
 
           if (interactive) {
             map.addListener('click', (e) => {
@@ -117,8 +187,16 @@ export default function LocationPinMap({
         maxZoom: 20,
       }).addTo(map);
 
-      const marker = L.marker([lat, lng], { draggable: interactive }).addTo(map);
+      const marker = L.marker([lat, lng], {
+        draggable: interactive,
+        icon: buildLeafletPinIcon({ showPricePin, numericPrice, title }),
+      }).addTo(map);
       markerRef.current = marker;
+
+      map.on('zoomend', () => {
+        const nextZoom = map.getZoom();
+        if (typeof nextZoom === 'number') setCurrentZoom(nextZoom);
+      });
 
       if (interactive) {
         map.on('click', (e) => {
@@ -149,12 +227,30 @@ export default function LocationPinMap({
     if (modeRef.current === 'google') {
       marker.setPosition({ lat, lng });
       map.panTo({ lat, lng });
-      if (zoom) map.setZoom(zoom);
+      if (zoom) {
+        map.setZoom(zoom);
+        setCurrentZoom(zoom);
+      }
     } else if (modeRef.current === 'leaflet') {
       marker.setLatLng([lat, lng]);
-      map.setView([lat, lng], zoom || map.getZoom());
+      const nextZoom = zoom || map.getZoom();
+      map.setView([lat, lng], nextZoom);
+      setCurrentZoom(nextZoom);
     }
   }, [lat, lng, zoom]);
+
+  // Update pin appearance when zoom level, price, or title changes
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker) return;
+
+    if (modeRef.current === 'google' && window.google?.maps) {
+      marker.setIcon(buildGooglePinIcon(window.google, { showPricePin, priceLabel }));
+      marker.setTitle(title || 'Property Location');
+    } else if (modeRef.current === 'leaflet') {
+      marker.setIcon(buildLeafletPinIcon({ showPricePin, numericPrice, title }));
+    }
+  }, [showPricePin, priceLabel, numericPrice, title]);
 
   // Render optional 250m privacy circle when Neighborhood Only mode is active
   useEffect(() => {
@@ -169,9 +265,7 @@ export default function LocationPinMap({
     }
 
     if (!showApproximateCircle) {
-      if (marker) {
-        if (marker.setOpacity) marker.setOpacity(1);
-      }
+      if (marker && marker.setOpacity) marker.setOpacity(1);
       return;
     }
 
@@ -251,11 +345,23 @@ export default function LocationPinMap({
   }, [extraPins, lat, lng]);
 
   return (
-    <div
-      ref={containerRef}
-      data-testid="location-pin-map"
-      className={`${className}${interactive ? ' touch-none' : ''}`}
-      style={{ isolation: 'isolate', zIndex: 0 }}
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        data-testid="location-pin-map"
+        className={`${className}${interactive ? ' touch-none' : ''}`}
+        style={{ isolation: 'isolate', zIndex: 0 }}
+      />
+      <div
+        data-testid="location-pin-zoom-badge"
+        className="pointer-events-none absolute bottom-2 left-2 z-10 inline-flex items-center gap-2 rounded-lg border border-outline bg-surface/95 px-2 py-1 text-xs font-medium text-on-surface shadow-xs backdrop-blur-xs tabular-nums"
+      >
+        <span>Zoom {Math.round(currentZoom)}</span>
+        <span className="text-on-surface-variant" aria-hidden="true">•</span>
+        <span className="text-primary font-semibold">
+          {showPricePin ? `Price Pin (${priceLabel})` : 'Exact Pin'}
+        </span>
+      </div>
+    </div>
   );
 }

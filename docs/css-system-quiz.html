@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Human Shelter Realty — CSS System Quiz &amp; Coding Test</title>
+  <style>
+    :root {
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-variant: #F1F5F9;
+      --text: #1E293B;
+      --text-muted: #64748B;
+      --primary: #0F766E;
+      --primary-hover: color-mix(in oklch, #0F766E 85%, black);
+      --primary-tint: #CCFBF1;
+      --accent: #FF8559;
+      --border: #E2E8F0;
+      --success-bg: #ECFDF5;
+      --success-text: #15803D;
+      --success-border: #A7F3D0;
+      --error-bg: #FEF2F2;
+      --error-text: #DC2626;
+      --error-border: #FECACA;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);
+    }
+
+    html.dark {
+      --bg: #0F172A;
+      --surface: #1E293B;
+      --surface-variant: #334155;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --primary: #14B8A6;
+      --primary-hover: #0D9488;
+      --primary-tint: #134E4A;
+      --border: #334155;
+      --success-bg: #064E3B;
+      --success-text: #6EE7B7;
+      --success-border: #065F46;
+      --error-bg: #7F1D1D;
+      --error-text: #FCA5A5;
+      --error-border: #991B1B;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Figtree", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px 64px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .header-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: var(--text-h1);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      letter-spacing: -0.015em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.9375rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-outline:hover {
+      background: var(--surface-variant);
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .question-block {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .question-block:first-of-type {
+      border-top: none;
+      padding-top: 0;
+    }
+
+    .question-title {
+      font-weight: 600;
+      font-size: 0.9375rem;
+    }
+
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .option-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-size: 0.875rem;
+      background: var(--surface);
+    }
+
+    .option-label:hover {
+      background: var(--surface-variant);
+    }
+
+    .option-label input {
+      margin-top: 3px;
+      accent-color: var(--primary);
+    }
+
+    .feedback {
+      display: none;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      font-size: 0.875rem;
+      border: 1px solid var(--border);
+    }
+
+    .feedback.show { display: block; }
+    .feedback.correct {
+      background: var(--success-bg);
+      color: var(--success-text);
+      border-color: var(--success-border);
+    }
+    .feedback.wrong {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border-color: var(--error-border);
+    }
+
+    .score-banner {
+      display: none;
+      padding: 16px;
+      border-radius: var(--radius-md);
+      background: var(--primary-tint);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .score-banner.show { display: block; }
+
+    textarea.code-input {
+      width: 100%;
+      min-height: 112px;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.875rem;
+      resize: vertical;
+    }
+
+    textarea.code-input:focus-visible {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+
+    pre.solution-box {
+      display: none;
+      margin: 0;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-variant);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8125rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+    }
+    pre.solution-box.show { display: block; }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+      background: var(--surface-variant);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header-card">
+      <div>
+        <h1>CSS System Quiz &amp; Coding Test</h1>
+        <p class="subtitle">Based on Human Shelter Realty's Tailwind CSS v4, shadcn/ui, and DESIGN.md rules (see <code>docs/css-system-overview.txt</code>).</p>
+      </div>
+      <button type="button" class="btn btn-outline" id="themeToggle">Toggle Dark Mode</button>
+    </header>
+
+    <!-- PART 1: MULTIPLE CHOICE QUIZ -->
+    <section class="card" aria-labelledby="quizHeading">
+      <div>
+        <h2 id="quizHeading">Part 1: Multiple-Choice Quiz (8 Questions)</h2>
+        <p class="subtitle">Pick the best answer for each question, then click <strong>Check Quiz Answers</strong>.</p>
+      </div>
+
+      <div id="quizContainer"></div>
+
+      <div class="actions-row">
+        <button type="button" class="btn btn-primary" id="gradeQuizBtn">Check Quiz Answers</button>
+        <button type="button" class="btn btn-outline" id="resetQuizBtn">Reset Quiz</button>
+      </div>
+      <div class="score-banner" id="quizScore"></div>
+    </section>
+
+    <!-- PART 2: CODING TEST -->
+    <section class="card" aria-labelledby="codingHeading">
+      <div>
+        <h2 id="codingHeading">Part 2: Hands-On Coding Test (3 Challenges)</h2>
+        <p class="subtitle">Write CSS or JSX that follows <code>DESIGN.md</code> and our Tailwind v4 + shadcn/ui system, then check your work.</p>
+      </div>
+
+      <!-- Challenge 1 -->
+      <div class="question-block">
+        <div class="question-title">Challenge 1: Fluid Heading &amp; Blended Hover Color (CSS Functions)</div>
+        <p class="subtitle">
+          In <code>index.css</code>, define <code>--text-h1</code> using <code>clamp()</code> so it stays between <code>1.5rem</code> and <code>1.75rem</code> (growing with <code>1.5vw + 1rem</code>), and define <code>--color-primary-hover</code> using <code>color-mix()</code> by mixing <code>var(--color-primary)</code> (85%) with <code>black</code>.
+        </p>
+        <textarea class="code-input" id="code1" spellcheck="false">--text-h1: /* your clamp() here */;
+--color-primary-hover: /* your color-mix() here */;</textarea>
+        <div class="actions-row">
+          <button type="button" class="btn btn-primary" onclick="checkChallenge(1)">Check Challenge 1</button>
+          <button type="button" class="btn btn-outline" onclick="toggleSolution(1)">Show / Hide Sample Solution</button>
+        </div>
+        <div class="feedback" id="codeFeedback1"></div>
+        <pre class="solution-box" id="solution1">--text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);
+--color-primary-hover: color-mix(in oklch, var(--color-primary) 85%, black);</pre>
+      </div>
+
+      <!-- Challenge 2 -->
+      <div class="question-block">
+        <div class="question-title">Challenge 2: Fix DESIGN.md &amp; Dark-Mode Violations (JSX + shadcn/ui)</div>
+        <p class="subtitle">
+          Rewrite this broken button so it uses the <code>shadcn/ui</code> <code>&lt;Button&gt;</code> component, follows the 8-point spacing grid (no <code>[...]</code> arbitrary values), and uses semantic tokens instead of hardcoded hex colors:
+          <br /><code>&lt;button className="p-[13px] bg-[#0F766E] text-white text-[11px]"&gt;Save&lt;/button&gt;</code>
+        </p>
+        <textarea class="code-input" id="code2" spellcheck="false"><button className="p-[13px] bg-[#0F766E] text-white text-[11px]">Save</button></textarea>
+        <div class="actions-row">
+          <button type="button" class="btn btn-primary" onclick="checkChallenge(2)">Check Challenge 2</button>
+          <button type="button" class="btn btn-outline" onclick="toggleSolution(2)">Show / Hide Sample Solution</button>
+        </div>
+        <div class="feedback" id="codeFeedback2"></div>
+        <pre class="solution-box" id="solution2">&lt;Button type="button" className="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary text-xs"&gt;
+  Save
+&lt;/Button&gt;</pre>
+      </div>
+
+      <!-- Challenge 3 -->
+      <div class="question-block">
+        <div class="question-title">Challenge 3: Column-Aware Card Layout (Tailwind v4 Container Query)</div>
+        <p class="subtitle">
+          Make a property card adapt to its own container width instead of the whole browser window: mark the outer <code>&lt;div&gt;</code> as a container, and make the inner <code>&lt;div&gt;</code> stack vertically by default (<code>flex flex-col gap-3</code>) and switch to a row when the card is at least <code>@xs</code> wide.
+        </p>
+        <textarea class="code-input" id="code3" spellcheck="false"><div className="p-4 rounded-xl border border-outline bg-surface">
+  <div className="flex flex-col gap-3">
+    <!-- thumbnail & details -->
+  </div>
+</div></textarea>
+        <div class="actions-row">
+          <button type="button" class="btn btn-primary" onclick="checkChallenge(3)">Check Challenge 3</button>
+          <button type="button" class="btn btn-outline" onclick="toggleSolution(3)">Show / Hide Sample Solution</button>
+        </div>
+        <div class="feedback" id="codeFeedback3"></div>
+        <pre class="solution-box" id="solution3">&lt;div className="@container p-4 rounded-xl border border-outline bg-surface"&gt;
+  &lt;div className="flex flex-col @xs:flex-row gap-3"&gt;
+    {/* thumbnail &amp; details */}
+  &lt;/div&gt;
+&lt;/div&gt;</pre>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const themeToggle = document.getElementById("themeToggle");
+    themeToggle.addEventListener("click", () => {
+      document.documentElement.classList.toggle("dark");
+    });
+
+    const questions = [
+      {
+        q: "1. Where is the single source of truth for colors, fonts, and theme variables in this project?",
+        options: [
+          "frontend/src/tailwind.config.js",
+          "frontend/src/index.css",
+          "Inline style={{}} props on each page"
+        ],
+        answer: 1,
+        explain: "Tailwind CSS v4 uses CSS-first configuration in frontend/src/index.css. The old tailwind.config.js was unused and removed."
+      },
+      {
+        q: "2. Why should components use classes like bg-surface and text-on-surface instead of bg-white and text-[#1E293B]?",
+        options: [
+          "So Light Mode and Dark Mode (.dark) switch automatically everywhere",
+          "Because browsers cannot render hex colors anymore",
+          "To make the CSS file larger"
+        ],
+        answer: 0,
+        explain: "Semantic tokens read from CSS variables that update when .dark is active, whereas hardcoded hexes stay bright white in dark mode."
+      },
+      {
+        q: "3. What does DESIGN.md say about one-off bracket classes like p-[13px] or text-[11px] in JSX?",
+        options: [
+          "Use them freely whenever you want",
+          "Avoid them; use the 8-point spacing grid and named tokens in index.css instead",
+          "Only use them on <button> tags"
+        ],
+        answer: 1,
+        explain: "DESIGN.md Section 6.1 forbids arbitrary [...] values in JSX, and npm run lint warns on them via design-guardrails/no-arbitrary-tailwind-values."
+      },
+      {
+        q: "4. What does clamp(1.5rem, 1.5vw + 1rem, 1.75rem) do?",
+        options: [
+          "Picks a random size between 1.5rem and 1.75rem",
+          "Scales smoothly with the screen width while staying between 1.5rem and 1.75rem",
+          "Locks the font size to 1.5vw on all devices"
+        ],
+        answer: 1,
+        explain: "clamp(min, preferred, max) grows and shrinks fluidly without ever dropping below the minimum or exceeding the maximum."
+      },
+      {
+        q: "5. How does color-mix(in oklch, var(--color-primary) 85%, black) help a design system?",
+        options: [
+          "It automatically creates a darker hover shade from your main brand color",
+          "It converts images into black and white",
+          "It replaces CSS Grid"
+        ],
+        answer: 0,
+        explain: "color-mix() blends two colors right in CSS, so updating --color-primary automatically updates the hover shade too."
+      },
+      {
+        q: "6. When should you use @container and @xs:flex-row instead of md:flex-row?",
+        options: [
+          "When you want a card to adapt to its own column width (like a narrow sidebar vs. wide main area)",
+          "When you want to animate a spinner",
+          "Only for <header> elements"
+        ],
+        answer: 0,
+        explain: "Container queries (@container) respond to the parent container's width rather than the full browser window."
+      },
+      {
+        q: "7. Which component should you use in JSX instead of a raw <button> tag?",
+        options: [
+          "A styled <div> with onClick",
+          "The shadcn/ui <Button> component from @/components/ui/button",
+          "An <a> tag with no href"
+        ],
+        answer: 1,
+        explain: "Using shadcn/ui <Button> ensures consistent focus rings, disabled states, touch targets, and passes design-guardrails/no-raw-html-controls."
+      },
+      {
+        q: "8. Why do animations in index.css and components use prefers-reduced-motion / motion-reduce:?",
+        options: [
+          "To disable spinning or sliding motion for users who turn on 'Reduce motion' in their OS",
+          "To speed up animations on 4K monitors",
+          "To force dark mode on mobile"
+        ],
+        answer: 0,
+        explain: "DESIGN.md Section 6.5 requires reduced-motion fallbacks so motion-sensitive users aren't shown unwanted movement."
+      }
+    ];
+
+    const quizContainer = document.getElementById("quizContainer");
+
+    function renderQuiz() {
+      quizContainer.innerHTML = questions.map((item, idx) => `
+        <div class="question-block" id="qblock-${idx}">
+          <div class="question-title">${item.q}</div>
+          <div class="options">
+            ${item.options.map((opt, optIdx) => `
+              <label class="option-label">
+                <input type="radio" name="q${idx}" value="${optIdx}" />
+                <span>${opt}</span>
+              </label>
+            `).join("")}
+          </div>
+          <div class="feedback" id="qfb-${idx}"></div>
+        </div>
+      `).join("");
+    }
+
+    renderQuiz();
+
+    document.getElementById("gradeQuizBtn").addEventListener("click", () => {
+      let score = 0;
+      questions.forEach((item, idx) => {
+        const selected = document.querySelector(`input[name="q${idx}"]:checked`);
+        const fb = document.getElementById(`qfb-${idx}`);
+        fb.classList.remove("correct", "wrong");
+        fb.classList.add("show");
+        if (selected && Number(selected.value) === item.answer) {
+          score++;
+          fb.classList.add("correct");
+          fb.textContent = "Correct! " + item.explain;
+        } else {
+          fb.classList.add("wrong");
+          fb.textContent = "Not quite. " + item.explain;
+        }
+      });
+      const banner = document.getElementById("quizScore");
+      banner.textContent = `Quiz Score: ${score} / ${questions.length}`;
+      banner.classList.add("show");
+    });
+
+    document.getElementById("resetQuizBtn").addEventListener("click", () => {
+      renderQuiz();
+      const banner = document.getElementById("quizScore");
+      banner.classList.remove("show");
+      banner.textContent = "";
+    });
+
+    function toggleSolution(num) {
+      document.getElementById(`solution${num}`).classList.toggle("show");
+    }
+
+    function checkChallenge(num) {
+      const val = document.getElementById(`code${num}`).value;
+      const fb = document.getElementById(`codeFeedback${num}`);
+      fb.classList.remove("correct", "wrong");
+      fb.classList.add("show");
+
+      if (num === 1) {
+        const hasClamp = /clamp\s*\(\s*1\.5rem\s*,\s*1\.5vw\s*\+\s*1rem\s*,\s*1\.75rem\s*\)/i.test(val);
+        const hasMix = /color-mix\s*\([^)]*var\(--color-primary\)\s*85%[^)]*black\s*\)/i.test(val);
+        if (hasClamp && hasMix) {
+          fb.classList.add("correct");
+          fb.textContent = "Nice job! Both clamp() and color-mix() match the project's index.css tokens.";
+        } else {
+          fb.classList.add("wrong");
+          fb.textContent = "Check that --text-h1 uses clamp(1.5rem, 1.5vw + 1rem, 1.75rem) and --color-primary-hover uses color-mix(... var(--color-primary) 85%, black).";
+        }
+      } else if (num === 2) {
+        const usesButton = /<Button\b/.test(val) && !/<button\b/.test(val);
+        const noArbitrary = !/\[[^\]]+\]/.test(val) && !/#[0-9a-fA-F]{3,6}/.test(val);
+        const usesSemantic = /(bg-primary|text-xs|p-2|p-4|px-4|py-2)/.test(val);
+        if (usesButton && noArbitrary && usesSemantic) {
+          fb.classList.add("correct");
+          fb.textContent = "Great! You switched to shadcn/ui <Button>, removed arbitrary/hex values, and used semantic tokens.";
+        } else {
+          fb.classList.add("wrong");
+          fb.textContent = "Make sure you replace <button> with <Button>, remove [...] and #hex colors, and use classes like bg-primary, text-xs, and 8-point padding (px-4 py-2).";
+        }
+      } else if (num === 3) {
+        const hasContainer = /@container/.test(val);
+        const hasRowQuery = /@xs:flex-row/.test(val);
+        if (hasContainer && hasRowQuery) {
+          fb.classList.add("correct");
+          fb.textContent = "Spot on! @container + @xs:flex-row lets the card adapt to its own column width.";
+        } else {
+          fb.classList.add("wrong");
+          fb.textContent = "Add @container to the outer <div> and @xs:flex-row to the inner <div>.";
+        }
+      }
+    }
+  </script>
+</body>
+</html>

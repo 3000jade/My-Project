@@ -68,7 +68,7 @@ export default function AdminSessionManagementPanel() {
         role: roleFilter,
         status: statusFilter,
         page,
-        limit: 10,
+        limit: 100,
       });
       setStats(data?.stats || null);
       setGroups(data?.groups || []);
