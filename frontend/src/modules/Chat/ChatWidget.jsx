@@ -79,6 +79,27 @@ function normalizeReply(aiResponse) {
   };
 }
 
+function extractLiveMessageCards(message) {
+  const rawAttachments = Array.isArray(message?.attachments) ? message.attachments : [];
+  return rawAttachments
+    .filter((att) => att && att.type === 'property_card')
+    .map((att) => ({
+      id: att.id,
+      title: att.title || 'Suggested Property',
+      formattedPrice: att.formattedPrice || (typeof att.price === 'string' ? att.price : ''),
+      price: typeof att.price === 'number' ? att.price : undefined,
+      city: att.city || att.location || '',
+      location: att.location || att.city || '',
+      bedrooms: att.bedrooms ?? null,
+      bathrooms: att.bathrooms ?? null,
+      propertyType: att.propertyType || '',
+      transactionType: att.transactionType || att.status || '',
+      mainImage: att.mainImage || att.image || '',
+      image: att.image || att.mainImage || '',
+      url: att.id ? `/properties/${att.id}` : undefined,
+    }));
+}
+
 function createMessageId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -238,7 +259,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                 type: m.sender === 'client' ? 'user' : 'ai',
                 senderName: m.sender_name,
                 text: m.content,
-                cards: [],
+                cards: extractLiveMessageCards(m),
                 comparison: null,
                 nearby: null,
                 followUpSuggestions: [],
@@ -265,7 +286,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                     type: m.sender === 'client' ? 'user' : 'ai',
                     senderName: m.sender_name,
                     text: m.content,
-                    cards: [],
+                    cards: extractLiveMessageCards(m),
                     comparison: null,
                     nearby: null,
                     followUpSuggestions: [],

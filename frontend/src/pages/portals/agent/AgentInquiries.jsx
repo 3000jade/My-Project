@@ -52,7 +52,7 @@ export default function AgentInquiries() {
     };
 
     try {
-      await inquiryService.addMessage(inquiryId, text, requestId).catch(() => null);
+      await inquiryService.addMessage(inquiryId, text, requestId, attachments).catch(() => null);
       setInquiries((prev) =>
         prev.map((inq) =>
           String(inq.id) === String(inquiryId)

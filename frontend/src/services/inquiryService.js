@@ -344,9 +344,14 @@ export const inquiryService = {
   /**
    * Append message to conversation thread with optional client-generated requestId (Client or Agent)
    */
-  async addMessage(id, content, requestId) {
+  async addMessage(id, content, requestId, attachments = []) {
     try {
-      const response = await apiClient.post(`/inquiries/${id}/messages`, { content, requestId });
+      const payload = {
+        content,
+        requestId,
+        ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
+      };
+      const response = await apiClient.post(`/inquiries/${id}/messages`, payload);
       return response?.data || response;
     } catch (err) {
       console.warn(`[inquiryService] Add message failed:`, err.message);
