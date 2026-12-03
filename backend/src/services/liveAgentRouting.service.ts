@@ -279,7 +279,9 @@ export class LiveAgentRoutingService {
     this.cancelAutoPass(inquiryId);
     const triedAgentIds = [initialAgentId];
     const timer = setTimeout(() => {
-      void this.evaluateAutoPass(inquiryId, triedAgentIds, context, timeoutMs);
+      this.evaluateAutoPass(inquiryId, triedAgentIds, context, timeoutMs).catch((err: any) => {
+        logger.warn(`[LiveAgentRoutingService] Auto-pass timer error: ${err?.message || err}`);
+      });
     }, timeoutMs);
     if (typeof (timer as any).unref === 'function') {
       (timer as any).unref();
@@ -293,7 +295,7 @@ export class LiveAgentRoutingService {
     context: LiveAgentRoutingContext = {},
     timeoutMs: number = LIVE_AUTO_PASS_TIMEOUT_MS
   ): Promise<{ action: 'already_answered' | 'reassigned' | 'fallback_offline'; newAgent?: LiveAgentCardDTO }> {
-    const inquiry = await InquiryService.getInquiryById(inquiryId, 'admin');
+    const inquiry = await InquiryService.getInquiryById(inquiryId, 'broker');
     if (!inquiry || inquiry.firstHumanResponseAt || (inquiry.businessStatus || 'active') !== 'active') {
       this.cancelAutoPass(inquiryId);
       return { action: 'already_answered' };

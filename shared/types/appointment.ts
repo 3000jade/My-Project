@@ -54,6 +54,7 @@ export interface AppointmentActivityEntryDTO {
 export interface AppointmentItemDTO {
   id: string;
   brokerage_id: string;
+  inquiry_id?: string | null;
   client_id?: string | null;
   client_name: string;
   client_email: string;
@@ -83,6 +84,8 @@ export interface AppointmentItemDTO {
   activity_history?: AppointmentActivityEntryDTO[];
   created_by?: string | null;
   updated_by?: string | null;
+  approval_token?: string | null;
+  approval_otp?: string | null;
   created_at: string;
   updated_at?: string;
 }

@@ -1,5 +1,18 @@
 import { z } from 'zod';
 
+const qualificationDetailsSchema = z
+  .object({
+    buyer_class: z.string().optional(),
+    financing_mode: z.string().optional(),
+    employment_status: z.string().optional(),
+    income_bracket: z.string().optional(),
+    purchase_timeline: z.string().optional(),
+    pagibig_24_months: z.boolean().optional(),
+    tenure_met: z.boolean().optional(),
+    attendees_count: z.coerce.number().int().min(1).max(20).optional(),
+  })
+  .optional();
+
 export const createInquirySchema = z.object({
   name: z.string().min(1, 'Name is required'),
   email: z.string().email('Invalid email address'),
@@ -21,6 +34,7 @@ export const createInquirySchema = z.object({
   agentId: z.string().optional(),
   agent_id: z.string().optional(),
   consentAccepted: z.boolean().optional(),
+  qualification_details: qualificationDetailsSchema,
 }).refine(
   (data) => data.source !== 'ai_chatbot' || data.consentAccepted === true,
   { message: 'Privacy consent is required for AI chatbot inquiry handoff.', path: ['consentAccepted'] }

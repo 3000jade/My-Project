@@ -254,16 +254,6 @@ export class PropertyController {
       const userId = req.user?.id;
       const userRole = req.user?.role;
 
-      // Agents are strictly prohibited from direct property mutations
-      if (userRole === 'agent') {
-        res.status(403).json({
-          success: false,
-          error: 'Forbidden: Agents cannot directly mutate property listings. Please submit an edit proposal for broker review.',
-          timestamp: new Date().toISOString(),
-        });
-        return;
-      }
-
       const updated = await PropertyService.updateProperty(id, req.body, userId, userRole);
 
       if (!updated) {

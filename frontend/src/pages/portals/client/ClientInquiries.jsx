@@ -15,6 +15,7 @@ import {
   Toaster,
 } from '../../../components/ui';
 import { clientUserService } from '../../../services/clientUserService';
+import { chatService } from '../../../services/chatService';
 
 export default function ClientInquiries() {
   const { id: routeInquiryId } = useParams();
@@ -25,6 +26,7 @@ export default function ClientInquiries() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
+  const [activeInquiryId, setActiveInquiryId] = useState(routeInquiryId || null);
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
@@ -72,6 +74,39 @@ export default function ClientInquiries() {
   useEffect(() => {
     loadInquiries();
   }, [loadInquiries]);
+
+  useEffect(() => {
+    if (!activeInquiryId || typeof chatService.subscribeLiveChat !== 'function') return;
+    const unsubscribe = chatService.subscribeLiveChat(activeInquiryId, null, {
+      onMessage: (payload) => {
+        const msg = payload?.message;
+        if (!msg) return;
+        const targetId = String(payload.inquiryId || activeInquiryId);
+        setInquiries((prev) =>
+          prev.map((inq) => {
+            if (String(inq.id) !== targetId) return inq;
+            const existing = Array.isArray(inq.messages) ? inq.messages : [];
+            if (msg.id && existing.some((m) => m.id === msg.id)) return inq;
+            return {
+              ...inq,
+              last_message: msg.content || inq.last_message,
+              messages: [...existing, msg],
+            };
+          })
+        );
+      },
+      onAgentReassigned: (payload) => {
+        const nextName = payload?.agent?.fullName || payload?.agent?.name;
+        if (!nextName) return;
+        setInquiries((prev) =>
+          prev.map((inq) =>
+            String(inq.id) === String(activeInquiryId) ? { ...inq, agent_name: nextName } : inq
+          )
+        );
+      },
+    });
+    return () => unsubscribe?.();
+  }, [activeInquiryId]);
 
   const filtered = inquiries.filter((inq) => {
     const propTitle = inq.property_title || '';
@@ -158,6 +193,7 @@ export default function ClientInquiries() {
           sendingReply={sendingReply}
           onResetFilters={handleResetFilters}
           filterToolbar={filterToolbar}
+          onSelectInquiry={setActiveInquiryId}
         />
       )}
     </div>

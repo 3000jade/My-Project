@@ -50,6 +50,7 @@ export default function InquiryInboxSplitView({
   sendingReply = false,
   onResetFilters,
   filterToolbar = null,
+  onSelectInquiry,
 }) {
   const [selectedId, setSelectedId] = useState(initialSelectedId || items[0]?.id || null);
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(initialSelectedId));
@@ -76,6 +77,10 @@ export default function InquiryInboxSplitView({
 
   const selectedInquiry =
     items.find((i) => String(i.id) === String(selectedId)) || items[0] || null;
+
+  useEffect(() => {
+    onSelectInquiry?.(selectedInquiry?.id || null);
+  }, [selectedInquiry?.id, onSelectInquiry]);
 
   const handleSelectThread = (item) => {
     setSelectedId(item.id);

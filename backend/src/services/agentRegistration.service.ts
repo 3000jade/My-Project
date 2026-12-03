@@ -134,19 +134,13 @@ export class AgentRegistrationService {
     const email = validation.email.trim().toLowerCase();
     const resolvedValidationRole = String(validation.role || 'agent').trim().toLowerCase();
 
-    // Enforce PRC/DHSUD credentials only when the invited role is 'agent'
+    // Enforce PRC credentials when the invited role is 'agent' (DHSUD is optional)
     if (resolvedValidationRole === 'agent') {
       if (!prcLicenseNo || prcLicenseNo.trim().length < 5) {
         throw new Error('PRC license number is required for agent registration.');
       }
       if (!prcValidity || prcValidity.trim().length < 4) {
         throw new Error('PRC validity date is required for agent registration.');
-      }
-      if (!dhsudAccreditationNo || dhsudAccreditationNo.trim().length < 5) {
-        throw new Error('DHSUD accreditation number is required for agent registration.');
-      }
-      if (!dhsudValidity || dhsudValidity.trim().length < 4) {
-        throw new Error('DHSUD validity date is required for agent registration.');
       }
     }
 

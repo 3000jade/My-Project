@@ -27,16 +27,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ACTION_LABELS } from '@/constants/uiLabels';
-import {
-  addMockClient,
-  completeMockApproval,
-  FALLBACK_MOCK_AGENTS,
-  formatPesoShort,
-  generateMockApprovalBundle,
-  getInquiryTypeMeta,
-  getMockClients,
-  MOCK_SCHEDULING_PROPERTIES,
-} from '@/mockData/mockAppointmentScheduling';
+import { appointmentService } from '@/services/appointmentService';
+import { inquiryService } from '@/services/inquiryService';
+import { propertyService } from '@/services/propertyService';
+import { getInquiryTypeMeta } from '@/utils/appointmentHelpers';
 import {
   AgentPickerModal,
   ClientPickerModal,
@@ -58,11 +52,12 @@ export default function NewAppointmentModal({
   onCreated,
   onApprovedByOtp,
 }) {
-  const effectiveAgents = agents.length > 0 ? agents : FALLBACK_MOCK_AGENTS;
-  const effectiveProperties = properties.length > 0 ? properties : MOCK_SCHEDULING_PROPERTIES;
+  const [fetchedProperties, setFetchedProperties] = useState([]);
+  const effectiveAgents = agents;
+  const effectiveProperties = properties.length > 0 ? properties : fetchedProperties;
 
   const [step, setStep] = useState(1); // 1 = Selection Buttons, 2 = Date & Time, 3 = Approval Sent / OTP
-  const [clients, setClients] = useState(() => getMockClients());
+  const [clients, setClients] = useState([]);
   const [clientMode, setClientMode] = useState('existing');
   const [selectedClient, setSelectedClient] = useState(null);
   const [newClient, setNewClient] = useState({ full_name: '', email: '', phone: '' });
@@ -73,6 +68,7 @@ export default function NewAppointmentModal({
   const [time, setTime] = useState('10:00');
   const [duration, setDuration] = useState(60);
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   // Separate modal triggers
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -86,9 +82,40 @@ export default function NewAppointmentModal({
   const [otpConfirmed, setOtpConfirmed] = useState(false);
 
   useEffect(() => {
-    if (open) {
-      setClients(getMockClients());
-      if (prefillInquiry) {
+    if (!open) return;
+    let active = true;
+    if (properties.length === 0) {
+      propertyService
+        .getProperties({ limit: 50 })
+        .then((res) => {
+          if (!active) return;
+          const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+          setFetchedProperties(list);
+        })
+        .catch(() => {});
+    }
+    inquiryService
+      .getInquiries({ limit: 50 })
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const seen = new Set();
+        const derived = [];
+        for (const inq of list) {
+          const email = (inq.email || inq.client_email || '').trim().toLowerCase();
+          if (!email || seen.has(email)) continue;
+          seen.add(email);
+          derived.push({
+            id: inq.client_id || inq.clientId || `lead-${inq.id}`,
+            full_name: inq.name || inq.client_name || 'Client',
+            email,
+            phone: inq.phone || inq.client_phone || '',
+          });
+        }
+        setClients(derived);
+      })
+      .catch(() => {});
+
+    if (prefillInquiry) {
         setStep(2);
         setClientMode('existing');
         setSelectedClient(prefillInquiry.client || null);
@@ -126,7 +153,9 @@ export default function NewAppointmentModal({
       setOtpInput('');
       setOtpError('');
       setOtpConfirmed(false);
-    }
+    return () => {
+      active = false;
+    };
   }, [open, initialDate, isBroker, currentUserId, prefillInquiry]);
 
   const hasValidClient =
@@ -149,73 +178,87 @@ export default function NewAppointmentModal({
   const clientDisplayPhone =
     clientMode === 'existing' ? selectedClient?.phone || '' : newClient.phone.trim();
 
-  const handleCreateAndSendApproval = (e) => {
+  const handleCreateAndSendApproval = async (e) => {
     e.preventDefault();
     if (!canProceedStep1 || !canSubmitStep2) return;
 
     let resolvedClient = selectedClient;
     const isNew = clientMode === 'new';
     if (isNew) {
-      resolvedClient = addMockClient({
+      resolvedClient = {
+        id: null,
         full_name: newClient.full_name.trim(),
         email: newClient.email.trim(),
         phone: newClient.phone.trim(),
-        account_status: 'pending_activation',
-      });
+      };
     }
 
-    const newApt = {
-      id: `apt-mock-${Date.now()}`,
-      client_id: resolvedClient?.id || `client-${Date.now()}`,
-      client_name: resolvedClient?.full_name || clientDisplayName,
-      client_email: resolvedClient?.email || clientDisplayEmail,
-      client_phone: resolvedClient?.phone || clientDisplayPhone,
-      property_id: String(selectedProperty.id),
-      property_title: selectedProperty.title,
-      property_address: selectedProperty.location,
-      location: selectedProperty.location,
-      agent_id: isBroker ? selectedAgent?.id || null : currentUserId || selectedAgent?.id || null,
-      agent_name: selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue',
-      appointment_date: date,
-      appointment_time: time,
-      duration_minutes: duration,
-      appointment_type: prefillInquiry?.inquiry_type
-        ? getInquiryTypeMeta(prefillInquiry.inquiry_type).label
-        : 'Site Visit',
-      inquiry_id: prefillInquiry?.inquiry_id || undefined,
-      inquiry_type: prefillInquiry?.inquiry_type || undefined,
-      status: 'PENDING_APPROVAL',
-      notes: notes.trim(),
-      is_new_client: isNew,
-    };
+    const mappedType =
+      prefillInquiry?.inquiry_type === 'DOCUMENTATION_RESERVATION'
+        ? 'Document Signing'
+        : prefillInquiry?.inquiry_type === 'CONSULTATION'
+          ? 'Online Consultation'
+          : 'Site Visit';
 
-    const bundle = generateMockApprovalBundle(newApt, { isNewClient: isNew });
-    newApt.approval_token = bundle.token;
-    newApt.approval_otp = bundle.otp;
+    setSubmitting(true);
+    try {
+      const created = await appointmentService.createAppointment({
+        client_id: resolvedClient?.id || null,
+        client_name: resolvedClient?.full_name || clientDisplayName,
+        client_email: resolvedClient?.email || clientDisplayEmail,
+        client_phone: resolvedClient?.phone || clientDisplayPhone,
+        property_id: String(selectedProperty.id),
+        property_title: selectedProperty.title,
+        property_address: selectedProperty.location || selectedProperty.city || '',
+        location: selectedProperty.location || selectedProperty.city || '',
+        agent_id: isBroker ? selectedAgent?.id || null : currentUserId || selectedAgent?.id || null,
+        agent_name: selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue',
+        appointment_date: date,
+        appointment_time: time,
+        duration_minutes: duration,
+        appointment_type: mappedType,
+        inquiry_id: prefillInquiry?.inquiry_id || undefined,
+        notes: notes.trim(),
+      });
 
-    setApprovalBundle(bundle);
-    setStep(3);
-    onCreated?.(newApt, bundle);
-    toast.success(`Slot held as Pending Client Approval. Email sent to ${newApt.client_email}.`);
+      const bundle = {
+        token: created.approval_token || '',
+        otp: created.approval_otp || '',
+        appointment_id: created.id,
+        is_new_client: isNew,
+        client_email: created.client_email,
+      };
+      setApprovalBundle(bundle);
+      setStep(3);
+      onCreated?.(created, bundle);
+      toast.success(`Slot scheduled and held for ${created.client_email}.`);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.message || 'Unable to schedule appointment.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleVerifyOtp = (e) => {
+  const handleVerifyOtp = async (e) => {
     e.preventDefault();
     if (!approvalBundle) return;
     const cleaned = otpInput.replace(/\D/g, '');
-    if (cleaned !== approvalBundle.otp) {
-      setOtpError('That 6-digit code does not match. Please double-check with the client.');
+    if (cleaned.length !== 6) {
+      setOtpError('Please enter the 6-digit code.');
       return;
     }
     setOtpError('');
-    completeMockApproval(approvalBundle.token);
-    setOtpConfirmed(true);
-    onApprovedByOtp?.(approvalBundle.appointment_id);
-    toast.success(
-      approvalBundle.is_new_client
-        ? 'Appointment confirmed! A set-password link was emailed to the new client.'
-        : 'Appointment confirmed via client OTP!'
-    );
+    try {
+      await appointmentService.verifyApprovalOtp({
+        appointment_id: approvalBundle.appointment_id,
+        otp: cleaned,
+      });
+      setOtpConfirmed(true);
+      onApprovedByOtp?.(approvalBundle.appointment_id);
+      toast.success('Appointment confirmed via client OTP!');
+    } catch (err) {
+      setOtpError(err?.response?.data?.error || err?.message || 'That 6-digit code does not match.');
+    }
   };
 
   const approvalUrl = approvalBundle

@@ -30,8 +30,7 @@ import {
   getInquiryTypeMeta,
   INQUIRY_TYPE_OPTIONS,
   PIPELINE_STAGE_META,
-  saveInquiryPipelineState,
-} from '@/mockData/mockAppointmentScheduling';
+} from '@/utils/appointmentHelpers';
 
 export default function InquiryPipelineActionBar({
   inquiry = null,
@@ -109,7 +108,7 @@ export default function InquiryPipelineActionBar({
   if (!inquiry) return null;
 
   const updatePipeline = (patch, toastMsg) => {
-    const next = saveInquiryPipelineState(inquiry.id, patch);
+    const next = { ...pipeline, ...patch, updated_at: new Date().toISOString() };
     setPipeline(next);
     onPipelineChange?.(next);
     if (toastMsg) toast.success(toastMsg);

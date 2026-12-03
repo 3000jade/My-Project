@@ -397,7 +397,7 @@ export const chatService = {
    * Subscribe to visitor-scoped SSE events for an active live chat inquiry.
    * Returns a cleanup function.
    */
-  subscribeLiveChat(inquiryId, liveChatToken, { onMessage, onAgentReassigned, onFallbackOffline, onError } = {}) {
+  subscribeLiveChat(inquiryId, liveChatToken, { onMessage, onAgentReassigned, onFallbackOffline, onOpen, onError } = {}) {
     if (!inquiryId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
       return () => {};
     }
@@ -433,6 +433,9 @@ export const chatService = {
       const data = parseData(evt);
       if (data) onFallbackOffline?.(data);
     });
+    es.onopen = () => {
+      onOpen?.();
+    };
     es.onerror = () => {
       onError?.();
     };

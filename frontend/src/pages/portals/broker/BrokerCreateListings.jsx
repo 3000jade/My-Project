@@ -186,6 +186,7 @@ export default function BrokerCreateListings() {
   const [submissionError, setSubmissionError] = useState(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [createdPropertyId, setCreatedPropertyId] = useState(null);
+  const [loadedStandardStatus, setLoadedStandardStatus] = useState('');
   const [savedStatusType, setSavedStatusType] = useState('Active');
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -319,6 +320,7 @@ export default function BrokerCreateListings() {
         if (!p || cancelled) return;
 
         const custom = p.customResoAttributes || p.custom_reso_attributes || {};
+        setLoadedStandardStatus(p.standardStatus || p.standard_status || '');
         const numericPrice = Number(p.price_raw ?? p.price ?? 0);
 
         setFormData((prev) => ({
@@ -1107,6 +1109,21 @@ export default function BrokerCreateListings() {
   const executeSubmission = async (targetStandardStatus = 'Active') => {
     setSubmissionError(null);
     const isDraft = targetStandardStatus === 'Draft';
+    if (
+      user?.role === 'agent' &&
+      isEditing &&
+      loadedStandardStatus !== 'Draft' &&
+      !isDraft &&
+      (myProfile?.permission_grants?.edit_listings === false ||
+        formData.agentPermissions?.canEditListing === false)
+    ) {
+      setSubmissionError({
+        title: 'Edit Permission Disabled',
+        message: 'Your broker has disabled listing edit proposals for your account or this property.',
+        errors: [],
+      });
+      return;
+    }
     const errors = validateForSubmit(isDraft);
     if (errors.length > 0) {
       if (!isDraft) {
@@ -1246,6 +1263,10 @@ export default function BrokerCreateListings() {
       } else {
         const res = await propertyService.createProperty(payload);
         propertyId = res?.id || res?.data?.id || id;
+        if (propertyId) {
+          if (isDraft) setLoadedStandardStatus('Draft');
+          navigate(`${propertiesBasePath}/${propertyId}/edit`, { replace: true });
+        }
       }
 
       setIsDirty(false);
@@ -1305,22 +1326,20 @@ export default function BrokerCreateListings() {
                   Reset
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isSubmitting}
-                onClick={() => executeSubmission(agentNeedsApproval ? 'Pending Approval' : 'Draft')}
-                className="min-h-11 px-4 border-[#E2E8F0] bg-white text-[#1E293B] font-semibold rounded-lg cursor-pointer"
-              >
-                <Save className="size-4 mr-2 text-[#0F766E]" />
-                {agentNeedsApproval
-                  ? isSubmitting && activeActionLabel === 'Submitting...'
-                    ? 'Submitting...'
-                    : 'Submit Changes'
-                  : isSubmitting && activeActionLabel === 'Saving Draft...'
+              {(!isEditing || loadedStandardStatus === 'Draft') && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isSubmitting}
+                  onClick={() => executeSubmission('Draft')}
+                  className="min-h-11 px-4 border-[#E2E8F0] bg-white text-[#1E293B] font-semibold rounded-lg cursor-pointer"
+                >
+                  <Save className="size-4 mr-2 text-[#0F766E]" />
+                  {isSubmitting && activeActionLabel === 'Saving Draft...'
                     ? 'Saving Draft...'
                     : 'Save Draft'}
-              </Button>
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1551,7 +1570,14 @@ export default function BrokerCreateListings() {
                     ) : (
                       <Button
                         type="button"
-                        disabled={isSubmitting}
+                        disabled={
+                          isSubmitting ||
+                          (user?.role === 'agent' &&
+                            isEditing &&
+                            loadedStandardStatus !== 'Draft' &&
+                            (myProfile?.permission_grants?.edit_listings === false ||
+                              formData.agentPermissions?.canEditListing === false))
+                        }
                         onClick={() =>
                           executeSubmission(agentNeedsApproval ? 'Pending Approval' : 'Active')
                         }

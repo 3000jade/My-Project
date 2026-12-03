@@ -240,11 +240,11 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
     if (!liveSession?.inquiryId) return;
 
     let cancelled = false;
+    let needsReconnectSync = false;
     setLiveConnectionState('connected');
 
-    if (skipNextLiveFetchRef.current) {
-      skipNextLiveFetchRef.current = false;
-    } else if (typeof chatService.getLiveMessages === 'function') {
+    const syncLiveMessages = () => {
+      if (typeof chatService.getLiveMessages !== 'function') return;
       Promise.resolve(
         chatService.getLiveMessages(liveSession.inquiryId, liveSession.liveChatToken)
       )
@@ -268,6 +268,12 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
           });
         })
         .catch(() => {});
+    };
+
+    if (skipNextLiveFetchRef.current) {
+      skipNextLiveFetchRef.current = false;
+    } else {
+      syncLiveMessages();
     }
 
     const unsubscribe =
@@ -339,7 +345,16 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                 },
               ]);
             },
+            onOpen: () => {
+              if (cancelled) return;
+              setLiveConnectionState('connected');
+              if (needsReconnectSync) {
+                needsReconnectSync = false;
+                syncLiveMessages();
+              }
+            },
             onError: () => {
+              needsReconnectSync = true;
               if (!cancelled) setLiveConnectionState('reconnecting');
             },
           })

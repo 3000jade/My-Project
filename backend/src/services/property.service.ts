@@ -502,6 +502,10 @@ export class PropertyService {
       property.agent_id ||
       null;
 
+    const standardStatus = property.standardStatus || property.standard_status;
+    if (standardStatus === 'Draft' && creatorId !== brokerId) {
+      return false;
+    }
     if (creatorId === brokerId || assignedBy === brokerId || listAgentKey === brokerId) {
       return true;
     }
@@ -829,6 +833,9 @@ export class PropertyService {
             const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
             if (brokerScope) {
               dbQuery = dbQuery.or(brokerScope);
+            }
+            if (isValidUuid(userId)) {
+              dbQuery = dbQuery.or(`standard_status.neq.Draft,created_by.eq.${userId}`);
             }
           }
           if (query.unassigned) {
@@ -1173,6 +1180,9 @@ export class PropertyService {
           const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
           if (brokerScope) {
             dbQuery = dbQuery.or(brokerScope);
+          }
+          if (isValidUuid(userId)) {
+            dbQuery = dbQuery.or(`standard_status.neq.Draft,created_by.eq.${userId}`);
           }
         }
         if (query.unassigned) dbQuery = dbQuery.is('list_agent_key', null);
@@ -2005,12 +2015,31 @@ export class PropertyService {
     userId?: string,
     userRole?: string
   ): Promise<PropertyItem | null> {
-    if (userRole === 'agent') {
-      throw new Error('Forbidden: Agents cannot directly mutate property listings. Please submit an edit proposal for broker review.');
-    }
-
     const existing = await this.findPropertyById(id);
     if (!existing) return null;
+
+    if (userRole === 'agent') {
+      const ownerId =
+        existing.createdBy ||
+        (existing as any).created_by ||
+        existing.listAgentKey ||
+        existing.agentId ||
+        '';
+      const isOwnDraft =
+        Boolean(userId) &&
+        String(ownerId) === String(userId) &&
+        existing.standardStatus === 'Draft';
+      const requestedStatus = data.standardStatus || data.standard_status;
+      const allowedTarget =
+        !requestedStatus ||
+        requestedStatus === 'Draft' ||
+        requestedStatus === 'Pending Approval';
+      if (!isOwnDraft || !allowedTarget) {
+        throw new Error(
+          'Forbidden: Agents cannot directly mutate property listings except their own Drafts. Please submit an edit proposal for broker review.'
+        );
+      }
+    }
 
     await this.assertCanModifyProperty(existing, userId, userRole, 'modify');
 

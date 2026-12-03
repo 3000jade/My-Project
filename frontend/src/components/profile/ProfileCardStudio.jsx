@@ -23,6 +23,7 @@ import { ProfileSkeleton } from '@/components/dashboard/skeletons';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -559,16 +560,13 @@ export default function ProfileCardStudio({
                   <FieldLabel htmlFor="studio-phone" className="text-sm font-medium text-on-surface">
                     Phone Number
                   </FieldLabel>
-                  <Input
+                  <PhoneNumberInput
                     id="studio-phone"
-                    type="tel"
                     value={draft.phone || ''}
-                    onChange={(e) => handleFieldChange('phone', e.target.value)}
-                    onFocus={() => setFocusedSection('contact')}
-                    onBlur={() => setFocusedSection(null)}
-                    placeholder="+63 917 555 0192"
+                    onChange={(val) => handleFieldChange('phone', val)}
                     required
-                    className="h-10 bg-surface border-outline text-on-surface rounded-lg"
+                    inputClassName="h-10 bg-surface border-outline text-on-surface rounded-lg"
+                    selectClassName="h-10 bg-surface border-outline text-on-surface rounded-lg"
                   />
                 </Field>
               </div>

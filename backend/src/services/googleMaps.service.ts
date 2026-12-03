@@ -51,18 +51,42 @@ export class GoogleMapsService {
       });
 
       const result = response.data?.results?.[0];
-      if (!result) {
+      if (result) {
+        const { lat, lng } = result.geometry.location;
+        const postalObj = result.address_components?.find((c: any) => c.types.includes('postal_code'));
+
+        return {
+          latitude: lat,
+          longitude: lng,
+          formattedAddress: result.formatted_address,
+          postalCode: postalObj?.long_name,
+        };
+      }
+
+      // Legacy Geocoding API requires billing; fall back to Places API (New) Text Search
+      const textResp = await axios.post(
+        'https://places.googleapis.com/v1/places:searchText',
+        { textQuery: address, regionCode: 'PH' },
+        {
+          headers: {
+            'X-Goog-Api-Key': googleMapsApiKey,
+            'X-Goog-FieldMask': 'places.formattedAddress,places.location,places.addressComponents',
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      const place = textResp.data?.places?.[0];
+      if (!place?.location) {
         throw new Error(`Address "${address}" could not be geocoded.`);
       }
 
-      const { lat, lng } = result.geometry.location;
-      const postalObj = result.address_components?.find((c: any) => c.types.includes('postal_code'));
-
+      const postalObj = place.addressComponents?.find((c: any) => c.types?.includes('postal_code'));
       return {
-        latitude: lat,
-        longitude: lng,
-        formattedAddress: result.formatted_address,
-        postalCode: postalObj?.long_name,
+        latitude: place.location.latitude,
+        longitude: place.location.longitude,
+        formattedAddress: place.formattedAddress || address,
+        postalCode: postalObj?.longText || postalObj?.shortText,
       };
     } catch (err: any) {
       logger.error('[GoogleMapsService] Geocoding error:', err.message);
@@ -113,21 +137,29 @@ export class GoogleMapsService {
     }
 
     try {
-      const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json`;
-      const response = await axios.get(url, {
-        params: {
+      const response = await axios.post(
+        'https://places.googleapis.com/v1/places:autocomplete',
+        {
           input,
-          components: country ? `country:${country}` : undefined,
-          key: googleMapsApiKey,
+          ...(country ? { includedRegionCodes: [country.toLowerCase()] } : {}),
         },
-      });
+        {
+          headers: {
+            'X-Goog-Api-Key': googleMapsApiKey,
+            'Content-Type': 'application/json',
+          },
+        }
+      );
 
-      const predictions = (response.data?.predictions || []).map((p: any) => ({
-        description: p.description,
-        placeId: p.place_id,
-        mainText: p.structured_formatting?.main_text || p.description,
-        secondaryText: p.structured_formatting?.secondary_text || '',
-      }));
+      const predictions = (response.data?.suggestions || [])
+        .map((s: any) => s.placePrediction)
+        .filter(Boolean)
+        .map((p: any) => ({
+          description: p.text?.text || '',
+          placeId: p.placeId || '',
+          mainText: p.structuredFormat?.mainText?.text || p.text?.text || '',
+          secondaryText: p.structuredFormat?.secondaryText?.text || '',
+        }));
 
       autocompleteCache.set(cacheKey, { timestamp: Date.now(), data: predictions });
       return predictions;

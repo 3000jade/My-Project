@@ -350,6 +350,22 @@ export class InquiryService {
     const referenceCode = generateReferenceCode();
     const isAuthenticatedClient = Boolean(clientId);
     const operationalStatus: InquiryOperationalStatus = agentId ? 'awaiting_agent' : 'unassigned';
+    const qDetails = (data as any).qualification_details;
+    const qualificationParts = qDetails
+      ? [
+          qDetails.buyer_class ? `Buyer: ${qDetails.buyer_class}` : null,
+          qDetails.financing_mode ? `Financing: ${qDetails.financing_mode}` : null,
+          qDetails.employment_status ? `Employment: ${qDetails.employment_status}` : null,
+          qDetails.income_bracket ? `Income: ${qDetails.income_bracket}` : null,
+          qDetails.purchase_timeline ? `Timeline: ${qDetails.purchase_timeline}` : null,
+        ].filter(Boolean)
+      : [];
+    const baseMsg = String(data.message || '').trim();
+    const enrichedMessage =
+      qualificationParts.length > 0 && !baseMsg.includes('Financing:')
+        ? `${baseMsg}\n\n[Buyer Qualification: ${qualificationParts.join(' · ')}]`
+        : baseMsg;
+    initialMessage.content = enrichedMessage;
 
     const newInquiry: InquiryItem = {
       id: `inq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -375,13 +391,13 @@ export class InquiryService {
       preferredReplyChannel: data.preferredReplyChannel || 'email',
       source: data.source || (isAuthenticatedClient ? 'authenticated_form' : 'guest_form'),
       brokerageId: 'human-shelter-main',
-      message: data.message || '',
+      message: enrichedMessage,
       preferredDate,
       preferred_date: preferredDate,
       type: data.type || 'general',
       businessStatus: 'active',
       operationalStatus,
-      status: 'new',
+      status: data.status === 'scheduled' ? 'scheduled' : 'new',
       agentId,
       agent_id: agentId,
       agentName: data.agentName || (agentId ? 'Elena Rossi' : undefined),
@@ -1523,6 +1539,23 @@ export class InquiryService {
       item.closed_at = nowIso;
       item.status = 'closed';
       item.operationalStatus = 'none';
+
+      // Link matching client profile on client handover if inquiry was submitted as a guest
+      if (input.outcome === 'converted_to_client' && !item.clientId && isSupabaseConfigured && item.email) {
+        try {
+          const { data: matchedProfile } = await supabaseAdmin
+            .from('profiles')
+            .select('id')
+            .eq('email', item.email.trim().toLowerCase())
+            .maybeSingle();
+          if (matchedProfile?.id) {
+            item.clientId = matchedProfile.id;
+            item.client_id = matchedProfile.id;
+          }
+        } catch (err: any) {
+          logger.warn('[InquiryService] Client profile lookup warning:', err.message);
+        }
+      }
     } else {
       item.reactivationReason = input.reason;
       item.status = 'reopened';
@@ -1531,7 +1564,12 @@ export class InquiryService {
     item.updatedAt = nowIso;
 
     await AuditService.recordEvent({
-      eventType: input.businessStatus === 'inactive' ? 'inquiry.inactivated' : 'inquiry.reactivated',
+      eventType:
+        input.outcome === 'converted_to_client'
+          ? 'inquiry.converted_to_client'
+          : input.businessStatus === 'inactive'
+            ? 'inquiry.inactivated'
+            : 'inquiry.reactivated',
       actorId: input.actorId,
       actorName: input.actorName,
       actorType: 'human',
@@ -1565,6 +1603,7 @@ export class InquiryService {
         await supabaseAdmin
           .from('inquiries')
           .update({
+            client_id: item.clientId || null,
             business_status: item.businessStatus,
             operational_status: item.operationalStatus,
             status: item.status,

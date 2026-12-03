@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, FileCheck2, Save, Send, Sparkles } from 'lucide-react';
+import { BookmarkCheck, CheckCircle2, FileCheck2, Save, Send, Sparkles, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { inquiryService } from '@/services/inquiryService';
+import { saleService } from '@/services/saleService';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -71,12 +74,18 @@ export default function QuickActionInquiryFormTab({
     getSubmittedClientRecord(inquiry?.id)
   );
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [requestingReservation, setRequestingReservation] = useState(false);
+  const [reservationRequested, setReservationRequested] = useState(false);
+  const [convertingClient, setConvertingClient] = useState(false);
+  const [convertedToClient, setConvertedToClient] = useState(false);
 
   useEffect(() => {
     setFormState(buildInitialDraft(inquiry, property));
     setAutoFillInfo(null);
     setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
-  }, [inquiry?.id]);
+    setReservationRequested(false);
+    setConvertedToClient(inquiry?.status === 'closed');
+  }, [inquiry?.id, inquiry?.status]);
 
   useEffect(() => {
     const sync = () => setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
@@ -111,6 +120,73 @@ export default function QuickActionInquiryFormTab({
     const saved = submitClientInquiryRecord(inquiry, formState, property);
     setSubmittedRecord(saved);
     toast.success('Client details saved and submitted for Broker review.');
+  };
+
+  const handleConvertToClient = async () => {
+    if (!inquiry || convertingClient || convertedToClient) return;
+    setConvertingClient(true);
+    try {
+      await inquiryService.changeBusinessStatus(inquiry.id, {
+        businessStatus: 'inactive',
+        outcome: 'converted_to_client',
+        reason: 'Reservation approved and buyer converted to client.',
+      });
+      setConvertedToClient(true);
+      toast.success('Lead converted to Client and logged to audit trail.');
+
+      if (onSendReply) {
+        await onSendReply(
+          `Handover complete: ${formState.fullName.trim() || inquiry.client_name || 'Buyer'} converted to Client.`
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Unable to convert lead to client.');
+    } finally {
+      setConvertingClient(false);
+    }
+  };
+
+  const handleRequestReservation = async () => {
+    if (!inquiry || requestingReservation || reservationRequested) return;
+    if (!formState.fullName.trim()) {
+      toast.error('Please enter the client full name before requesting a reservation.');
+      return;
+    }
+
+    const rawValue = property?.price ?? inquiry?.property_price ?? formState.budgetRange ?? 0;
+    const parsedValue = Number(String(rawValue).replace(/[^0-9.]/g, '')) || 1;
+    const propertyTitle =
+      formState.targetReference || property?.title || inquiry?.property_title || 'Listed Property';
+
+    setRequestingReservation(true);
+    try {
+      await saleService.createSale({
+        property_id: String(property?.id || inquiry?.property_id || inquiry?.propertyId || inquiry.id),
+        property_title: propertyTitle,
+        property_location:
+          formState.location || property?.location || inquiry?.property_location || 'Metro Manila',
+        client_name: formState.fullName.trim(),
+        agent_id: String(inquiry?.assigned_agent_id || inquiry?.agent_id || inquiry?.agentId || 'agent-1'),
+        agent_name: inquiry?.agent_name || inquiry?.agentName || 'Assigned Advisor',
+        sale_date: new Date().toISOString().split('T')[0],
+        property_value: parsedValue,
+        status: 'PENDING',
+        deal_stage: 'IN_NEGOTIATION',
+        notes: `Reservation requested from inquiry #${inquiry.id} (${formState.financingMode}, ${formState.purchaseTimeline}).`,
+      });
+      setReservationRequested(true);
+      toast.success('Reservation request submitted for Broker review.');
+
+      if (onSendReply) {
+        await onSendReply(
+          `Reservation requested for ${propertyTitle} (${formState.fullName.trim()}). Pending Broker review.`
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Unable to submit reservation request.');
+    } finally {
+      setRequestingReservation(false);
+    }
   };
 
   const mockAppointmentForSlip = useMemo(() => {
@@ -274,12 +350,12 @@ export default function QuickActionInquiryFormTab({
             <Label htmlFor="qa-form-mobile" className="text-xs font-medium">
               Mobile Number
             </Label>
-            <Input
+            <PhoneNumberInput
               id="qa-form-mobile"
               value={formState.mobile}
-              onChange={(e) => updateField('mobile', e.target.value)}
-              placeholder="+63 917 000 0000"
-              className="h-9 text-xs tabular-nums"
+              onChange={(val) => updateField('mobile', val)}
+              inputClassName="h-9 text-xs tabular-nums"
+              selectClassName="h-9 text-xs"
             />
           </div>
         </div>
@@ -397,6 +473,42 @@ export default function QuickActionInquiryFormTab({
         >
           <FileCheck2 data-icon="inline-start" />
           <span>Auto-Generate A4 Form</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleRequestReservation}
+          disabled={!inquiry || requestingReservation || reservationRequested || sendingReply}
+          className="w-full min-h-10"
+        >
+          <BookmarkCheck data-icon="inline-start" />
+          <span>
+            {reservationRequested
+              ? 'Reservation Requested'
+              : requestingReservation
+                ? 'Requesting Reservation...'
+                : 'Request Reservation'}
+          </span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={handleConvertToClient}
+          disabled={!inquiry || convertingClient || convertedToClient || sendingReply}
+          className="w-full min-h-10"
+        >
+          <UserCheck data-icon="inline-start" />
+          <span>
+            {convertedToClient
+              ? 'Converted to Client'
+              : convertingClient
+                ? 'Converting to Client...'
+                : 'Convert to Client'}
+          </span>
         </Button>
 
         {onSendReply && (

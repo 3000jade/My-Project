@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 
 const PRIMARY_BUTTON_CLASS =
@@ -20,16 +20,16 @@ export default function RegisterPhoneStep({ phone, hasError = false, onChangePho
           <FieldLabel htmlFor="reg-phone" className="text-base font-medium text-on-surface">
             Phone number
           </FieldLabel>
-          <Input
+          <PhoneNumberInput
             id="reg-phone"
-            type="tel"
             autoComplete="tel"
             autoFocus
             aria-invalid={hasError}
             value={phone}
-            onChange={(e) => onChangePhone(e.target.value)}
-            placeholder="+63 917 000 0000"
-            className={`${INPUT_CLASS} ${hasError ? INPUT_ERROR_CLASS : ''}`}
+            onChange={onChangePhone}
+            placeholder="917 000 0000"
+            inputClassName={`${INPUT_CLASS} ${hasError ? INPUT_ERROR_CLASS : ''}`}
+            selectClassName="h-14 rounded-lg border-outline bg-surface text-base text-on-surface"
             required
           />
         </Field>

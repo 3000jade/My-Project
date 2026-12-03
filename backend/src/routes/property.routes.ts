@@ -129,11 +129,11 @@ router.post(
   PropertyController.createProperty
 );
 
-// Restricted: Only brokers and admins can directly mutate property listings (Agents must propose)
+// Brokers/admins can directly mutate any property; agents can only update their own Drafts
 router.put(
   '/:id',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['agent', 'broker', 'admin']),
   validateBody(updatePropertySchema),
   PropertyController.updateProperty
 );

@@ -15,28 +15,42 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import {
-  completeMockApproval,
-  getMockApprovalByToken,
-} from '@/mockData/mockAppointmentScheduling';
+import { appointmentService } from '@/services/appointmentService';
 
 export default function AppointmentApprovalPage() {
   const { token } = useParams();
   const [record, setRecord] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [approved, setApproved] = useState(false);
 
   useEffect(() => {
-    const found = getMockApprovalByToken(token);
-    setRecord(found);
-    setApproved(Boolean(found?.approved));
+    let active = true;
+    setLoading(true);
+    appointmentService
+      .getApprovalByToken(token)
+      .then((found) => {
+        if (!active) return;
+        setRecord(found);
+        setApproved(Boolean(found?.approved));
+      })
+      .catch(() => {
+        if (active) setRecord(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [token]);
 
-  const handleApprove = (e) => {
+  const handleApprove = async (e) => {
     e.preventDefault();
-    if (!record) return;
+    if (!record || submitting) return;
     if (record.is_new_client) {
       if (password.length < 8) {
         setError('Please choose a password with at least 8 characters.');
@@ -48,10 +62,29 @@ export default function AppointmentApprovalPage() {
       }
     }
     setError('');
-    const updated = completeMockApproval(record.token);
-    setRecord(updated);
-    setApproved(true);
+    setSubmitting(true);
+    try {
+      const updated = await appointmentService.verifyApprovalOtp({ token: record.token });
+      setRecord((prev) => ({ ...(prev || {}), ...updated, approved: true }));
+      setApproved(true);
+    } catch (err) {
+      setError(err?.response?.data?.error || err?.message || 'Unable to confirm viewing.');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <Card className="w-full max-w-md border-outline bg-surface">
+          <CardContent className="p-6 text-sm text-on-surface-variant text-center">
+            Loading appointment approval details...
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (!record) {
     return (

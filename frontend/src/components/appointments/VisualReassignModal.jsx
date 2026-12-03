@@ -9,11 +9,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ACTION_LABELS } from '@/constants/uiLabels';
-import {
-  FALLBACK_MOCK_AGENTS,
-  formatPesoShort,
-  MOCK_SCHEDULING_PROPERTIES,
-} from '@/mockData/mockAppointmentScheduling';
+import { propertyService } from '@/services/propertyService';
 import {
   AgentPickerModal,
   PropertyPickerModal,
@@ -29,13 +25,30 @@ export default function VisualReassignModal({
   appointments = [],
   onConfirm,
 }) {
-  const effectiveAgents = agents.length > 0 ? agents : FALLBACK_MOCK_AGENTS;
-  const effectiveProperties = properties.length > 0 ? properties : MOCK_SCHEDULING_PROPERTIES;
+  const [fetchedProperties, setFetchedProperties] = useState([]);
+  const effectiveAgents = agents;
+  const effectiveProperties = properties.length > 0 ? properties : fetchedProperties;
 
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [propertyModalOpen, setPropertyModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open || properties.length > 0) return;
+    let active = true;
+    propertyService
+      .getProperties({ limit: 50 })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+        setFetchedProperties(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, properties.length]);
 
   useEffect(() => {
     if (open && appointment) {

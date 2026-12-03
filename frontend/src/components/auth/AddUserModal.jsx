@@ -16,6 +16,7 @@ import DashboardModal from '../dashboard/DashboardModal';
 import { Spinner, Badge } from '../ui';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { PhoneNumberInput } from '../ui/phone-input';
 import {
   InputGroup,
   InputGroupInput,
@@ -518,13 +519,11 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
               <Field>
                 <FieldLabel htmlFor="admin-create-phone">Phone Number *</FieldLabel>
-                <Input
+                <PhoneNumberInput
                   id="admin-create-phone"
-                  type="tel"
                   required
-                  placeholder="+63 917 123 4567"
                   value={createForm.phone}
-                  onChange={(e) => setCreateForm((prev) => ({ ...prev, phone: e.target.value }))}
+                  onChange={(phone) => setCreateForm((prev) => ({ ...prev, phone }))}
                 />
               </Field>
             </div>

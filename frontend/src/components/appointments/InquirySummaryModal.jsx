@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ExternalLink, MessageSquareText, Printer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -11,10 +11,11 @@ import {
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { inquiryService } from '@/services/inquiryService';
 import {
-  getMockInquirySummary,
+  buildInquirySummary,
   printInquirySummaryPdf,
-} from '@/mockData/mockAppointmentScheduling';
+} from '@/utils/appointmentHelpers';
 
 const SOURCE_OPTIONS = [
   'Brokerage Website',
@@ -118,9 +119,30 @@ export default function InquirySummaryModal({
   onOpenChange,
   formOverrides = null,
 }) {
+  const [linkedInquiry, setLinkedInquiry] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!open || !appointment?.inquiry_id) {
+      setLinkedInquiry(null);
+      return;
+    }
+    inquiryService
+      .getInquiryById(appointment.inquiry_id)
+      .then((inq) => {
+        if (active) setLinkedInquiry(inq);
+      })
+      .catch(() => {
+        if (active) setLinkedInquiry(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, appointment?.inquiry_id]);
+
   if (!appointment) return null;
 
-  const baseSummary = getMockInquirySummary(appointment);
+  const baseSummary = buildInquirySummary(appointment, linkedInquiry);
   const summary = formOverrides
     ? {
       ...baseSummary,

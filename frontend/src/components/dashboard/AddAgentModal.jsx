@@ -4,6 +4,7 @@ import DashboardModal from './DashboardModal';
 import { Spinner, Badge } from '../ui';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import { PhoneNumberInput } from '../ui/phone-input';
 import { Field, FieldLabel } from '../ui/field';
 import { Alert, AlertDescription } from '../ui/alert';
 import { agentService } from '../../services/agentService';
@@ -313,14 +314,13 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
               <FieldLabel htmlFor="create-agent-phone" className="text-xs font-semibold text-[#1E293B]">
                 Phone Number *
               </FieldLabel>
-              <Input
+              <PhoneNumberInput
                 id="create-agent-phone"
-                type="tel"
                 required
-                placeholder="+63 917 000 0000"
                 value={createForm.phone}
-                onChange={(e) => setCreateForm((p) => ({ ...p, phone: e.target.value }))}
-                className="h-10 text-xs"
+                onChange={(phone) => setCreateForm((p) => ({ ...p, phone }))}
+                inputClassName="h-10 text-xs"
+                selectClassName="h-10 text-xs"
               />
             </Field>
 

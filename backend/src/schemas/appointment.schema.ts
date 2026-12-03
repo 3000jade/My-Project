@@ -28,6 +28,18 @@ export const createAppointmentSchema = z.object({
   location: z.string().optional().nullable(),
   notes: z.string().optional(),
   internal_notes: z.string().optional(),
+  qualification_details: z
+    .object({
+      buyer_class: z.string().optional(),
+      financing_mode: z.string().optional(),
+      employment_status: z.string().optional(),
+      income_bracket: z.string().optional(),
+      purchase_timeline: z.string().optional(),
+      pagibig_24_months: z.boolean().optional(),
+      tenure_met: z.boolean().optional(),
+      attendees_count: z.coerce.number().int().min(1).max(20).optional(),
+    })
+    .optional(),
 });
 
 export const updateAppointmentSchema = z.object({
@@ -67,7 +79,18 @@ export const queryAppointmentSchema = z.object({
   search: z.string().optional(),
 });
 
+export const approveAppointmentSchema = z
+  .object({
+    token: z.string().min(1).optional(),
+    appointment_id: z.string().min(1).optional(),
+    otp: z.string().regex(/^\d{6}$/, 'A 6-digit OTP is required').optional(),
+  })
+  .refine((d) => Boolean(d.token || d.appointment_id), {
+    message: 'Either approval token or appointment_id is required.',
+  });
+
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
 export type UpdateAppointmentInput = z.infer<typeof updateAppointmentSchema>;
 export type ReassignAppointmentInput = z.infer<typeof reassignAppointmentSchema>;
 export type QueryAppointmentInput = z.infer<typeof queryAppointmentSchema>;
+export type ApproveAppointmentInput = z.infer<typeof approveAppointmentSchema>;

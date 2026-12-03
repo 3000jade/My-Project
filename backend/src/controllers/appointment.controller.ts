@@ -332,6 +332,64 @@ export class AppointmentController {
   }
 
   /**
+   * GET /api/appointments/approve/:token
+   */
+  public static async getByApprovalToken(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const token = String(req.params.token || '');
+      const record = await AppointmentService.getAppointmentByApprovalToken(token);
+      if (!record) {
+        res.status(404).json({
+          success: false,
+          error: 'Approval link not found or expired.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        data: record,
+        message: 'Appointment approval record retrieved.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Error retrieving approval record.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/appointments/approve
+   */
+  public static async approve(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const updated = await AppointmentService.approveAppointment(req.body);
+      res.status(200).json({
+        success: true,
+        data: {
+          token: updated.approval_token || req.body.token || null,
+          approved: true,
+          appointment: AppointmentService.sanitizeForClient(updated),
+        },
+        message: 'Appointment approved and confirmed.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const msg = err.message || 'Unable to approve appointment.';
+      const statusCode = msg.includes('not found') ? 404 : 400;
+      res.status(statusCode).json({
+        success: false,
+        error: msg,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
    * DELETE /api/appointments/:id
    */
   public static async delete(req: Request, res: Response<ApiResponse>): Promise<void> {

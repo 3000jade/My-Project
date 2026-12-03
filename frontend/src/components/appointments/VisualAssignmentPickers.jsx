@@ -17,6 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Label } from '@/components/ui/label';
 import {
   Dialog,
@@ -25,7 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { formatPesoShort } from '@/mockData/mockAppointmentScheduling';
+import { formatPesoShort } from '@/utils/appointmentHelpers';
 
 const AVAILABILITY_META = {
   available: { label: 'Available', dot: 'bg-emerald-500', text: 'text-emerald-700' },
@@ -624,12 +625,10 @@ export function ClientPickerModal({
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="modal-new-client-phone">Mobile Number</Label>
-                  <Input
+                  <PhoneNumberInput
                     id="modal-new-client-phone"
-                    type="tel"
                     value={newClient.phone}
-                    onChange={(e) => onChangeNewClient?.({ ...newClient, phone: e.target.value })}
-                    placeholder="+63 917 000 0000"
+                    onChange={(phone) => onChangeNewClient?.({ ...newClient, phone })}
                     required
                   />
                 </div>

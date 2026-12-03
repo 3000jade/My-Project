@@ -8,6 +8,7 @@ import {
   updateAppointmentSchema,
   reassignAppointmentSchema,
   queryAppointmentSchema,
+  approveAppointmentSchema,
 } from '../schemas/appointment.schema';
 
 const router = Router();
@@ -26,6 +27,15 @@ router.get(
   requireAuth,
   validateQuery(queryAppointmentSchema),
   AppointmentController.list
+);
+
+// Public client approval lookup & OTP verification
+router.get('/approve/:token', AppointmentController.getByApprovalToken);
+router.post(
+  '/approve',
+  optionalAuth,
+  validateBody(approveAppointmentSchema),
+  AppointmentController.approve
 );
 
 // Authenticated detail lookup

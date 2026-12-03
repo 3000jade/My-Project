@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { motion, AnimatePresence } from 'framer-motion';
 import Button from '../core/Button';
 
@@ -244,13 +245,13 @@ export default function HomeValuationTool() {
                     placeholder="Email Address"
                     className="w-full h-[54px] bg-white border border-gray-200 focus:border-[#266F71] rounded-xl px-5 outline-none font-sans transition-colors"
                   />
-                  <input 
+                  <PhoneNumberInput
                     required
                     value={contactPhone}
-                    onChange={(e) => setContactPhone(e.target.value)}
-                    type="tel" 
+                    onChange={setContactPhone}
                     placeholder="Phone Number"
-                    className="w-full h-[54px] bg-white border border-gray-200 focus:border-[#266F71] rounded-xl px-5 outline-none font-sans transition-colors"
+                    inputClassName="h-[54px] bg-white border border-gray-200 focus:border-[#266F71] rounded-xl px-5 font-sans"
+                    selectClassName="h-[54px] bg-white border border-gray-200 rounded-xl font-sans"
                   />
                   <Button 
                     type="submit" 

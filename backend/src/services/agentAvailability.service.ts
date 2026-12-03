@@ -190,24 +190,14 @@ export class AgentAvailabilityService {
     return updated;
   }
 
-  private static readonly MANILA_DAYS = [
-    'sunday',
-    'monday',
-    'tuesday',
-    'wednesday',
-    'thursday',
-    'friday',
-    'saturday',
-  ] as const;
-
   /**
-   * Check whether an agent's schedule & blackout dates allow receiving a new lead at `now`
+   * Check whether an agent's availability, capacity & blackout dates allow receiving a new lead at `now`
    */
   public static isAvailableForRoutingNow(
     schedule: AgentAvailabilityScheduleDTO,
     activeInquiriesCount: number = 0,
     now: Date = new Date()
-  ): { available: boolean; reason?: 'UNAVAILABLE' | 'BLACKOUT_DATE' | 'CAPACITY_REACHED' | 'OUTSIDE_SCHEDULE' } {
+  ): { available: boolean; reason?: 'UNAVAILABLE' | 'BLACKOUT_DATE' | 'CAPACITY_REACHED' } {
     if (schedule.routing_availability !== 'available') {
       return { available: false, reason: 'UNAVAILABLE' };
     }
@@ -229,23 +219,6 @@ export class AgentAvailabilityService {
         ) {
           return { available: false, reason: 'BLACKOUT_DATE' };
         }
-      }
-    }
-
-    const dayKey = AgentAvailabilityService.MANILA_DAYS[manilaDate.getUTCDay()];
-    const dayWindow = schedule.weekly_schedule?.[dayKey];
-    if (dayWindow) {
-      if (!dayWindow.enabled) {
-        return { available: false, reason: 'OUTSIDE_SCHEDULE' };
-      }
-      const hh = String(manilaDate.getUTCHours()).padStart(2, '0');
-      const mm = String(manilaDate.getUTCMinutes()).padStart(2, '0');
-      const currentHHMM = `${hh}:${mm}`;
-      if (dayWindow.start && currentHHMM < dayWindow.start) {
-        return { available: false, reason: 'OUTSIDE_SCHEDULE' };
-      }
-      if (dayWindow.end && currentHHMM > dayWindow.end) {
-        return { available: false, reason: 'OUTSIDE_SCHEDULE' };
       }
     }
 

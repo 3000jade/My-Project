@@ -4,6 +4,7 @@ import logger from '../utils/logger';
 import { AgentAvailabilityService } from './agentAvailability.service';
 import { AgentService } from './agent.service';
 import { DEFAULT_BROKERAGE_ID } from './agentTeam.service';
+import { InquiryService } from './inquiry.service';
 import type {
   AppointmentItemDTO,
   AppointmentStatus,
@@ -146,6 +147,7 @@ function encodeNotesWithMetadata(
 ): string {
   const meta = {
     brokerage_id: item.brokerage_id,
+    inquiry_id: item.inquiry_id || null,
     client_id: item.client_id || null,
     property_title: item.property_title,
     property_address: item.property_address || null,
@@ -165,6 +167,8 @@ function encodeNotesWithMetadata(
     reschedule_reason: item.reschedule_reason || null,
     reminders: item.reminders || [],
     activity_history: item.activity_history || [],
+    approval_token: item.approval_token || null,
+    approval_otp: item.approval_otp || null,
   };
   return `${cleanNotes || ''}${META_MARKER}${JSON.stringify(meta)}${META_END}`;
 }
@@ -446,6 +450,9 @@ function normalizeDbRow(row: any): AppointmentItemDTO {
   return {
     id: row.id,
     brokerage_id: row.brokerage_id || meta.brokerage_id || DEFAULT_BROKERAGE_ID,
+    inquiry_id: row.inquiry_id || meta.inquiry_id || null,
+    approval_token: row.approval_token || meta.approval_token || null,
+    approval_otp: row.approval_otp || meta.approval_otp || null,
     client_id: row.client_id || meta.client_id || null,
     client_name: row.client_name || row.name || 'Client',
     client_email: row.client_email || row.email || '',
@@ -824,9 +831,35 @@ export class AppointmentService {
       const nowIso = new Date().toISOString();
       const status: AppointmentStatus = (data.status?.toUpperCase() as AppointmentStatus) || 'REQUESTED';
 
+      // Ensure every scheduled viewing is linked to an inquiry record (reuses INQ-02 24h dedup)
+      let resolvedInquiryId: string | null = data.inquiry_id || null;
+      if (!resolvedInquiryId) {
+        try {
+          const linkedInquiry = await InquiryService.createInquiry({
+            name: data.client_name || 'Anonymous Client',
+            email: data.client_email || 'client@estate.ph',
+            phone: data.client_phone || '+63 900 000 0000',
+            property_id: data.property_id || '1',
+            property_title: data.property_title || 'Premier Estate Portfolio Asset',
+            agent_id: agentId || undefined,
+            client_id: data.client_id || undefined,
+            preferred_date: appointmentDate,
+            type: 'tour',
+            status: 'scheduled',
+            message: data.notes
+              ? `Viewing scheduled for ${parsed.dateFormatted} at ${parsed.time12h}. ${data.notes}`
+              : `Viewing scheduled for ${parsed.dateFormatted} at ${parsed.time12h}.`,
+          });
+          resolvedInquiryId = linkedInquiry?.id || null;
+        } catch (err: any) {
+          logger.warn('[AppointmentService] Linked inquiry creation warning:', err.message);
+        }
+      }
+
       const newAppointment: AppointmentItemDTO = {
         id: `apt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         brokerage_id: resolvedBrokerageId,
+        inquiry_id: resolvedInquiryId,
         client_id: data.client_id || null,
         client_name: data.client_name || 'Anonymous Client',
         client_email: data.client_email || 'client@estate.ph',
@@ -867,6 +900,8 @@ export class AppointmentService {
         ],
         created_by: options?.actor?.id || data.client_id || null,
         updated_by: options?.actor?.id || data.client_id || null,
+        approval_token: data.approval_token || crypto.randomBytes(12).toString('hex'),
+        approval_otp: data.approval_otp || String(crypto.randomInt(100000, 1000000)),
         created_at: nowIso,
         updated_at: nowIso,
       };
@@ -887,6 +922,12 @@ export class AppointmentService {
               ? 'cancelled'
               : newAppointment.status.toLowerCase();
 
+          const isInquiryUuid =
+            Boolean(newAppointment.inquiry_id) &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              newAppointment.inquiry_id as string
+            );
+
           const { data: inserted, error } = await supabaseAdmin
             .from('appointments')
             .insert({
@@ -898,6 +939,7 @@ export class AppointmentService {
               appointment_time: newAppointment.start_at,
               status: dbStatus,
               notes: encodeNotesWithMetadata(newAppointment.notes, newAppointment),
+              ...(isInquiryUuid ? { inquiry_id: newAppointment.inquiry_id } : {}),
             })
             .select()
             .single();
@@ -1160,11 +1202,68 @@ export class AppointmentService {
   }
 
   /**
-   * Sanitize an appointment payload for Client / Public viewers (strips internal_notes)
+   * Look up an appointment by its public approval token
    */
-  public static sanitizeForClient(item: AppointmentItemDTO): Omit<AppointmentItemDTO, 'internal_notes'> {
+  public static async getAppointmentByApprovalToken(token: string): Promise<{
+    token: string;
+    approved: boolean;
+    appointment: Omit<AppointmentItemDTO, 'internal_notes' | 'approval_otp'>;
+  } | null> {
+    const all = await this.listAppointments();
+    const found = all.find((a) => a.approval_token === token);
+    if (!found) return null;
+    return {
+      token,
+      approved: found.status === 'CONFIRMED' || found.status === 'COMPLETED',
+      appointment: this.sanitizeForClient(found),
+    };
+  }
+
+  /**
+   * Approve a pending appointment via public token or staff 6-digit OTP verification
+   */
+  public static async approveAppointment(input: {
+    token?: string;
+    appointment_id?: string;
+    otp?: string;
+  }): Promise<AppointmentItemDTO> {
+    const all = await this.listAppointments();
+    const found = input.token
+      ? all.find((a) => a.approval_token === input.token)
+      : all.find((a) => a.id === input.appointment_id);
+
+    if (!found) {
+      throw new Error('Appointment approval record not found.');
+    }
+
+    if (input.appointment_id && !input.token && !input.otp) {
+      throw new Error('A 6-digit OTP is required for staff verification.');
+    }
+
+    if (input.otp && found.approval_otp && input.otp !== found.approval_otp) {
+      throw new Error('Invalid 6-digit OTP code. Please check with the client.');
+    }
+
+    if (found.status === 'CONFIRMED' || found.status === 'COMPLETED') {
+      return found;
+    }
+
+    return this.updateAppointment(
+      found.id,
+      { status: 'CONFIRMED' },
+      { id: found.client_id || undefined, role: 'client' }
+    );
+  }
+
+  /**
+   * Sanitize an appointment payload for Client / Public viewers (strips internal_notes & approval_otp)
+   */
+  public static sanitizeForClient(
+    item: AppointmentItemDTO
+  ): Omit<AppointmentItemDTO, 'internal_notes' | 'approval_otp'> {
     const clone: any = { ...item };
     delete clone.internal_notes;
+    delete clone.approval_otp;
     return clone;
   }
 

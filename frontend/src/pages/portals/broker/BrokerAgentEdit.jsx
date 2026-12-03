@@ -8,6 +8,7 @@ import { agentService } from '../../../services/agentService';
 import { Card, CardContent, useToast, Toaster } from '../../../components/ui';
 import { Button } from '../../../components/ui/button';
 import { Alert, AlertDescription } from '../../../components/ui/alert';
+import { PhoneNumberInput } from '../../../components/ui/phone-input';
 import { cn } from '../../../utils/cn';
 
 const SECTIONS = [
@@ -385,11 +386,11 @@ export default function BrokerAgentEdit() {
                 <label className="block text-xs font-semibold text-[#1E293B] mb-1">
                   Mobile Number *
                 </label>
-                <input
-                  type="tel"
+                <PhoneNumberInput
                   value={formData.phone}
-                  onChange={(e) => handleChange('phone', e.target.value)}
-                  className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
+                  onChange={(val) => handleChange('phone', val)}
+                  inputClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
+                  selectClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
                 />
               </div>
 
@@ -566,12 +567,11 @@ export default function BrokerAgentEdit() {
                   <label className="block text-xs font-semibold text-[#1E293B] mb-1">
                     Emergency Contact Number
                   </label>
-                  <input
-                    type="tel"
+                  <PhoneNumberInput
                     value={formData.emergencyContactPhone || ''}
-                    onChange={(e) => handleChange('emergencyContactPhone', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                    placeholder="+63 917 000 0000"
+                    onChange={(val) => handleChange('emergencyContactPhone', val)}
+                    inputClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
+                    selectClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
                   />
                 </div>
               </div>

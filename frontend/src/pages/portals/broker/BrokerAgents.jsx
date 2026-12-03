@@ -5,8 +5,10 @@ import {
   Search, SlidersHorizontal, ChevronRight, ChevronDown, MoreVertical,
   Check, AlertCircle, ArrowUpRight, ArrowDownRight,
   ExternalLink, Mail, Phone, Eye, FileText, Copy, Calendar,
-  BarChart2, X, BadgeCheck, ClipboardList, MailPlus
+  BarChart2, X, BadgeCheck, ClipboardList, MailPlus, Pencil, Trash2, Plus
 } from 'lucide-react';
+import { Input } from '../../../components/ui/input';
+import { Badge } from '../../../components/ui/badge';
 import DataTable from '../../../components/dashboard/DataTable';
 import { Spinner } from '../../../components/ui';
 import EmptyState from '../../../components/dashboard/EmptyState';
@@ -90,10 +92,15 @@ export default function BrokerAgents() {
   const [activeMenuRowId, setActiveMenuRowId] = useState(null);
   const menuRef = useRef(null);
 
-  // Invitation state
-  const [activeTab, setActiveTab] = useState('roster'); // 'roster' | 'invitations'
+  // Invitation & Teams state
+  const [activeTab, setActiveTab] = useState('roster'); // 'roster' | 'invitations' | 'teams'
   const [invitationsFilter, setInvitationsFilter] = useState('ALL');
   const [invitations, setInvitations] = useState([]);
+  const [selectedInvitation, setSelectedInvitation] = useState(null);
+  const [teams, setTeams] = useState([]);
+  const [newTeamName, setNewTeamName] = useState('');
+  const [editingTeamId, setEditingTeamId] = useState(null);
+  const [editingTeamName, setEditingTeamName] = useState('');
   const [recentAudits, setRecentAudits] = useState([]);
   const [addAgentModalOpen, setAddAgentModalOpen] = useState(false);
   const { toast } = useToast();
@@ -123,12 +130,14 @@ export default function BrokerAgents() {
     setLoading(true);
     setError(null);
     try {
-      const [data, auditData] = await Promise.all([
+      const [data, auditData, teamData] = await Promise.all([
         agentService.getAgents(),
-        Promise.resolve(agentService.getAuditEvents?.({ limit: 5 })).catch(() => []),
+        Promise.resolve(agentService.getAuditEvents?.(null, 5)).catch(() => []),
+        Promise.resolve(agentService.getTeams?.()).catch(() => []),
       ]);
       setAgents(Array.isArray(data) ? data : []);
       setRecentAudits(Array.isArray(auditData) ? auditData : []);
+      setTeams(Array.isArray(teamData) ? teamData : []);
     } catch (err) {
       console.warn('Agent loading error:', err);
       setError(`Failed to load consultant directory: ${err?.message || 'Connection error'}`);
@@ -381,13 +390,14 @@ export default function BrokerAgents() {
               Resend
             </button>
           )}
-          <button
+          <Button
             type="button"
-            onClick={() => showToast(`Viewing invitation token metadata for ${row.email}`, 'primary')}
-            className="px-3 py-1 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#E2E8F0] text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-2xs"
+            variant="outline"
+            size="sm"
+            onClick={() => setSelectedInvitation(row)}
           >
             View
-          </button>
+          </Button>
         </div>
       )
     }
@@ -710,6 +720,21 @@ export default function BrokerAgents() {
           <span>Invitations</span><span className="sr-only">Pending Invitations</span>
           <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-[#64748B] font-mono">
             {displayInvitations.length}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('teams')}
+          className={cn(
+            "pb-2.5 border-b-2 transition-colors cursor-pointer flex items-center gap-2",
+            activeTab === 'teams'
+              ? "border-[#0F766E] text-[#0F766E]"
+              : "border-transparent text-[#64748B] hover:text-[#1E293B]"
+          )}
+        >
+          <span>Teams</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-[#64748B] font-mono">
+            {teams.length}
           </span>
         </button>
       </div>
@@ -1065,6 +1090,184 @@ export default function BrokerAgents() {
           />
         </div>
       )}
+
+      {/* Teams Management Tab */}
+      {activeTab === 'teams' && (
+        <Card className="bg-surface border border-outline shadow-xs">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg font-semibold text-on-surface">Brokerage Teams</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input
+                value={newTeamName}
+                onChange={(e) => setNewTeamName(e.target.value)}
+                placeholder="New team name (e.g. Metro Manila Team)"
+                aria-label="New team name"
+                className="h-10 flex-1 text-sm"
+              />
+              <Button
+                type="button"
+                disabled={!newTeamName.trim()}
+                onClick={async () => {
+                  const name = newTeamName.trim();
+                  if (!name) return;
+                  try {
+                    const created = await agentService.createTeam({ name });
+                    setTeams((prev) => [...prev, created || { id: `team-${Date.now()}`, name }]);
+                    setNewTeamName('');
+                    showToast(`Team "${name}" created`);
+                  } catch (err) {
+                    showToast(err?.message || 'Unable to create team', 'destructive');
+                  }
+                }}
+              >
+                <Plus data-icon="inline-start" />
+                <span>Add Team</span>
+              </Button>
+            </div>
+
+            {teams.length === 0 ? (
+              <p className="text-sm text-on-surface-variant py-4">No teams created yet.</p>
+            ) : (
+              <div className="divide-y divide-outline rounded-lg border border-outline">
+                {teams.map((team) => (
+                  <div key={team.id} className="flex items-center justify-between gap-3 p-3">
+                    {editingTeamId === team.id ? (
+                      <div className="flex items-center gap-2 flex-1">
+                        <Input
+                          value={editingTeamName}
+                          onChange={(e) => setEditingTeamName(e.target.value)}
+                          aria-label={`Edit team ${team.name}`}
+                          className="h-9 max-w-xs text-sm"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!editingTeamName.trim()}
+                          onClick={async () => {
+                            const name = editingTeamName.trim();
+                            if (!name) return;
+                            try {
+                              await agentService.updateTeam(team.id, { name });
+                              setTeams((prev) => prev.map((t) => (t.id === team.id ? { ...t, name } : t)));
+                              setEditingTeamId(null);
+                              showToast(`Renamed team to "${name}"`);
+                            } catch (err) {
+                              showToast(err?.message || 'Unable to rename team', 'destructive');
+                            }
+                          }}
+                        >
+                          Save
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setEditingTeamId(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-on-surface">{team.name}</span>
+                          {typeof team.member_count === 'number' && (
+                            <Badge variant="secondary">{team.member_count} members</Badge>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Edit team ${team.name}`}
+                            onClick={() => {
+                              setEditingTeamId(team.id);
+                              setEditingTeamName(team.name);
+                            }}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Delete team ${team.name}`}
+                            onClick={async () => {
+                              try {
+                                await agentService.deleteTeam(team.id);
+                                setTeams((prev) => prev.filter((t) => t.id !== team.id));
+                                showToast(`Deleted team "${team.name}"`);
+                              } catch (err) {
+                                showToast(err?.message || 'Unable to delete team', 'destructive');
+                              }
+                            }}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Invitation Detail Dialog */}
+      <Dialog open={Boolean(selectedInvitation)} onOpenChange={(open) => !open && setSelectedInvitation(null)}>
+        <DialogContent className="max-w-md bg-surface border border-outline">
+          <DialogHeader>
+            <DialogTitle>Invitation Details</DialogTitle>
+            <DialogDescription>Onboarding invitation metadata and actions.</DialogDescription>
+          </DialogHeader>
+          {selectedInvitation && (
+            <div className="space-y-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Email</span>
+                <span className="font-medium text-on-surface">{selectedInvitation.email}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Name</span>
+                <span className="font-medium text-on-surface">{selectedInvitation.full_name || '—'}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Status</span>
+                <Badge variant="secondary">{(selectedInvitation.status || 'PENDING').toUpperCase()}</Badge>
+              </div>
+              {selectedInvitation.expires_at && (
+                <div className="flex justify-between gap-2">
+                  <span className="text-on-surface-variant">Expires</span>
+                  <span className="text-on-surface">{new Date(selectedInvitation.expires_at).toLocaleString()}</span>
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            {selectedInvitation?.token && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const url = `${window.location.origin}/register/agent?token=${selectedInvitation.token}`;
+                  navigator.clipboard?.writeText(url);
+                  showToast(`Copied onboarding link for ${selectedInvitation.email}`);
+                }}
+              >
+                <Copy data-icon="inline-start" />
+                <span>Copy Link</span>
+              </Button>
+            )}
+            <Button type="button" onClick={() => setSelectedInvitation(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Unified Add Agent Choice Modal (Create or Invite) */}
       <AddAgentModal

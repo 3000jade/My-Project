@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { inquiryService } from '../../../services/inquiryService';
 
 export default function LeadCaptureSection() {
@@ -170,12 +171,12 @@ export default function LeadCaptureSection() {
 
                   <div>
                     <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">PHONE NUMBER</label>
-                    <input
-                      type="tel"
-                      placeholder="+63 (917) 555-0192"
+                    <PhoneNumberInput
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full h-[54px] bg-[#FBFBF9] rounded-[6px] border border-[#D8DFDF] px-4 font-sans text-sm outline-none focus:border-[#0D4446]"
+                      onChange={setPhone}
+                      placeholder="917 555 0192"
+                      inputClassName="h-[54px] bg-[#FBFBF9] rounded-[6px] border border-[#D8DFDF] px-4 font-sans text-sm"
+                      selectClassName="h-[54px] bg-[#FBFBF9] rounded-[6px] border border-[#D8DFDF] font-sans text-sm"
                     />
                   </div>
 

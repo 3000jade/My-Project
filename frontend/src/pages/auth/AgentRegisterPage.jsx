@@ -24,6 +24,7 @@ import { cn } from '@/utils/cn';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -225,8 +226,6 @@ export default function AgentRegisterPage() {
     if (step === 5 && invitedRole === 'agent') {
       if (!formData.prcLicenseNo.trim()) return 'Please enter your PRC license number.';
       if (!formData.prcValidity) return 'Please select your PRC expiry date.';
-      if (!formData.dhsudAccreditationNo.trim()) return 'Please enter your DHSUD number.';
-      if (!formData.dhsudValidity) return 'Please select your DHSUD expiry date.';
     }
     return '';
   };
@@ -677,16 +676,18 @@ export default function AgentRegisterPage() {
                             <FieldLabel htmlFor="phone" className="text-sm font-medium text-on-surface">
                               Phone Number <span className="text-red-600">*</span>
                             </FieldLabel>
-                            <Input
+                            <PhoneNumberInput
                               id="phone"
                               name="phone"
-                              type="tel"
                               required
                               autoComplete="tel"
-                              placeholder="+63 917 555 4321"
                               value={formData.phone}
-                              onChange={handleChange}
-                              className="h-11 text-sm"
+                              onChange={(val) => {
+                                setFormData((prev) => ({ ...prev, phone: val }));
+                                if (formError) setFormError('');
+                              }}
+                              inputClassName="h-11 text-sm"
+                              selectClassName="h-11 text-sm"
                             />
                             <FieldDescription className="text-xs text-on-surface-variant">
                               Used for client inquiries and broker updates
@@ -916,13 +917,12 @@ export default function AgentRegisterPage() {
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                               <Field className="gap-2">
                                 <FieldLabel htmlFor="dhsudAccreditationNo" className="text-sm font-medium text-on-surface">
-                                  DHSUD Number <span className="text-red-600">*</span>
+                                  DHSUD Number <span className="text-xs text-on-surface-variant font-normal">(Optional)</span>
                                 </FieldLabel>
                                 <Input
                                   id="dhsudAccreditationNo"
                                   name="dhsudAccreditationNo"
                                   type="text"
-                                  required
                                   placeholder="DHSUD-NCR-AA-2024-9988"
                                   value={formData.dhsudAccreditationNo}
                                   onChange={handleChange}
@@ -932,13 +932,12 @@ export default function AgentRegisterPage() {
 
                               <Field className="gap-2">
                                 <FieldLabel htmlFor="dhsudValidity" className="text-sm font-medium text-on-surface">
-                                  DHSUD Expiry Date <span className="text-red-600">*</span>
+                                  DHSUD Expiry Date <span className="text-xs text-on-surface-variant font-normal">(Optional)</span>
                                 </FieldLabel>
                                 <Input
                                   id="dhsudValidity"
                                   name="dhsudValidity"
                                   type="date"
-                                  required
                                   value={formData.dhsudValidity}
                                   onChange={handleChange}
                                   className="h-11 text-sm"

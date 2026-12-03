@@ -43,6 +43,7 @@ import { stripHtml } from '../portals/broker/components/property-form/Descriptio
 import InspectionScheduleModal from '../../components/ui/modals/InspectionScheduleModal';
 import PublicAgentProfileModal from '../../components/ui/modals/PublicAgentProfileModal';
 import ShareListingModal from '../../components/ui/modals/ShareListingModal';
+import { PhoneNumberInput } from '../../components/ui/phone-input';
 import PropertyAmortizationPanel from '../../components/ui/sections/PropertyAmortizationPanel';
 import LocationPinMap from '../portals/broker/components/property-form/LocationPinMap';
 import { calculateAmortization, normalizeFinancingPlans, parseNumericAmount } from '../../lib/amortization';
@@ -128,8 +129,22 @@ export default function PropertyListingView() {
   const [inquiryName, setInquiryName] = useState('');
   const [inquiryEmail, setInquiryEmail] = useState('');
   const [inquiryPhone, setInquiryPhone] = useState('');
+  const [inquiryFinancing, setInquiryFinancing] = useState('');
+  const [inquiryEmployment, setInquiryEmployment] = useState('');
+  const [inquiryIncome, setInquiryIncome] = useState('');
+  const [inquiryTimeline, setInquiryTimeline] = useState('');
   const [inquiryMessage, setInquiryMessage] = useState('');
   const [isInquirySubmitting, setIsInquirySubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isContactModalOpen || !user) return;
+    const accountName = user.fullName || user.full_name || user.name || '';
+    const accountEmail = user.email || '';
+    const accountPhone = user.phone || user.phone_number || '';
+    setInquiryName((prev) => prev || accountName);
+    setInquiryEmail((prev) => prev || accountEmail);
+    setInquiryPhone((prev) => prev || accountPhone);
+  }, [isContactModalOpen, user]);
 
   const loadProperty = useCallback(async () => {
     if (!id) {
@@ -928,6 +943,13 @@ export default function PropertyListingView() {
     e.preventDefault();
     setIsInquirySubmitting(true);
     try {
+      const qualificationDetails = {
+        ...(inquiryFinancing ? { financing_mode: inquiryFinancing } : {}),
+        ...(inquiryEmployment ? { employment_status: inquiryEmployment } : {}),
+        ...(inquiryIncome ? { income_bracket: inquiryIncome } : {}),
+        ...(inquiryTimeline ? { purchase_timeline: inquiryTimeline } : {}),
+      };
+
       await inquiryService.submitInquiry({
         name: inquiryName,
         email: inquiryEmail,
@@ -937,6 +959,7 @@ export default function PropertyListingView() {
         message: inquiryMessage || `Inquiry regarding ${propertyTitle}`,
         agent_id: property?.list_agent_key || property?.listAgentKey || property?.agent_id || property?.agent?.id,
         clientId: user?.id,
+        ...(Object.keys(qualificationDetails).length > 0 ? { qualification_details: qualificationDetails } : {}),
       });
       setIsContactModalOpen(false);
       toast({
@@ -947,6 +970,10 @@ export default function PropertyListingView() {
       setInquiryName('');
       setInquiryEmail('');
       setInquiryPhone('');
+      setInquiryFinancing('');
+      setInquiryEmployment('');
+      setInquiryIncome('');
+      setInquiryTimeline('');
       setInquiryMessage('');
     } catch (err) {
       toast({
@@ -1755,7 +1782,7 @@ export default function PropertyListingView() {
           role="dialog"
           aria-modal="true"
         >
-          <Card className="bg-white rounded-xl max-w-md w-full border border-[#E2E8F0] shadow-xl">
+          <Card className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-[#E2E8F0] shadow-xl">
             <CardHeader className="p-6 pb-4 flex flex-row items-center justify-between border-b border-[#E2E8F0]">
               <div>
                 <CardTitle className="text-base font-bold text-[#1E293B]">
@@ -1805,13 +1832,73 @@ export default function PropertyListingView() {
 
                 <div className="flex flex-col gap-1">
                   <label className="font-semibold text-[#1E293B]">Mobile / Phone Number</label>
-                  <input
-                    type="tel"
+                  <PhoneNumberInput
                     value={inquiryPhone}
-                    onChange={(e) => setInquiryPhone(e.target.value)}
-                    placeholder="+63 917 000 0000"
-                    className="h-11 px-4 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B] focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+                    onChange={setInquiryPhone}
+                    inputClassName="h-11 px-4 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B]"
+                    selectClassName="h-11"
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-semibold text-[#1E293B]">Financing Preference</label>
+                    <select
+                      value={inquiryFinancing}
+                      onChange={(e) => setInquiryFinancing(e.target.value)}
+                      className="h-11 px-3 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B] bg-white focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+                    >
+                      <option value="">Undecided</option>
+                      <option value="Spot Cash">Spot Cash</option>
+                      <option value="Bank Financing">Bank Financing</option>
+                      <option value="Pag-IBIG Housing Loan">Pag-IBIG Housing Loan</option>
+                      <option value="In-House Financing">In-House Financing</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-semibold text-[#1E293B]">Timeline</label>
+                    <select
+                      value={inquiryTimeline}
+                      onChange={(e) => setInquiryTimeline(e.target.value)}
+                      className="h-11 px-3 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B] bg-white focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+                    >
+                      <option value="">Optional</option>
+                      <option value="Immediate (Within 30 days)">Immediate (Within 30 days)</option>
+                      <option value="1–3 Months">1–3 Months</option>
+                      <option value="3–6 Months">3–6 Months</option>
+                      <option value="Just Browsing">Just Browsing</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-semibold text-[#1E293B]">Employment</label>
+                    <select
+                      value={inquiryEmployment}
+                      onChange={(e) => setInquiryEmployment(e.target.value)}
+                      className="h-11 px-3 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B] bg-white focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+                    >
+                      <option value="">Optional</option>
+                      <option value="Locally Employed">Locally Employed</option>
+                      <option value="Self-Employed">Self-Employed</option>
+                      <option value="OFW">OFW</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-semibold text-[#1E293B]">Monthly Income</label>
+                    <select
+                      value={inquiryIncome}
+                      onChange={(e) => setInquiryIncome(e.target.value)}
+                      className="h-11 px-3 border border-[#E2E8F0] rounded-lg text-sm text-[#1E293B] bg-white focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
+                    >
+                      <option value="">Optional</option>
+                      <option value="Below ₱40k">Below ₱40k</option>
+                      <option value="₱40k–₱80k">₱40k–₱80k</option>
+                      <option value="₱80k–₱150k">₱80k–₱150k</option>
+                      <option value="₱150k+">₱150k+</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1">

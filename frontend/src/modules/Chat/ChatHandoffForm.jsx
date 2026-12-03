@@ -4,6 +4,7 @@ import AuthContext from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -205,12 +206,11 @@ export default function ChatHandoffForm({
 
         <div className="flex flex-col gap-1">
           <Label htmlFor="handoff-phone">Phone (optional)</Label>
-          <Input
+          <PhoneNumberInput
             id="handoff-phone"
-            type="tel"
             placeholder="Phone (optional)"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={setPhone}
           />
         </div>
       </div>

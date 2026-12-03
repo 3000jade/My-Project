@@ -17,8 +17,7 @@ import {
   PIPELINE_STAGE_META,
   getInquiryPipelineState,
   getInquiryTypeMeta,
-  saveInquiryPipelineState,
-} from '@/mockData/mockAppointmentScheduling';
+} from '@/utils/appointmentHelpers';
 
 export default function QuickActionScheduleTab({
   inquiry = null,
@@ -69,7 +68,7 @@ export default function QuickActionScheduleTab({
   if (!inquiry) return null;
 
   const updatePipeline = (patch, toastMsg) => {
-    const next = saveInquiryPipelineState(inquiry.id, patch);
+    const next = { ...pipeline, ...patch, updated_at: new Date().toISOString() };
     setPipeline(next);
     onPipelineChange?.(next);
     if (toastMsg) toast.success(toastMsg);

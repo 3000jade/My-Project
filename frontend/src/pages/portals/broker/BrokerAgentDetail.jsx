@@ -13,6 +13,7 @@ import { agentService } from '../../../services/agentService';
 import { Spinner, Card, CardContent, KpiCard, useToast, Toaster } from '../../../components/ui';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
+import { Input } from '../../../components/ui/input';
 import { Alert, AlertTitle, AlertDescription } from '../../../components/ui/alert';
 import { AgentDetailSkeleton } from '../../../components/dashboard/skeletons';
 import { propertyService } from '../../../services/propertyService';
@@ -60,10 +61,9 @@ export default function BrokerAgentDetail() {
   const [error, setError] = useState(null);
   
   // Tab Navigation State
-  const [activeTab, setActiveTab] = useState('overview'); // overview, credentials, listings, performance
+  const [activeTab, setActiveTab] = useState('overview'); // overview, credentials, listings, schedule, activity
   const [credentialSubTab, setCredentialSubTab] = useState('prc'); // prc, dhsud, valid_id, supporting
   const [listingsFilter, setListingsFilter] = useState('ALL'); // ALL, ACTIVE, NEEDS_APPROVAL, UNDER_CONTRACT, SOLD
-  const [performancePeriod, setPerformancePeriod] = useState('6months');
 
   // Modals & Actions
   const [confirmModal, setConfirmModal] = useState({ open: false, action: null });
@@ -79,6 +79,11 @@ export default function BrokerAgentDetail() {
   const [transferNotes, setTransferNotes] = useState('Broker manual workload reassignment');
   const [departureReason, setDepartureReason] = useState('Voluntary resignation / brokerage transfer');
   const [auditEvents, setAuditEvents] = useState([]);
+  const [eligibility, setEligibility] = useState(null);
+  const [failedTransferId, setFailedTransferId] = useState(null);
+  const [resubmitOpen, setResubmitOpen] = useState(false);
+  const [resubmitPrc, setResubmitPrc] = useState('');
+  const [resubmitDhsud, setResubmitDhsud] = useState('');
   const [updating, setUpdating] = useState(false);
   const { toast } = useToast();
 
@@ -96,13 +101,15 @@ export default function BrokerAgentDetail() {
       setLoading(true);
       setError(null);
       try {
-        const [data, events, allAgents] = await Promise.all([
+        const [data, events, allAgents, elig] = await Promise.all([
           agentService.getAgentById(id),
           Promise.resolve(agentService.getAuditEvents?.(id)).catch(() => []),
           Promise.resolve(agentService.getAgents?.()).catch(() => []),
+          Promise.resolve(agentService.checkEligibility?.(id)).catch(() => null),
         ]);
         if (mounted) {
           setAuditEvents(Array.isArray(events) ? events : []);
+          setEligibility(elig);
           setRosterAgents(
             Array.isArray(allAgents)
               ? allAgents.filter((a) => String(a.id) !== String(id))
@@ -308,12 +315,17 @@ export default function BrokerAgentDetail() {
     if (!agent) return;
     setUpdating(true);
     try {
-      await agentService.transferResponsibilities(agent.id, {
+      const transferRes = await agentService.transferResponsibilities(agent.id, {
         targetAgentId: targetAgentId || null,
         scopes: ['listings', 'inquiries', 'appointments'],
         triggerType: 'manual',
         notes: transferNotes || 'Broker manual workload reassignment',
       });
+      if (transferRes?.status === 'failed' || transferRes?.status === 'partial') {
+        setFailedTransferId(transferRes.id || transferRes.transferId || null);
+      } else {
+        setFailedTransferId(null);
+      }
       setAssignedProps([]);
       setAgent(prev => ({
         ...prev,
@@ -327,10 +339,53 @@ export default function BrokerAgentDetail() {
           : 'Responsibilities routed to Brokerage Unassigned Queue.'
       );
     } catch (err) {
+      if (err?.response?.data?.transferId) {
+        setFailedTransferId(err.response.data.transferId);
+      }
       showToast(err.message || 'Responsibilities reassigned.');
     } finally {
       setUpdating(false);
       setTransferModalOpen(false);
+    }
+  };
+
+  const handleRetryTransfer = async () => {
+    if (!failedTransferId) return;
+    setUpdating(true);
+    try {
+      await agentService.retryTransfer(failedTransferId);
+      setFailedTransferId(null);
+      showToast('Failed transfer retried successfully.');
+    } catch (err) {
+      showToast(err?.message || 'Retry transfer failed.', 'destructive');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleResubmitCredentials = async (e) => {
+    e.preventDefault();
+    if (!agent || !resubmitPrc.trim()) return;
+    setUpdating(true);
+    try {
+      const payload = {
+        prc_license_no: resubmitPrc.trim(),
+        ...(resubmitDhsud.trim() ? { dhsud_accreditation_no: resubmitDhsud.trim() } : {}),
+      };
+      const updated = await agentService.resubmitCredentials(agent.id, payload);
+      setAgent((prev) => ({
+        ...prev,
+        ...(updated || {}),
+        ...payload,
+      }));
+      const nextElig = await Promise.resolve(agentService.checkEligibility?.(agent.id)).catch(() => null);
+      if (nextElig) setEligibility(nextElig);
+      setResubmitOpen(false);
+      showToast('Credentials resubmitted.');
+    } catch (err) {
+      showToast(err?.message || 'Failed to resubmit credentials.', 'destructive');
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -463,6 +518,16 @@ export default function BrokerAgentDetail() {
                     {agent.name}
                   </h1>
                   {renderStatusBadge(agent.verification_status)}
+                  {eligibility && (() => {
+                    const leadElig = eligibility?.operations?.receive_lead || eligibility;
+                    return (
+                      <Badge variant={leadElig.allowed ? 'success' : 'destructive'}>
+                        {leadElig.allowed
+                          ? 'Eligible for Live Leads'
+                          : `Blocked: ${leadElig.reason || 'INELIGIBLE'}`}
+                      </Badge>
+                    );
+                  })()}
                 </div>
                 <p className="text-xs sm:text-sm text-[#64748B] mt-0.5 capitalize">
                   {agent.role || 'Agent'} • {
@@ -549,6 +614,35 @@ export default function BrokerAgentDetail() {
                 </Button>
               )}
 
+              {failedTransferId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleRetryTransfer}
+                  disabled={updating}
+                  className="h-11 px-3.5"
+                >
+                  Retry Transfer
+                </Button>
+              )}
+
+              {(agent.verification_status === 'REJECTED' ||
+                agent.license_status === 'INCOMPLETE' ||
+                eligibility?.reason === 'INCOMPLETE_CREDENTIAL') && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setResubmitPrc(agent.prc_license_no || '');
+                    setResubmitDhsud(agent.dhsud_accreditation_no || '');
+                    setResubmitOpen(true);
+                  }}
+                  className="h-11 px-3.5"
+                >
+                  Resubmit Credentials
+                </Button>
+              )}
+
               {agent.verification_status !== 'VERIFIED' && (
                 <Button
                   type="button"
@@ -568,7 +662,6 @@ export default function BrokerAgentDetail() {
               { id: 'overview', label: 'Overview' },
               { id: 'credentials', label: 'Credentials' },
               { id: 'listings', label: `Listings (${assignedProps.length})` },
-              { id: 'performance', label: 'Performance' },
               { id: 'schedule', label: 'Schedule & Calendar' },
               { id: 'activity', label: 'Activity' }
             ].map(tab => (
@@ -1211,194 +1304,6 @@ export default function BrokerAgentDetail() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: AGENT PERFORMANCE (Screen 7)                                      */}
-      {/* ========================================================================= */}
-      {activeTab === 'performance' && (
-        <div className="space-y-6">
-          {/* Header & Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="text-lg font-bold text-[#1E293B]">Agent Performance</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">View agent production metrics, transaction volume, and conversion rates</p>
-            </div>
-            <select
-              value={performancePeriod}
-              onChange={(e) => setPerformancePeriod(e.target.value)}
-              className="h-9 px-3 bg-white border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#1E293B] shadow-2xs cursor-pointer shrink-0"
-            >
-              <option value="6months">Last 6 Months</option>
-              <option value="ytd">Year to Date</option>
-              <option value="all">All Time</option>
-            </select>
-          </div>
-
-          {/* 3 Metric Plinths Matching Screen 7 */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-[#64748B]">Open Inquiries</p>
-                <p className="text-2xl font-bold text-[#1E293B] mt-1">{agent.active_inquiries_count ?? 0}</p>
-                <span className="text-[11px] font-medium text-[#64748B] flex items-center gap-1 mt-1">
-                  Active assigned inquiries
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-full bg-teal-50 flex items-center justify-center text-[#0F766E]">
-                <Mail className="w-5 h-5" />
-              </div>
-            </div>
-
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-[#64748B]">Closed Deals</p>
-                <p className="text-2xl font-bold text-[#1E293B] mt-1">{agent.recorded_sales_count ?? 0}</p>
-                <span className="text-[11px] font-medium text-[#64748B] flex items-center gap-1 mt-1">
-                  {agent.recorded_sales_count > 0 ? `${agent.recorded_sales_count} verified transactions` : 'No closed transactions on record'}
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-            </div>
-
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold text-[#64748B]">Total Sales Value</p>
-                <p className="text-2xl font-bold text-[#0F766E] mt-1">₱{(agent.total_sales_value || 0).toLocaleString()}</p>
-                <span className="text-[11px] font-medium text-[#64748B] flex items-center gap-1 mt-1">
-                  {agent.total_sales_value > 0 ? 'Completed sales total' : 'No recorded sales value'}
-                </span>
-              </div>
-              <div className="w-10 h-10 rounded-full bg-sky-50 flex items-center justify-center text-sky-600">
-                <Building2 className="w-5 h-5" />
-              </div>
-            </div>
-          </div>
-
-          {/* Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            
-            {/* Monthly Inquiries vs Deals Bar Chart ~60% */}
-            <div className="lg:col-span-7 bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-[#E2E8F0]">
-                <h3 className="text-sm font-bold text-[#1E293B]">Inquiries and Deals</h3>
-                <div className="flex items-center gap-4 text-xs">
-                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-[#0F766E]"></span> Inquiries</span>
-                  <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-[#FF8559]"></span> Closed Deals</span>
-                </div>
-              </div>
-
-              {/* Simulated Responsive Bar Chart */}
-              <div className="h-52 flex items-end justify-between pt-6 px-4">
-                {[
-                  { month: 'Apr', inq: 40, deal: 20 },
-                  { month: 'May', inq: 60, deal: 35 },
-                  { month: 'Jun', inq: 85, deal: 50 },
-                  { month: 'Jul', inq: 70, deal: 45 },
-                  { month: 'Aug', inq: 95, deal: 65 },
-                  { month: 'Sep', inq: 80, deal: 55 }
-                ].map((item, i) => (
-                  <div key={i} className="flex flex-col items-center gap-2 flex-1">
-                    <div className="flex items-end gap-1.5 h-36">
-                      <div
-                        style={{ height: `${item.inq}%` }}
-                        className="w-3 sm:w-4 bg-[#0F766E] rounded-t transition-all hover:opacity-80"
-                        title={`Inquiries: ${item.inq}`}
-                      ></div>
-                      <div
-                        style={{ height: `${item.deal}%` }}
-                        className="w-3 sm:w-4 bg-[#FF8559] rounded-t transition-all hover:opacity-80"
-                        title={`Deals: ${item.deal}`}
-                      ></div>
-                    </div>
-                    <span className="text-[11px] text-[#64748B] font-medium">{item.month}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Property Type Distribution Donut ~40% */}
-            <div className="lg:col-span-5 bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-              <h3 className="text-sm font-bold text-[#1E293B]">Property Type Distribution</h3>
-              
-              <div className="flex flex-col sm:flex-row items-center gap-6 justify-center pt-2">
-                <div className="relative w-32 h-32 flex items-center justify-center shrink-0">
-                  <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#E2E8F0" strokeWidth="12" />
-                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#0F766E" strokeWidth="12" strokeDasharray="125 251.3" strokeDashoffset="0" />
-                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#14B8A6" strokeWidth="12" strokeDasharray="63 251.3" strokeDashoffset="-125" />
-                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#FF8559" strokeWidth="12" strokeDasharray="38 251.3" strokeDashoffset="-188" />
-                    <circle cx="50" cy="50" r="40" fill="transparent" stroke="#F59E0B" strokeWidth="12" strokeDasharray="25 251.3" strokeDashoffset="-226" />
-                  </svg>
-                  <div className="absolute text-center">
-                    <p className="text-xl font-bold text-[#1E293B]">8</p>
-                    <p className="text-[10px] text-[#64748B] uppercase font-semibold">Total</p>
-                  </div>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#0F766E]"></span>
-                    <span className="text-[#64748B]">House and Lot:</span>
-                    <strong className="text-[#1E293B]">50%</strong>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#14B8A6]"></span>
-                    <span className="text-[#64748B]">Condominium:</span>
-                    <strong className="text-[#1E293B]">25%</strong>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#FF8559]"></span>
-                    <span className="text-[#64748B]">Lot:</span>
-                    <strong className="text-[#1E293B]">15%</strong>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B]"></span>
-                    <span className="text-[#64748B]">Townhouse:</span>
-                    <strong className="text-[#1E293B]">10%</strong>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
-          {/* Monthly Sales Value Trendline Chart */}
-          <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-            <h3 className="text-sm font-bold text-[#1E293B]">Monthly Sales Value Progression</h3>
-            <div className="h-40 w-full relative">
-              <svg className="w-full h-full" viewBox="0 0 600 120" fill="none" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0F766E" stopOpacity="0.25" />
-                    <stop offset="100%" stopColor="#0F766E" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0,100 C100,80 150,90 250,50 C350,20 450,45 600,10 L600,120 L0,120 Z"
-                  fill="url(#salesGrad)"
-                />
-                <path
-                  d="M0,100 C100,80 150,90 250,50 C350,20 450,45 600,10"
-                  stroke="#0F766E"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="flex justify-between text-[11px] text-[#64748B] pt-2">
-                <span>Apr (₱10M)</span>
-                <span>May (₱18M)</span>
-                <span>Jun (₱25M)</span>
-                <span>Jul (₱32M)</span>
-                <span>Aug (₱38M)</span>
-                <span>Sep (₱45.2M)</span>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      )}
-
-      {/* ========================================================================= */}
       {/* TAB 5: ACTIVITY TIMELINE                                                  */}
       {/* ========================================================================= */}
       {activeTab === 'activity' && (
@@ -1834,6 +1739,47 @@ export default function BrokerAgentDetail() {
             );
           })()}
         </div>
+      </DashboardModal>
+
+      <DashboardModal
+        isOpen={resubmitOpen}
+        onClose={() => setResubmitOpen(false)}
+        title="Resubmit Credentials"
+        subtitle="Update PRC license number to restore eligibility (DHSUD is optional)."
+      >
+        <form onSubmit={handleResubmitCredentials} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="resubmit-prc" className="text-xs font-semibold text-on-surface">
+              PRC License Number
+            </label>
+            <Input
+              id="resubmit-prc"
+              value={resubmitPrc}
+              onChange={(e) => setResubmitPrc(e.target.value)}
+              placeholder="e.g. PRC-REB-0098765"
+              required
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="resubmit-dhsud" className="text-xs font-semibold text-on-surface">
+              DHSUD Accreditation Number (Optional)
+            </label>
+            <Input
+              id="resubmit-dhsud"
+              value={resubmitDhsud}
+              onChange={(e) => setResubmitDhsud(e.target.value)}
+              placeholder="e.g. DHSUD-NCR-AA-2026-4455"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setResubmitOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={updating || !resubmitPrc.trim()}>
+              Submit Credentials
+            </Button>
+          </div>
+        </form>
       </DashboardModal>
       <Toaster position="top-right" />
     </div>

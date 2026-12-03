@@ -33,10 +33,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import {
-  completeMockApproval,
-  getMockApprovalByAppointmentId,
-} from '@/mockData/mockAppointmentScheduling';
+import { appointmentService } from '@/services/appointmentService';
 import InquirySummaryModal from './InquirySummaryModal';
 
 const STEPS = ['REQUESTED', 'CONFIRMED', 'COMPLETED'];
@@ -108,28 +105,32 @@ export default function AppointmentDetailSheet({
 
   const isStaff = role === 'broker' || role === 'agent';
   const isBroker = role === 'broker';
-  const isPendingApproval = appointment.status === 'PENDING_APPROVAL';
+  const isPendingApproval = appointment.status === 'PENDING_APPROVAL' || appointment.status === 'REQUESTED';
   const isActive =
-    isPendingApproval || appointment.status === 'REQUESTED' || appointment.status === 'CONFIRMED';
+    isPendingApproval || appointment.status === 'CONFIRMED';
   const stepIndex = STEPS.indexOf(appointment.status);
   const statusMeta = STATUS_META[appointment.status] || STATUS_META.REQUESTED;
-  const approvalRecord = isPendingApproval
-    ? getMockApprovalByAppointmentId(appointment.id)
-    : null;
-  const expectedOtp = appointment.approval_otp || approvalRecord?.otp || '';
-  const approvalToken = appointment.approval_token || approvalRecord?.token || '';
+  const expectedOtp = appointment.approval_otp || '';
+  const approvalToken = appointment.approval_token || '';
 
-  const handleOtpSubmit = (e) => {
+  const handleOtpSubmit = async (e) => {
     e.preventDefault();
     const cleaned = otpDraft.replace(/\D/g, '');
-    if (!expectedOtp || cleaned !== expectedOtp) {
-      setOtpError('Invalid 6-digit code. Please check with the client.');
+    if (cleaned.length !== 6) {
+      setOtpError('Please enter the 6-digit OTP code.');
       return;
     }
     setOtpError('');
-    if (approvalToken) completeMockApproval(approvalToken);
-    onApproveByOtp?.(appointment.id);
-    toast.success('Appointment confirmed via client OTP.');
+    try {
+      await appointmentService.verifyApprovalOtp({
+        appointment_id: appointment.id,
+        otp: cleaned,
+      });
+      onApproveByOtp?.(appointment.id);
+      toast.success('Appointment confirmed via client OTP.');
+    } catch (err) {
+      setOtpError(err?.response?.data?.error || err?.message || 'Invalid 6-digit code. Please check with the client.');
+    }
   };
 
   const matchedAgent = agents.find((a) => String(a.id) === String(appointment.agent_id));

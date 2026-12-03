@@ -257,9 +257,31 @@ export class AgentEligibilityService {
       return { allowed: false, reason: 'INSUFFICIENT_PERMISSION' };
     }
 
-    const permissionGrants =
+    let permissionGrants =
       agentProfile.permission_grants || v2Meta?.permission_grants || {};
+
+    if (isSupabaseConfigured && !localRegistered && (operation === 'edit_listing' || operation === 'create_listing')) {
+      try {
+        const { data: permRows } = await supabaseAdmin
+          .from('agent_permissions')
+          .select('permission_key, granted')
+          .eq('agent_id', agentId);
+        if (Array.isArray(permRows) && permRows.length > 0) {
+          const fromTable: Record<string, boolean> = {};
+          for (const row of permRows) {
+            if (row?.permission_key) fromTable[row.permission_key] = Boolean(row.granted);
+          }
+          permissionGrants = { ...permissionGrants, ...fromTable };
+        }
+      } catch {
+        // Ignore if agent_permissions table is unavailable in mock/test mode
+      }
+    }
+
     if (operation === 'edit_listing' && permissionGrants.edit_listings === false) {
+      return { allowed: false, reason: 'INSUFFICIENT_PERMISSION' };
+    }
+    if (operation === 'create_listing' && permissionGrants.create_listings === false) {
       return { allowed: false, reason: 'INSUFFICIENT_PERMISSION' };
     }
 

@@ -113,7 +113,6 @@ const DashboardLayout = lazy(() => import('./components/dashboard/DashboardLayou
 // Agent Portal Pages (Code-split)
 const AgentDashboard = lazy(() => import('./pages/portals/agent/AgentDashboard'));
 const AgentProperties = lazy(() => import('./pages/portals/agent/AgentProperties'));
-const AgentPropertyDetail = lazy(() => import('./pages/portals/agent/AgentPropertyDetail'));
 const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries'));
 const InquiryMessagesPage = lazy(() => import('./pages/portals/InquiryMessagesPage'));
 const PortalClientsPage = lazy(() => import('./pages/portals/PortalClientsPage'));
@@ -272,7 +271,10 @@ function AppRoutes() {
             <Route index element={<Navigate to="/agent/dashboard" replace />} />
             <Route path="dashboard" element={<AgentDashboard />} />
             <Route path="properties" element={<AgentProperties />} />
-            <Route path="properties/:id" element={<AgentPropertyDetail />} />
+            <Route path="properties/create" element={<BrokerCreateListings />} />
+            <Route path="properties/new" element={<BrokerCreateListings />} />
+            <Route path="properties/:id/edit" element={<BrokerCreateListings />} />
+            <Route path="properties/:id" element={<Navigate to="edit" replace />} />
             <Route
               path="inquiries"
               element={

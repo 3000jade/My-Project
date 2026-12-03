@@ -4,7 +4,6 @@
 // ==============================================================================
 
 import apiClient from './apiClient';
-import { mockAppointments } from '../mockData/mockAppointments';
 
 /**
  * Normalizes appointment objects from database, backend API, or fallback mocks
@@ -26,6 +25,7 @@ export function normalizeAppointment(raw = {}) {
   return {
     id: String(raw.id || `apt-${Date.now()}`),
     brokerage_id: raw.brokerage_id || '00000000-0000-0000-0000-000000000001',
+    inquiry_id: raw.inquiry_id || null,
     client_id: raw.client_id || null,
     client_name: raw.client_name || raw.full_name || raw.name || 'Anonymous Client',
     client_email: raw.client_email || raw.email || 'confidential@client.ph',
@@ -53,6 +53,8 @@ export function normalizeAppointment(raw = {}) {
     conflict_reason: raw.conflict_reason || null,
     reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
     activity_history: Array.isArray(raw.activity_history) ? raw.activity_history : [],
+    approval_token: raw.approval_token || null,
+    approval_otp: raw.approval_otp || null,
     created_at: raw.created_at || raw.timestamp || new Date().toISOString(),
     updated_at: raw.updated_at || raw.created_at || new Date().toISOString(),
   };
@@ -96,103 +98,78 @@ export const appointmentService = {
    * Fetch appointment roster with optional status, agent, date range, or search filters
    */
   async getAppointments(params = {}) {
-    try {
-      const response = await apiClient.get('/appointments', { params });
-      const rawList = response?.data || response || [];
-      if (Array.isArray(rawList) && rawList.length > 0) {
-        return rawList.map(normalizeAppointment);
-      }
-      return mockAppointments.map(normalizeAppointment);
-    } catch (err) {
-      console.warn('[appointmentService] Fetch appointments failed, falling back to mocks:', err.message);
-      return mockAppointments.map(normalizeAppointment);
-    }
+    const response = await apiClient.get('/appointments', { params });
+    const rawList = response?.data || response;
+    return Array.isArray(rawList) ? rawList.map(normalizeAppointment) : [];
   },
 
   /**
    * Fetch single appointment by ID
    */
   async getAppointmentById(id) {
-    try {
-      const response = await apiClient.get(`/appointments/${id}`);
-      const raw = response?.data || response;
-      if (raw) {
-        return normalizeAppointment(raw);
-      }
-    } catch (err) {
-      console.warn(`[appointmentService] Fetch appointment ${id} failed:`, err.message);
-    }
-
-    const fallback = mockAppointments.find((a) => String(a.id) === String(id));
-    return fallback ? normalizeAppointment(fallback) : null;
+    const response = await apiClient.get(`/appointments/${id}`);
+    const raw = response?.data || response;
+    return raw ? normalizeAppointment(raw) : null;
   },
 
   /**
    * Book an appointment (public booking modal or internal dashboard)
    */
   async createAppointment(appointmentData) {
-    try {
-      const response = await apiClient.post('/appointments', appointmentData);
-      const raw = response?.data || response;
-      return normalizeAppointment(raw);
-    } catch (err) {
-      if (err?.response?.status === 409 || /conflict|overlap|buffer|working hours|blocked/i.test(err?.message || '')) {
-        throw err;
-      }
-      console.warn('[appointmentService] Backend appointment booking failed, storing locally:', err.message);
-      return normalizeAppointment(appointmentData);
-    }
+    const response = await apiClient.post('/appointments', appointmentData);
+    const raw = response?.data || response;
+    return normalizeAppointment(raw);
   },
 
   /**
    * Update status or reschedule appointment
    */
   async updateAppointment(id, updateData) {
-    try {
-      const response = await apiClient.put(`/appointments/${id}`, updateData);
-      const raw = response?.data || response;
-      return normalizeAppointment(raw);
-    } catch (err) {
-      if (/cutoff|2 hours|conflict|overlap/i.test(err?.message || '')) {
-        throw err;
-      }
-      console.warn(`[appointmentService] Update appointment ${id} failed:`, err.message);
-      const fallback = mockAppointments.find((a) => String(a.id) === String(id)) || {};
-      return normalizeAppointment({ ...fallback, ...updateData, id });
-    }
+    const response = await apiClient.put(`/appointments/${id}`, updateData);
+    const raw = response?.data || response;
+    return normalizeAppointment(raw);
   },
 
   /**
    * Reassign appointment to another agent or Brokerage Unassigned Queue
    */
   async reassignAppointment(id, payload) {
-    try {
-      const response = await apiClient.patch(`/appointments/${id}/reassign`, payload);
-      const raw = response?.data || response;
-      return normalizeAppointment(raw);
-    } catch (err) {
-      console.warn(`[appointmentService] Reassign appointment ${id} failed:`, err.message);
-      const fallback = mockAppointments.find((a) => String(a.id) === String(id)) || {};
-      return normalizeAppointment({
-        ...fallback,
-        id,
-        agent_id: payload.target_agent_id,
-        agent_name: payload.target_agent_name || (payload.target_agent_id ? 'Assigned Agent' : 'Unassigned Queue'),
-      });
-    }
+    const response = await apiClient.patch(`/appointments/${id}/reassign`, payload);
+    const raw = response?.data || response;
+    return normalizeAppointment(raw);
+  },
+
+  /**
+   * Look up a public appointment approval record by token
+   */
+  async getApprovalByToken(token) {
+    const response = await apiClient.get(`/appointments/approve/${encodeURIComponent(token)}`);
+    const payload = response?.data || response;
+    if (!payload) return null;
+    return {
+      ...payload,
+      appointment: payload.appointment ? normalizeAppointment(payload.appointment) : null,
+    };
+  },
+
+  /**
+   * Verify 6-digit OTP or public approval token to confirm a pending appointment
+   */
+  async verifyApprovalOtp(payload) {
+    const response = await apiClient.post('/appointments/approve', payload);
+    const data = response?.data || response;
+    return {
+      ...data,
+      appointment: data?.appointment ? normalizeAppointment(data.appointment) : null,
+    };
   },
 
   /**
    * Delete appointment
    */
   async deleteAppointment(id) {
-    try {
-      await apiClient.delete(`/appointments/${id}`);
-      return true;
-    } catch (err) {
-      console.warn(`[appointmentService] Delete appointment ${id} failed:`, err.message);
-      return true;
-    }
+    await apiClient.delete(`/appointments/${id}`);
+    return true;
   },
 };
 

@@ -44,7 +44,6 @@ import AppointmentWeekCalendar from './AppointmentWeekCalendar';
 import VisualSlotPicker from './VisualSlotPicker';
 import NewAppointmentModal from './NewAppointmentModal';
 import VisualReassignModal from './VisualReassignModal';
-import { getMockApprovalByToken } from '@/mockData/mockAppointmentScheduling';
 
 const STATUS_BADGE = {
   PENDING_APPROVAL: {
@@ -88,23 +87,6 @@ export default function AppointmentsPanel({
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialDate, setCreateInitialDate] = useState('');
 
-  // Local mock overlay so newly created, OTP-approved, and reassigned bookings reflect immediately
-  const [mockCreated, setMockCreated] = useState([]);
-  const [mockPatches, setMockPatches] = useState({});
-
-  const mergedAppointments = useMemo(() => {
-    const combined = [...mockCreated, ...appointments];
-    return combined.map((apt) => {
-      const patch = mockPatches[apt.id];
-      const base = patch ? { ...apt, ...patch } : apt;
-      if (base.status === 'PENDING_APPROVAL' && base.approval_token) {
-        const rec = getMockApprovalByToken(base.approval_token);
-        if (rec?.approved) return { ...base, status: 'CONFIRMED' };
-      }
-      return base;
-    });
-  }, [appointments, mockCreated, mockPatches]);
-
   const handleKpiSelect = (key) => {
     setKpiFilter(key);
     if (key === 'REQUESTED' || key === 'CONFIRMED') {
@@ -117,7 +99,7 @@ export default function AppointmentsPanel({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().split('T')[0];
-    return mergedAppointments.filter((item) => {
+    return appointments.filter((item) => {
       if (role === 'client') {
         const isPast =
           item.status === 'COMPLETED' ||
@@ -144,7 +126,7 @@ export default function AppointmentsPanel({
       }
       return true;
     });
-  }, [mergedAppointments, role, clientTimeFilter, kpiFilter, statusFilter, search]);
+  }, [appointments, role, clientTimeFilter, kpiFilter, statusFilter, search]);
 
   const handleStatusChange = async (apt, nextStatus) => {
     setBusyId(apt.id);
@@ -226,65 +208,47 @@ export default function AppointmentsPanel({
     setBusyId(appointment.id);
     setActionError('');
     try {
-      setMockPatches((prev) => ({
-        ...prev,
-        [appointment.id]: {
-          ...(prev[appointment.id] || {}),
-          agent_id: target_agent_id,
-          agent_name: target_agent_name,
+      if (agentChanged) {
+        await appointmentService.reassignAppointment(appointment.id, {
+          target_agent_id,
+          reason: `Reassigned via calendar to ${target_agent_name || 'Unassigned Queue'}`,
+        });
+      }
+      if (propertyChanged) {
+        await appointmentService.updateAppointment(appointment.id, {
           property_id,
           property_title,
           location,
-        },
-      }));
-      if (agentChanged) {
-        await appointmentService
-          .reassignAppointment(appointment.id, {
-            target_agent_id,
-            target_agent_name,
-          })
-          .catch(() => null);
-      }
-      if (propertyChanged) {
-        await appointmentService
-          .updateAppointment(appointment.id, {
-            property_id,
-            property_title,
-            location,
-          })
-          .catch(() => null);
+        });
       }
       toast.success(`Reassignment saved. Update notice emailed to ${appointment.client_name}.`);
       setReassignTarget(null);
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      setActionError(err?.response?.data?.error || err?.message || 'Could not reassign appointment.');
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleMockCreated = (newApt) => {
-    setMockCreated((prev) => [newApt, ...prev]);
+  const handleCreated = async () => {
+    if (onRefresh) await onRefresh();
   };
 
-  const handleApprovedByOtp = (appointmentId) => {
-    setMockPatches((prev) => ({
-      ...prev,
-      [appointmentId]: {
-        ...(prev[appointmentId] || {}),
-        status: 'CONFIRMED',
-      },
-    }));
+  const handleApprovedByOtp = async (appointmentId) => {
     setDetailTarget((prev) =>
       prev && String(prev.id) === String(appointmentId)
         ? { ...prev, status: 'CONFIRMED' }
         : prev
     );
+    if (onRefresh) await onRefresh();
   };
 
   return (
     <div className="flex flex-col gap-6">
       {isStaff && (
         <AppointmentKpiStrip
-          appointments={mergedAppointments}
+          appointments={appointments}
           activeFilter={kpiFilter}
           onSelectFilter={handleKpiSelect}
           loading={loading}
@@ -561,7 +525,7 @@ export default function AppointmentsPanel({
               onChangeDate={(d) => setRescheduleForm((p) => ({ ...p, date: d }))}
               onChangeTime={(t) => setRescheduleForm((p) => ({ ...p, time: t }))}
               onChangeDuration={(dur) => setRescheduleForm((p) => ({ ...p, duration: dur }))}
-              existingAppointments={mergedAppointments}
+              existingAppointments={appointments}
               excludeAppointmentId={rescheduleTarget?.id}
             />
             <div className="flex flex-col gap-2">
@@ -591,7 +555,7 @@ export default function AppointmentsPanel({
         open={Boolean(reassignTarget)}
         onOpenChange={(open) => !open && setReassignTarget(null)}
         agents={agents}
-        appointments={mergedAppointments}
+        appointments={appointments}
         onConfirm={handleVisualReassignConfirm}
       />
 
@@ -602,9 +566,9 @@ export default function AppointmentsPanel({
         isBroker={isBroker}
         currentUserId={currentUserId}
         agents={agents}
-        appointments={mergedAppointments}
+        appointments={appointments}
         initialDate={createInitialDate}
-        onCreated={handleMockCreated}
+        onCreated={handleCreated}
         onApprovedByOtp={handleApprovedByOtp}
       />
     </div>

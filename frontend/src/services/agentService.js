@@ -379,18 +379,12 @@ export const agentService = {
   },
 
   /**
-   * Immutable Audit History & Performance Summary
+   * Immutable Audit History
    */
   async getAuditEvents(agentId, limit = 50) {
     const url = agentId ? `/agents/${agentId}/audit-events` : '/agents/audit-events';
     const response = await apiClient.get(url, { params: { limit } });
     return response?.data || response || [];
-  },
-
-  async getPerformanceSummary(agentId) {
-    const url = agentId ? `/agents/${agentId}/performance` : '/agents/performance/summary';
-    const response = await apiClient.get(url);
-    return response?.data || response;
   },
 };
 

@@ -69,6 +69,8 @@ const ROUTE_META = [
   ['/broker/notifications', 'Notifications', Bell],
   ['/broker/profile', 'Profile', User],
   ['/agent/dashboard', 'Dashboard', LayoutDashboard],
+  ['/agent/properties/new', 'New Property', Building2],
+  ['/agent/properties/create', 'New Property', Building2],
   ['/agent/properties', 'Properties', Building2],
   ['/agent/inquiries/messages', 'Messages', MessageSquare],
   ['/agent/inquiries', 'Inquiries', MessageSquare],
@@ -86,7 +88,10 @@ const ROUTE_META = [
 ];
 
 function getRouteMeta(pathname) {
-  if (pathname.startsWith('/broker/properties/') && pathname.endsWith('/edit')) {
+  if (
+    (pathname.startsWith('/broker/properties/') || pathname.startsWith('/agent/properties/')) &&
+    pathname.endsWith('/edit')
+  ) {
     return { label: 'Edit Property', icon: Building2 };
   }
   if (pathname.startsWith('/broker/agents/') && pathname.endsWith('/edit')) {
