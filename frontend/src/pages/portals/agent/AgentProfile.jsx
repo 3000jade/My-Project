@@ -353,29 +353,38 @@ export default function AgentProfile() {
       try {
         const uploaded = await agentCredentialsService.uploadCredential({
           file,
-          kind: 'prc_license',
+          kind: 'prc',
         });
         const newDoc = uploaded || {
           id: `prc-${Date.now()}`,
-          kind: 'prc_license',
+          kind: 'prc',
           file_name: file.name,
           original_name: file.name,
         };
         setAgent((prev) => {
           const prevDocs = Array.isArray(prev.supporting_documents) ? prev.supporting_documents : [];
-          const next = { ...prev, supporting_documents: [...prevDocs, newDoc] };
+          const next = {
+            ...prev,
+            verification_status: 'PENDING',
+            supporting_documents: [...prevDocs, newDoc],
+          };
           next.completeness = computeAgentCompleteness(next);
           return next;
         });
         setDraft((prev) => {
           const prevDocs = Array.isArray(prev.supporting_documents) ? prev.supporting_documents : [];
-          const next = { ...prev, supporting_documents: [...prevDocs, newDoc] };
+          const next = {
+            ...prev,
+            verification_status: 'PENDING',
+            supporting_documents: [...prevDocs, newDoc],
+          };
           next.completeness = computeAgentCompleteness(next);
           return next;
         });
+        auth?.validateSession?.().catch(() => {});
         toast({
           title: 'PRC License Uploaded',
-          description: `${file.name} uploaded for Principal Broker review.`,
+          description: `${file.name} uploaded — verification status is now Pending Broker Review.`,
           variant: 'success',
         });
       } catch (err) {

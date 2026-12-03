@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import { InvitationService } from './invitation.service';
 import { GoogleDriveService } from './googleDrive.service';
+import { NotificationService } from './notification.service';
 import { safeEqual } from '../utils/crypto.utils';
 import logger from '../utils/logger';
 
@@ -173,6 +174,64 @@ export class AgentCredentialsService {
     }
 
     inMemoryDocStore.set(docId, docRecord);
+
+    // When an authenticated agent uploads a credential, persist it to their profile's
+    // supporting_documents, move verification_status to PENDING for broker review, and notify brokers.
+    if (agentId) {
+      const docSummary = {
+        id: docId,
+        name: file.originalname,
+        file_name: file.originalname,
+        kind,
+        mimeType: file.mimetype,
+        size: file.size,
+        viewUrl: `/api/agent-credentials/${docId}/content`,
+        uploaded_at: docRecord.created_at,
+      };
+      let agentName = 'Agent';
+
+      if (isSupabaseConfigured) {
+        try {
+          const { data: profileRow } = await supabaseAdmin
+            .from('profiles')
+            .select('full_name, supporting_documents')
+            .eq('id', agentId)
+            .maybeSingle();
+
+          if (profileRow?.full_name) {
+            agentName = profileRow.full_name;
+          }
+
+          const existingDocs = Array.isArray(profileRow?.supporting_documents)
+            ? profileRow.supporting_documents
+            : [];
+          const nextDocs = [...existingDocs, docSummary];
+
+          await supabaseAdmin
+            .from('profiles')
+            .update({
+              supporting_documents: nextDocs,
+              verification_status: 'PENDING',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', agentId);
+        } catch (profileErr: any) {
+          logger.warn('[AgentCredentialsService] Profile state update warning:', profileErr.message);
+        }
+      }
+
+      try {
+        await NotificationService.createNotification({
+          title: 'Agent Uploaded PRC License',
+          message: `${agentName} uploaded "${file.originalname}" for Principal Broker verification.`,
+          type: 'verification',
+          role: 'broker',
+          related_record: agentId,
+        });
+      } catch (notifErr: any) {
+        logger.warn('[AgentCredentialsService] Broker notification warning:', notifErr.message);
+      }
+    }
 
     return {
       id: docId,
