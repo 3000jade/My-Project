@@ -4,7 +4,6 @@ import {
   UserPlus,
   MailPlus,
   ChevronRight,
-  ShieldCheck,
   Briefcase,
   UserCheck,
   Copy,
@@ -17,6 +16,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
+import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import { Field, FieldGroup, FieldLabel, FieldDescription } from '../ui/field';
 import { Alert, AlertDescription } from '../ui/alert';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
@@ -33,19 +33,14 @@ const ROLE_OPTIONS = [
   {
     value: 'agent',
     label: 'Agent',
-    description: 'Handles client tours, inquiries, and assigned listings',
+    description: 'Handles client tours, inquiries, and assigned listings under a broker',
     icon: UserCheck,
-  },
-  {
-    value: 'admin',
-    label: 'Admin',
-    description: 'Full platform control over users, settings, and sessions',
-    icon: ShieldCheck,
   },
 ];
 
 const INITIAL_CREATE_FORM = {
   role: 'broker',
+  supervising_broker_id: '',
   fullName: '',
   email: '',
   phone: '',
@@ -56,11 +51,16 @@ const INITIAL_CREATE_FORM = {
 
 /**
  * AddUserModal
- * Unified Super Admin modal for adding a Broker, Agent, or Admin either
- * via direct account creation (with one-time temporary password) or a 72-hour email invite.
+ * Unified Super Admin modal for adding a Broker or Agent either via direct
+ * account creation (with one-time temporary password) or a 72-hour email invite.
+ * Adding or inviting an Agent requires assigning a supervising Broker.
  */
 export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteSuccess }) {
   const [mode, setMode] = useState('choose'); // 'choose' | 'create' | 'created' | 'invite'
+
+  // Active brokers list for Agent assignment
+  const [brokers, setBrokers] = useState([]);
+  const [brokersLoading, setBrokersLoading] = useState(false);
 
   // Direct create state
   const [createForm, setCreateForm] = useState(INITIAL_CREATE_FORM);
@@ -71,6 +71,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
   // Invite state
   const [inviteRole, setInviteRole] = useState('broker');
+  const [inviteBrokerId, setInviteBrokerId] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteAgency, setInviteAgency] = useState('Human Shelter Realty Manila');
   const [inviteMessage, setInviteMessage] = useState('');
@@ -86,12 +87,36 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
       setCreatedResult(null);
       setCopiedPassword(false);
       setInviteRole('broker');
+      setInviteBrokerId('');
       setInviteEmail('');
       setInviteAgency('Human Shelter Realty Manila');
       setInviteMessage('');
       setInviteError('');
       setInviteSuccess('');
+      return;
     }
+
+    let active = true;
+    async function loadBrokers() {
+      setBrokersLoading(true);
+      try {
+        const res = await apiClient.get('/admin/users', {
+          params: { role: 'broker', status: 'active', limit: 100 },
+        });
+        if (!active) return;
+        const list = res?.data?.users || [];
+        setBrokers(Array.isArray(list) ? list : []);
+      } catch {
+        if (active) setBrokers([]);
+      } finally {
+        if (active) setBrokersLoading(false);
+      }
+    }
+
+    loadBrokers();
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
 
   const handleCopyPassword = async () => {
@@ -107,8 +132,14 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
-    setCreateSubmitting(true);
     setCreateError('');
+
+    if (createForm.role === 'agent' && !createForm.supervising_broker_id) {
+      setCreateError('Please select a supervising broker for this agent.');
+      return;
+    }
+
+    setCreateSubmitting(true);
 
     try {
       const payload = {
@@ -118,12 +149,11 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
         role: createForm.role,
       };
 
-      if (createForm.role === 'broker' || createForm.role === 'agent') {
-        const prc = createForm.prc_license_no.trim();
-        if (prc) payload.prc_license_no = prc;
-      }
+      const prc = createForm.prc_license_no.trim();
+      if (prc) payload.prc_license_no = prc;
 
       if (createForm.role === 'agent') {
+        payload.supervising_broker_id = createForm.supervising_broker_id;
         payload.can_create_listings = Boolean(createForm.can_create_listings);
         payload.permission_grants = {
           create_listings: Boolean(createForm.can_create_listings),
@@ -157,22 +187,28 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
   const handleSendInvite = async (e, allowReissue = false) => {
     if (e && e.preventDefault) e.preventDefault();
-    setInviteSubmitting(true);
     setInviteError('');
     setInviteSuccess('');
+
+    if (inviteRole === 'agent' && !inviteBrokerId) {
+      setInviteError('Please select a supervising broker for this agent invitation.');
+      return;
+    }
+
+    setInviteSubmitting(true);
 
     try {
       const created = await invitationService.createInvitation({
         email: inviteEmail.trim(),
         role: inviteRole,
-        brokerAgency: inviteRole === 'admin' ? 'Human Shelter Realty' : inviteAgency.trim(),
+        brokerAgency: inviteAgency.trim(),
         message: inviteMessage.trim() || undefined,
         allowReissue,
+        ...(inviteRole === 'agent' ? { supervisingBrokerId: inviteBrokerId } : {}),
       });
 
       const sentEmail = inviteEmail.trim();
-      const roleLabel =
-        inviteRole === 'admin' ? 'Administrator' : inviteRole === 'broker' ? 'Broker' : 'Agent';
+      const roleLabel = inviteRole === 'broker' ? 'Broker' : 'Agent';
 
       if (created?.delivery_status === 'failed') {
         setInviteError(
@@ -203,21 +239,26 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
   const modalTitle =
     mode === 'create'
-      ? 'Create User Account'
+      ? 'Create Account'
       : mode === 'created'
         ? 'Account Created'
         : mode === 'invite'
           ? 'Send Email Invite'
-          : 'Add User';
+          : 'Add Broker or Agent';
 
   const modalSubtitle =
     mode === 'create'
-      ? 'Choose a role and fill in their details to create an account right away.'
+      ? 'Choose Broker or Agent and fill in their details to create an account right away.'
       : mode === 'created'
         ? 'Save or copy the one-time temporary password below before closing.'
         : mode === 'invite'
           ? 'Send a 72-hour sign-up link so they can set their own password and details.'
-          : 'Choose how you want to add a Broker, Agent, or Admin.';
+          : 'Choose how you want to add a new Broker or Agent.';
+
+  const createAgentMissingBroker =
+    createForm.role === 'agent' && !brokersLoading && brokers.length === 0;
+  const inviteAgentMissingBroker =
+    inviteRole === 'agent' && !brokersLoading && brokers.length === 0;
 
   const modalActions =
     mode === 'choose' ? (
@@ -245,7 +286,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
           <Button
             type="submit"
             form="admin-create-user-form"
-            disabled={createSubmitting}
+            disabled={createSubmitting || createAgentMissingBroker}
             className="bg-primary hover:bg-primary-hover text-white"
           >
             {createSubmitting && <Spinner size="sm" className="text-white motion-safe:animate-spin" />}
@@ -266,7 +307,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
           <Button
             type="submit"
             form="admin-invite-user-form"
-            disabled={inviteSubmitting}
+            disabled={inviteSubmitting || inviteAgentMissingBroker}
             className="bg-primary hover:bg-primary-hover text-white"
           >
             {inviteSubmitting && <Spinner size="sm" className="text-white motion-safe:animate-spin" />}
@@ -309,7 +350,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                   Create Account
                 </h3>
                 <p className="text-xs font-normal text-on-surface-variant leading-relaxed">
-                  Add a Broker, Agent, or Admin immediately with an auto-generated temporary password.
+                  Add a Broker or Agent immediately with an auto-generated temporary password.
                 </p>
               </div>
             </div>
@@ -369,7 +410,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                     setCreateForm((prev) => ({ ...prev, role: values[0] }));
                   }
                 }}
-                className="w-full grid grid-cols-3"
+                className="w-full grid grid-cols-2"
               >
                 {ROLE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -387,6 +428,39 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               </ToggleGroup>
               <FieldDescription>{activeCreateRoleMeta.description}</FieldDescription>
             </Field>
+
+            {createForm.role === 'agent' && (
+              <Field>
+                <FieldLabel htmlFor="admin-create-broker">Assigned Broker *</FieldLabel>
+                {createAgentMissingBroker ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>
+                      No active brokers found. Please add a Broker first before adding an Agent.
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <NativeSelect
+                    id="admin-create-broker"
+                    required
+                    disabled={brokersLoading}
+                    value={createForm.supervising_broker_id}
+                    onChange={(e) =>
+                      setCreateForm((prev) => ({ ...prev, supervising_broker_id: e.target.value }))
+                    }
+                    className="w-full"
+                  >
+                    <NativeSelectOption value="">
+                      {brokersLoading ? 'Loading brokers...' : 'Select a supervising broker'}
+                    </NativeSelectOption>
+                    {brokers.map((broker) => (
+                      <NativeSelectOption key={broker.id} value={broker.id}>
+                        {broker.fullName || broker.full_name || broker.email} ({broker.email})
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+            )}
 
             <Field>
               <FieldLabel htmlFor="admin-create-fullname">Full Name *</FieldLabel>
@@ -426,24 +500,22 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               </Field>
             </div>
 
-            {(createForm.role === 'broker' || createForm.role === 'agent') && (
-              <Field>
-                <FieldLabel htmlFor="admin-create-prc">
-                  {createForm.role === 'broker'
-                    ? 'PRC Broker License No. (Optional)'
-                    : 'PRC License No. (Optional)'}
-                </FieldLabel>
-                <Input
-                  id="admin-create-prc"
-                  type="text"
-                  placeholder="e.g. 0012345"
-                  value={createForm.prc_license_no}
-                  onChange={(e) =>
-                    setCreateForm((prev) => ({ ...prev, prc_license_no: e.target.value }))
-                  }
-                />
-              </Field>
-            )}
+            <Field>
+              <FieldLabel htmlFor="admin-create-prc">
+                {createForm.role === 'broker'
+                  ? 'PRC Broker License No. (Optional)'
+                  : 'PRC License No. (Optional)'}
+              </FieldLabel>
+              <Input
+                id="admin-create-prc"
+                type="text"
+                placeholder="e.g. 0012345"
+                value={createForm.prc_license_no}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({ ...prev, prc_license_no: e.target.value }))
+                }
+              />
+            </Field>
 
             {createForm.role === 'agent' && (
               <div className="rounded-lg border border-outline bg-surface-variant p-4 flex flex-col gap-2">
@@ -575,7 +647,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                     setInviteRole(values[0]);
                   }
                 }}
-                className="w-full grid grid-cols-3"
+                className="w-full grid grid-cols-2"
               >
                 {ROLE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
@@ -594,6 +666,37 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               <FieldDescription>{activeInviteRoleMeta.description}</FieldDescription>
             </Field>
 
+            {inviteRole === 'agent' && (
+              <Field>
+                <FieldLabel htmlFor="admin-invite-broker">Assigned Broker *</FieldLabel>
+                {inviteAgentMissingBroker ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>
+                      No active brokers found. Please add a Broker first before inviting an Agent.
+                    </AlertDescription>
+                  </Alert>
+                ) : (
+                  <NativeSelect
+                    id="admin-invite-broker"
+                    required
+                    disabled={brokersLoading}
+                    value={inviteBrokerId}
+                    onChange={(e) => setInviteBrokerId(e.target.value)}
+                    className="w-full"
+                  >
+                    <NativeSelectOption value="">
+                      {brokersLoading ? 'Loading brokers...' : 'Select a supervising broker'}
+                    </NativeSelectOption>
+                    {brokers.map((broker) => (
+                      <NativeSelectOption key={broker.id} value={broker.id}>
+                        {broker.fullName || broker.full_name || broker.email} ({broker.email})
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </Field>
+            )}
+
             <Field>
               <FieldLabel htmlFor="admin-invite-email">Email Address *</FieldLabel>
               <Input
@@ -606,17 +709,15 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               />
             </Field>
 
-            {inviteRole !== 'admin' && (
-              <Field>
-                <FieldLabel htmlFor="admin-invite-agency">Brokerage</FieldLabel>
-                <Input
-                  id="admin-invite-agency"
-                  type="text"
-                  value={inviteAgency}
-                  onChange={(e) => setInviteAgency(e.target.value)}
-                />
-              </Field>
-            )}
+            <Field>
+              <FieldLabel htmlFor="admin-invite-agency">Brokerage</FieldLabel>
+              <Input
+                id="admin-invite-agency"
+                type="text"
+                value={inviteAgency}
+                onChange={(e) => setInviteAgency(e.target.value)}
+              />
+            </Field>
 
             <Field>
               <FieldLabel htmlFor="admin-invite-message">Welcome Note (Optional)</FieldLabel>

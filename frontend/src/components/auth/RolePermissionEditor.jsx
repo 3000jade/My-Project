@@ -548,7 +548,7 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
         agent={drawerAgent}
       />
 
-      {/* Add User (Create or Invite Broker / Agent / Admin) Modal */}
+      {/* Add User (Create or Invite Broker or Agent) Modal */}
       <AddUserModal
         isOpen={addUserModalOpen}
         onClose={() => setAddUserModalOpen(false)}
@@ -563,7 +563,7 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
           fetchStats();
         }}
         onInviteSuccess={({ email, role }) => {
-          const roleLabel = role === 'admin' ? 'Administrator' : role === 'broker' ? 'Broker' : 'Agent';
+          const roleLabel = role === 'broker' ? 'Broker' : 'Agent';
           setFeedback({
             type: 'success',
             message: `${roleLabel} invitation sent to ${email}.`,

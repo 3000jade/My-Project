@@ -37,7 +37,7 @@ export class InvitationController {
    */
   public static async create(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const { email, fullName, phone, role, brokerAgency, message, allowReissue } = req.body;
+      const { email, fullName, phone, role, brokerAgency, message, allowReissue, supervisingBrokerId } = req.body;
       if (!email || typeof email !== 'string') {
         res.status(400).json({
           success: false,
@@ -48,10 +48,10 @@ export class InvitationController {
       }
 
       const requestedRole = String(role || 'agent').trim().toLowerCase();
-      if (!['agent', 'broker', 'admin'].includes(requestedRole)) {
+      if (!['agent', 'broker'].includes(requestedRole)) {
         res.status(400).json({
           success: false,
-          error: 'Role must be agent, broker, or admin.',
+          error: 'Role must be agent or broker.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -60,20 +60,35 @@ export class InvitationController {
       if (requestedRole !== 'agent' && req.user?.role !== 'admin') {
         res.status(403).json({
           success: false,
-          error: 'Only administrators can invite brokers or administrators.',
+          error: 'Only administrators can invite brokers.',
           timestamp: new Date().toISOString(),
         });
         return;
       }
 
-      const invitedBy = req.user?.id;
+      const cleanSupervisingBrokerId =
+        typeof supervisingBrokerId === 'string' ? supervisingBrokerId.trim() : '';
+
+      if (requestedRole === 'agent' && req.user?.role === 'admin' && !cleanSupervisingBrokerId) {
+        res.status(400).json({
+          success: false,
+          error: 'Please assign a supervising broker for this agent invitation.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // When an admin invites an agent on behalf of a supervising broker, link invited_by to that broker
+      const invitedBy =
+        requestedRole === 'agent' && req.user?.role === 'admin' && cleanSupervisingBrokerId
+          ? cleanSupervisingBrokerId
+          : req.user?.id;
       const invitation = await InvitationService.createInvitation(
         { email, fullName, phone, role: requestedRole, brokerAgency, message, allowReissue },
         invitedBy
       );
 
-      const roleLabel =
-        requestedRole === 'admin' ? 'Administrator' : requestedRole === 'broker' ? 'Broker' : 'Agent';
+      const roleLabel = requestedRole === 'broker' ? 'Broker' : 'Agent';
 
       const responseMessage =
         invitation.delivery_status === 'failed'

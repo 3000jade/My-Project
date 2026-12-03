@@ -39,6 +39,7 @@ export class AdminController {
         email,
         phone,
         role,
+        supervising_broker_id,
         prc_license_no,
         can_create_listings = false,
         permission_grants,
@@ -47,12 +48,22 @@ export class AdminController {
       const cleanEmail = String(email || '').trim().toLowerCase();
       const cleanName = String(fullName || '').trim();
       const cleanPhone = String(phone || '').trim();
-      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent' | 'admin';
+      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent';
+      const cleanSupervisingBrokerId = String(supervising_broker_id || '').trim() || null;
 
-      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent', 'admin'].includes(cleanRole)) {
+      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent'].includes(cleanRole)) {
         res.status(400).json({
           success: false,
-          error: 'Full name, valid email, phone, and role (broker, agent, or admin) are required.',
+          error: 'Full name, valid email, phone, and role (broker or agent) are required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (cleanRole === 'agent' && !cleanSupervisingBrokerId) {
+        res.status(400).json({
+          success: false,
+          error: 'Please assign a supervising broker for this agent.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -78,6 +89,24 @@ export class AdminController {
       let userId = `usr-${cleanRole}-${Date.now()}`;
 
       if (isSupabaseConfigured) {
+        if (cleanRole === 'agent' && cleanSupervisingBrokerId) {
+          const { data: brokerRow } = await supabaseAdmin
+            .from('profiles')
+            .select('id, role')
+            .eq('id', cleanSupervisingBrokerId)
+            .eq('role', 'broker')
+            .maybeSingle();
+
+          if (!brokerRow) {
+            res.status(400).json({
+              success: false,
+              error: 'Selected supervising broker was not found.',
+              timestamp: new Date().toISOString(),
+            });
+            return;
+          }
+        }
+
         const { data: existingProfile } = await supabaseAdmin
           .from('profiles')
           .select('id')
@@ -129,6 +158,7 @@ export class AdminController {
 
         if (cleanRole === 'agent') {
           profilePayload.brokerage_id = DEFAULT_BROKERAGE_ID;
+          profilePayload.supervising_broker_id = cleanSupervisingBrokerId;
           profilePayload.access_tier = 'standard_agent';
           profilePayload.can_create_listings = canCreateListings;
           profilePayload.membership_status = 'active';
@@ -159,12 +189,13 @@ export class AdminController {
           await supabaseAdmin.from('brokerage_memberships').upsert({
             brokerage_id: DEFAULT_BROKERAGE_ID,
             agent_id: userId,
+            supervising_broker_id: cleanSupervisingBrokerId,
             membership_status: 'active',
             onboarding_status: 'incomplete',
             routing_availability: 'paused',
             can_create_listings: canCreateListings,
             access_tier: 'standard_agent',
-            invited_by: req.user?.id || null,
+            invited_by: cleanSupervisingBrokerId || req.user?.id || null,
           });
 
           await supabaseAdmin.from('agent_permission_grants').upsert([
@@ -215,6 +246,7 @@ export class AdminController {
         newValues: {
           email: cleanEmail,
           role: cleanRole,
+          supervising_broker_id: cleanRole === 'agent' ? cleanSupervisingBrokerId : null,
           emailSent,
         },
       });
@@ -226,6 +258,7 @@ export class AdminController {
         fullName: cleanName,
         phone: cleanPhone,
         role: cleanRole,
+        supervising_broker_id: cleanRole === 'agent' ? cleanSupervisingBrokerId : null,
         prc_license_no: cleanPrc,
         verification_status: verificationStatus,
         status: 'active',

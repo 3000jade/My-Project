@@ -244,6 +244,8 @@ export class AgentRegistrationService {
       access_tier: canCreateListings ? 'senior_agent' : 'standard_agent',
     };
 
+    const supervisingBrokerId = isAgentRole ? claim.invitation?.invited_by || null : null;
+
     // 5. Upsert Profile with role-appropriate verification status and credential attachments
     const profileRecord: Record<string, any> = {
       id: userId,
@@ -251,6 +253,7 @@ export class AgentRegistrationService {
       full_name: fullName,
       phone,
       role: invitedRole,
+      supervising_broker_id: supervisingBrokerId,
       prc_license_no: isAgentRole || invitedRole === 'broker' ? prcLicenseNo?.trim() || null : null,
       prc_validity: isAgentRole || invitedRole === 'broker' ? prcValidity?.trim() || null : null,
       dhsud_accreditation_no: isAgentRole ? dhsudAccreditationNo?.trim() || null : null,
@@ -268,6 +271,20 @@ export class AgentRegistrationService {
 
         if (profileError) {
           logger.warn(`[AgentRegistrationService] Profile upsert warning: ${profileError.message}`);
+        }
+
+        if (isAgentRole) {
+          await supabaseAdmin.from('brokerage_memberships').upsert({
+            brokerage_id: targetBrokerageId,
+            agent_id: userId,
+            supervising_broker_id: supervisingBrokerId,
+            membership_status: 'active',
+            onboarding_status: 'pending_review',
+            routing_availability: 'paused',
+            can_create_listings: canCreateListings,
+            access_tier: canCreateListings ? 'senior_agent' : 'standard_agent',
+            invited_by: supervisingBrokerId,
+          });
         }
       } catch (err: any) {
         logger.warn('[AgentRegistrationService] Profile upsert exception:', err.message);
