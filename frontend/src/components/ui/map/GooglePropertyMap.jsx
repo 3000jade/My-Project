@@ -695,10 +695,14 @@ export default function GooglePropertyMap({
       return;
     }
 
-    if (properties.length > 0 && (mapEngine === 'google' || mapEngine === 'leaflet')) {
+    const hasSelectedMatch =
+      selectedPropertyId != null &&
+      properties.some((p) => String(p.id) === String(selectedPropertyId));
+
+    if (!hasSelectedMatch && properties.length > 0 && (mapEngine === 'google' || mapEngine === 'leaflet')) {
       fitPropertiesBounds(true);
     }
-  }, [properties.length, mapEngine, fitPropertiesBounds, targetDistrict]);
+  }, [properties.length, properties, selectedPropertyId, mapEngine, fitPropertiesBounds, targetDistrict]);
 
   // Navigate to selected location or geocoded place
   useEffect(() => {

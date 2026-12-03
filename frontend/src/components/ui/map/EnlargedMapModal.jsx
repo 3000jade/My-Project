@@ -24,7 +24,24 @@ export default function EnlargedMapModal({
   properties: initialProperties = null,
   onSelectProperty,
 }) {
-  const [properties, setProperties] = useState(initialProperties || []);
+  const mergeWithCurrentProperty = useCallback(
+    (list) => {
+      const items = Array.isArray(list) ? list : [];
+      if (!currentProperty) return items;
+      const curId = currentProperty.id != null ? String(currentProperty.id) : null;
+      if (!curId) return [currentProperty, ...items];
+      const idx = items.findIndex((p) => String(p?.id) === curId);
+      if (idx === -1) return [currentProperty, ...items];
+      const next = [...items];
+      next[idx] = { ...next[idx], ...currentProperty };
+      return next;
+    },
+    [currentProperty]
+  );
+
+  const [properties, setProperties] = useState(() =>
+    initialProperties?.length ? mergeWithCurrentProperty(initialProperties) : currentProperty ? [currentProperty] : []
+  );
   const [selectedPropertyId, setSelectedPropertyId] = useState(currentProperty?.id || null);
   const [isLoading, setIsLoading] = useState(!initialProperties || initialProperties.length === 0);
   const [recenterCount, setRecenterCount] = useState(0);
@@ -42,7 +59,7 @@ export default function EnlargedMapModal({
     if (!isOpen) return;
 
     if (initialProperties && initialProperties.length > 0) {
-      setProperties(initialProperties);
+      setProperties(mergeWithCurrentProperty(initialProperties));
       setIsLoading(false);
       return;
     }
@@ -55,19 +72,17 @@ export default function EnlargedMapModal({
         const list = Array.isArray(result) ? result : (result?.data || result?.properties || []);
         if (isMounted) {
           if (list && list.length > 0) {
-            // Ensure currentProperty is included in the list
-            const hasCurrent = currentProperty?.id && list.some(p => p.id === currentProperty.id);
-            setProperties(hasCurrent || !currentProperty ? list : [currentProperty, ...list]);
+            setProperties(mergeWithCurrentProperty(list));
           } else {
-            // Fallback to mock data for resilience
-            setProperties(mockProperties);
+            // Fallback to mock data for resilience, always keeping currentProperty
+            setProperties(mergeWithCurrentProperty(mockProperties));
           }
           setIsLoading(false);
         }
       } catch (err) {
         if (isMounted) {
           console.warn('[EnlargedMapModal] Failed fetching live properties, using fallback dataset:', err);
-          setProperties(mockProperties);
+          setProperties(mergeWithCurrentProperty(mockProperties));
           setIsLoading(false);
         }
       }
@@ -78,7 +93,7 @@ export default function EnlargedMapModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, initialProperties, currentProperty]);
+  }, [isOpen, initialProperties, currentProperty, mergeWithCurrentProperty]);
 
   // Keyboard shortcut: Esc to close
   useEffect(() => {
@@ -189,6 +204,7 @@ export default function EnlargedMapModal({
           properties={properties}
           selectedPropertyId={selectedPropertyId}
           singlePropertyMode={false}
+          initialZoom={16}
           interactive={true}
           showControls={true}
           recenterTrigger={recenterCount}
