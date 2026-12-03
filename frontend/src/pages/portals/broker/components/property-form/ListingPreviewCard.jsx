@@ -72,7 +72,12 @@ export default function ListingPreviewCard({
       </div>
 
       <div className="pointer-events-none">
-        <PropertyCard property={previewProperty} variant="vertical" onSelect={() => {}} />
+        <PropertyCard
+          property={previewProperty}
+          variant="vertical"
+          onSelect={() => {}}
+          usePlaceholderWhenEmpty
+        />
       </div>
     </div>
   );

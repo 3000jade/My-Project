@@ -20,6 +20,7 @@ import {
   Hammer,
   Repeat,
   BadgeCheck,
+  Building2,
   Car,
   Mail,
 } from 'lucide-react';
@@ -55,7 +56,8 @@ export default function PropertyCard({
   onSelect,
   onBrokerClick,
   onMouseEnter,
-  onMouseLeave
+  onMouseLeave,
+  usePlaceholderWhenEmpty = false,
 }) {
   const navigate = useNavigate();
   const { isInViewingList, toggleViewingList } = useViewingList();
@@ -140,10 +142,14 @@ export default function PropertyCard({
   const agentName = property.agent_name || property.agentName || property.agent?.name || property.assigned_agent?.full_name || property.assignedAgent?.full_name || 'Human Shelter Desk';
 
   // Cover photo with fallback
-  const rawImage = (Array.isArray(property.images) && property.images[0]) ||
+  const providedImage = (Array.isArray(property.images) && property.images[0]) ||
     (Array.isArray(property.property_images) && property.property_images[0]?.image_url) ||
     property.mainImage ||
     property.image ||
+    '';
+  const showEmptyPlaceholder = usePlaceholderWhenEmpty && !providedImage;
+  const rawImage =
+    providedImage ||
     'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
   const coverImage = resolveDriveImageUrl(rawImage);
 
@@ -203,17 +209,34 @@ export default function PropertyCard({
         <div className="space-y-4">
           {/* Cover Photo Container with Rounded Curvature & Image Badges */}
           <div className="relative aspect-[16/11] rounded-[20px] overflow-hidden bg-slate-100 border border-slate-200/80 group shrink-0">
-            <img
-              src={coverImage}
-              alt={propertyTitle}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                e.currentTarget.src = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
-              }}
-              className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${isClosed ? 'grayscale-[20%] opacity-90' : ''
-                }`}
-            />
+            {showEmptyPlaceholder ? (
+              <div
+                data-testid="property-photo-placeholder"
+                className="w-full h-full flex flex-col items-center justify-center gap-2 bg-surface-variant text-on-surface-variant px-4 text-center"
+              >
+                <div className="size-12 rounded-2xl bg-surface border border-outline flex items-center justify-center shadow-2xs">
+                  <Building2 className="size-6 text-primary" aria-hidden="true" />
+                </div>
+                <span className="text-xs font-semibold text-on-surface">
+                  Property Photo Placeholder
+                </span>
+                <span className="text-xs text-on-surface-variant">
+                  Upload a cover photo to preview it here
+                </span>
+              </div>
+            ) : (
+              <img
+                src={coverImage}
+                alt={propertyTitle}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.src = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
+                }}
+                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${isClosed ? 'grayscale-[20%] opacity-90' : ''
+                  }`}
+              />
+            )}
 
             {/* Top-Left Pill: For Sale + Condition State + RESO Status Badges */}
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap max-w-[75%]">
