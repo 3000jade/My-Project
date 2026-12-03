@@ -93,18 +93,16 @@ function CheckboxGroup({ options, selected }) {
       {options.map((opt) => {
         const isChecked = selectedSet.has(opt);
         return (
-          <span key={opt} className="inline-flex items-center gap-1.5 text-xs text-black">
+          <span key={opt} className="inline-flex items-center gap-1.5 text-black">
             <span
-              className={`size-3.5 border inline-flex items-center justify-center shrink-0 ${
-                isChecked
-                  ? 'bg-orange-500 border-orange-600 text-white'
-                  : 'border-primary/60 bg-white'
+              className={`size-4 border border-black inline-flex items-center justify-center shrink-0 ${
+                isChecked ? 'bg-black text-white' : 'bg-white'
               }`}
               aria-hidden="true"
             >
-              {isChecked && <Check className="size-2.5 text-white stroke-[3]" />}
+              {isChecked && <Check className="size-3 text-white stroke-[3]" />}
             </span>
-            <span className={isChecked ? 'font-semibold text-black' : 'text-black'}>{opt}</span>
+            <span className={isChecked ? 'font-bold text-black' : 'text-black'}>{opt}</span>
           </span>
         );
       })}
@@ -163,69 +161,57 @@ export default function InquirySummaryModal({
           </div>
         </DialogHeader>
 
-        {/* A4 Paper Preview Surface (max-w-3xl ≈ 794px = A4 width at 96dpi) */}
+        {/* A4 Paper Preview Surface (12pt Times New Roman, black, 1.5 line spacing) */}
         <div className="rounded-xl border border-outline bg-surface-variant/40 p-4 sm:p-6">
           <div
             data-testid="a4-summary-sheet"
-            className="mx-auto w-full max-w-3xl bg-white text-black border border-neutral-300 shadow-sm overflow-hidden font-sans"
+            className="mx-auto w-full max-w-3xl bg-white text-black border border-black shadow-sm overflow-hidden"
+            style={{
+              fontFamily: '"Times New Roman", Times, serif',
+              fontSize: '12pt',
+              lineHeight: 1.5,
+              color: '#000000',
+            }}
           >
-            {/* Brand Dual-Tone Top Bar (Teal + Orange) */}
-            <div className="flex h-1.5 w-full" aria-hidden="true">
-              <div className="w-3/4 bg-primary" />
-              <div className="w-1/4 bg-orange-500" />
-            </div>
-
             <div className="p-6 sm:p-10 flex flex-col gap-5">
               {/* Formal Centered Header */}
-              <header className="text-center border-b-2 border-primary pb-3 flex flex-col gap-1">
-                <span className="text-xs font-bold uppercase tracking-widest text-orange-600">
+              <header className="text-center border-b-2 border-black pb-3 flex flex-col gap-1">
+                <span className="font-bold uppercase tracking-widest text-black">
                   Human Shelter Realty
                 </span>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-black tracking-tight uppercase">
+                <h2 className="font-bold text-black tracking-tight uppercase">
                   Property Inquiry Form &amp; Acknowledgment Slip
                 </h2>
               </header>
 
               {/* A. System / Intake Tracking Metadata */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-bold uppercase tracking-wide text-black bg-neutral-100 border border-black border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secA}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.ticketNo}
-                    </span>
-                    <span className="text-sm font-bold text-black tabular-nums">
-                      {intake.ticket_no}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.ticketNo}</span>
+                    <span className="font-bold text-black tabular-nums">{intake.ticket_no}</span>
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.submittedAt}
-                    </span>
-                    <span className="text-sm font-bold text-black tabular-nums">
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.submittedAt}</span>
+                    <span className="font-bold text-black tabular-nums">
                       {intake.submitted_datetime}
                     </span>
                   </div>
                   <div className="p-2.5 border-b border-black sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.source}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.source}</span>
                     <CheckboxGroup options={SOURCE_OPTIONS} selected={intake.source_channel} />
                   </div>
                   <div className="p-2.5 border-b border-black sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.assignedPrac}
-                    </span>
-                    <span className="text-sm font-bold text-black tabular-nums">
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.assignedPrac}</span>
+                    <span className="font-bold text-black tabular-nums">
                       {intake.assigned_practitioner}
                     </span>
                   </div>
                   <div className="p-2.5 sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.status}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.status}</span>
                     <CheckboxGroup options={STATUS_OPTIONS} selected={intake.inquiry_status} />
                   </div>
                 </div>
@@ -233,53 +219,39 @@ export default function InquirySummaryModal({
 
               {/* B. Client / Inquirer Details */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-bold uppercase tracking-wide text-black bg-neutral-100 border border-black border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secB}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.fullName}
-                    </span>
-                    <span className="text-sm font-bold text-black">{cli.full_name}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.fullName}</span>
+                    <span className="font-bold text-black">{cli.full_name}</span>
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.currentCity}
-                    </span>
-                    <span className="text-sm text-black">{cli.current_city}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.currentCity}</span>
+                    <span className="text-black">{cli.current_city}</span>
                   </div>
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.mobile}
-                    </span>
-                    <span className="text-sm text-black tabular-nums">{cli.mobile}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.mobile}</span>
+                    <span className="text-black tabular-nums">{cli.mobile}</span>
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.email}
-                    </span>
-                    <span className="text-sm text-black">{cli.email}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.email}</span>
+                    <span className="text-black">{cli.email}</span>
                   </div>
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.nationality}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.nationality}</span>
                     <CheckboxGroup options={NATIONALITY_OPTIONS} selected={cli.nationality} />
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.civilStatus}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.civilStatus}</span>
                     <CheckboxGroup options={CIVIL_STATUS_OPTIONS} selected={cli.civil_status} />
                   </div>
                   <div className="p-2.5 sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.buyerClass}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.buyerClass}</span>
                     <CheckboxGroup
                       options={BUYER_CLASS_OPTIONS}
-                      selected={cli.buyer_classification}
+                      selected={cli.buyer_classification || cli.buyer_class}
                     />
                   </div>
                 </div>
@@ -287,75 +259,57 @@ export default function InquirySummaryModal({
 
               {/* C. Specific Property & Transaction Details */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-bold uppercase tracking-wide text-black bg-neutral-100 border border-black border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secC}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.targetProp}
-                    </span>
-                    <span className="text-sm font-bold text-black">{prop.target_reference}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.targetProp}</span>
+                    <span className="font-bold text-black">{prop.target_reference}</span>
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.propLocation}
-                    </span>
-                    <span className="text-sm text-black">{prop.location}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.propLocation}</span>
+                    <span className="text-black">{prop.location}</span>
                   </div>
                   <div className="p-2.5 border-b sm:border-r border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.specs}
-                    </span>
-                    <span className="text-sm text-black tabular-nums">{prop.preferred_specs}</span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.specs}</span>
+                    <span className="text-black tabular-nums">{prop.preferred_specs}</span>
                   </div>
                   <div className="p-2.5 border-b border-black flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.budget}
-                    </span>
-                    <span className="text-sm font-bold text-black tabular-nums">
-                      {prop.budget_range}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.budget}</span>
+                    <span className="font-bold text-black tabular-nums">{prop.budget_range}</span>
                   </div>
                   <div className="p-2.5 border-b border-black sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.nature}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.nature}</span>
                     <CheckboxGroup options={NATURE_OPTIONS} selected={prop.nature_of_inquiry} />
                   </div>
                   <div className="p-2.5 border-b border-black sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.timeline}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.timeline}</span>
                     <CheckboxGroup options={TIMELINE_OPTIONS} selected={prop.purchase_timeline} />
                   </div>
                   <div className="p-2.5 border-b border-black sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.financing}
-                    </span>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.financing}</span>
                     <CheckboxGroup options={FINANCING_OPTIONS} selected={prop.financing_mode} />
                   </div>
                   <div className="p-2.5 sm:col-span-2 flex flex-col gap-0.5">
-                    <span className="text-xs font-bold uppercase text-black">
-                      {FORM_TEXT.message}
-                    </span>
-                    <p className="text-sm text-black leading-relaxed">{prop.client_message}</p>
+                    <span className="font-bold uppercase text-black">{FORM_TEXT.message}</span>
+                    <p className="text-black">{prop.client_message}</p>
                   </div>
                 </div>
               </section>
 
               {/* D. Compliance & Acknowledgment (Mandatory Under PH Law) */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-bold uppercase tracking-wide text-black bg-neutral-100 border border-black border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secD}
                 </h3>
-                <div className="border border-black p-3 text-xs text-black leading-relaxed">
+                <div className="border border-black p-3 text-black">
                   <p className="flex items-start gap-2">
                     <span
-                      className="size-3.5 mt-0.5 border border-orange-600 bg-orange-500 inline-flex items-center justify-center shrink-0"
+                      className="size-4 mt-1 border border-black bg-black inline-flex items-center justify-center shrink-0"
                       aria-hidden="true"
                     >
-                      <Check className="size-2.5 text-white stroke-[3]" />
+                      <Check className="size-3 text-white stroke-[3]" />
                     </span>
                     <span>
                       <strong>Data Privacy Consent (RA 10173):</strong> I agree to the collection
@@ -368,28 +322,28 @@ export default function InquirySummaryModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black border-t-0 divide-y sm:divide-y-0 sm:divide-x divide-black">
                   <div className="p-3.5 flex flex-col justify-between gap-7 text-center">
-                    <span className="text-xs font-bold uppercase tracking-wide text-primary">
+                    <span className="font-bold uppercase tracking-wide text-black">
                       {FORM_TEXT.clientConfirm}
                     </span>
                     <div className="flex flex-col gap-1">
-                      <div className="border-t border-black pt-1 text-xs font-bold text-black">
+                      <div className="border-t border-black pt-1 font-bold text-black">
                         {cli.full_name}
                       </div>
-                      <span className="text-xs text-black tabular-nums">
+                      <span className="text-black tabular-nums">
                         {comp.client_confirmation}
                       </span>
                     </div>
                   </div>
 
                   <div className="p-3.5 flex flex-col justify-between gap-7 text-center">
-                    <span className="text-xs font-bold uppercase tracking-wide text-primary">
+                    <span className="font-bold uppercase tracking-wide text-black">
                       {FORM_TEXT.brokerReceipt}
                     </span>
                     <div className="flex flex-col gap-1">
-                      <div className="border-t border-black pt-1 text-xs font-bold text-black">
+                      <div className="border-t border-black pt-1 font-bold text-black">
                         {comp.received_by}
                       </div>
-                      <span className="text-xs text-black tabular-nums">
+                      <span className="text-black tabular-nums">
                         Date &amp; Time Received: {comp.received_datetime}
                       </span>
                     </div>
