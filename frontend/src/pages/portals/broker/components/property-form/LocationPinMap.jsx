@@ -26,9 +26,18 @@ const CATEGORY_DOT_PATHS = {
   custom: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
 };
 
-function buildCategoryDotSvg(category) {
+function buildCategoryDotSvg(category, isFocused = false) {
   const fill = category === 'property' ? '#0F766E' : getNearbyCategoryMeta(category).pinColor;
   const glyph = CATEGORY_DOT_PATHS[category] || CATEGORY_DOT_PATHS.custom;
+  if (isFocused) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+      <circle cx="18" cy="18" r="16" fill="#FF8559" fill-opacity="0.22" stroke="#FF8559" stroke-width="2.5"/>
+      <circle cx="18" cy="18" r="12" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>
+      <g transform="translate(11 11) scale(0.5833)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        ${glyph}
+      </g>
+    </svg>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
     <circle cx="14" cy="14" r="12.5" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>
     <g transform="translate(7 7) scale(0.5833)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -345,37 +354,57 @@ export default function LocationPinMap({
       (p) => !isNaN(Number(p.lat)) && !isNaN(Number(p.lng))
     );
 
+    const focusedPins = (focusTarget?.pins || []).filter(
+      (p) => !isNaN(Number(p.lat)) && !isNaN(Number(p.lng))
+    );
+    const isPinFocused = (pin) =>
+      focusedPins.some(
+        (fp) =>
+          Math.abs(Number(fp.lat) - Number(pin.lat)) < 1e-5 &&
+          Math.abs(Number(fp.lng) - Number(pin.lng)) < 1e-5
+      );
+
     if (modeRef.current === 'google' && window.google?.maps) {
       validPins.forEach((pin) => {
-        const svg = buildCategoryDotSvg(pin.category);
+        const focused = isPinFocused(pin);
+        const size = focused ? 36 : 28;
+        const half = size / 2;
+        const svg = buildCategoryDotSvg(pin.category, focused);
         const gm = new window.google.maps.Marker({
           position: { lat: Number(pin.lat), lng: Number(pin.lng) },
           map,
           title: pin.label || pin.category,
+          zIndex: focused ? 20 : 10,
           icon: {
             url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
-            scaledSize: new window.google.maps.Size(28, 28),
-            anchor: new window.google.maps.Point(14, 14),
+            scaledSize: new window.google.maps.Size(size, size),
+            anchor: new window.google.maps.Point(half, half),
           },
         });
         extraMarkersRef.current.push(gm);
       });
     } else if (modeRef.current === 'leaflet') {
       validPins.forEach((pin) => {
-        const svg = buildCategoryDotSvg(pin.category);
+        const focused = isPinFocused(pin);
+        const size = focused ? 36 : 28;
+        const half = size / 2;
+        const svg = buildCategoryDotSvg(pin.category, focused);
         const icon = L.divIcon({
-          html: `<div class="size-7 flex items-center justify-center drop-shadow-sm transition-transform duration-150 hover:scale-110">${svg}</div>`,
+          html: `<div class="flex items-center justify-center drop-shadow-sm transition-transform duration-150 hover:scale-110" style="width:${size}px;height:${size}px">${svg}</div>`,
           className: 'location-pin-category-dot',
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
+          iconSize: [size, size],
+          iconAnchor: [half, half],
         });
-        const cm = L.marker([Number(pin.lat), Number(pin.lng)], { icon })
+        const cm = L.marker([Number(pin.lat), Number(pin.lng)], {
+          icon,
+          zIndexOffset: focused ? 500 : 0,
+        })
           .bindTooltip(pin.label || pin.category, { direction: 'top', offset: [0, -10] })
           .addTo(map);
         extraMarkersRef.current.push(cm);
       });
     }
-  }, [extraPins, lat, lng]);
+  }, [extraPins, focusTarget, lat, lng]);
 
   // Focus & position map when a nearby category or place is selected
   useEffect(() => {

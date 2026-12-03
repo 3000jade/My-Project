@@ -106,6 +106,7 @@ export default function ListingStepLocation({
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [editingPlace, setEditingPlace] = useState(null);
   const [mapFocusTarget, setMapFocusTarget] = useState(null);
+  const [activeFocusKey, setActiveFocusKey] = useState(null);
   const mapContainerRef = useRef(null);
   const focusNonceRef = useRef(0);
   const isCondoType = isStrataFamily(formData.property_type);
@@ -117,7 +118,7 @@ export default function ListingStepLocation({
   const nearbyItems = normalizeNearbyPlaceItems(formData.nearbyPlacesItems);
   const groupedNearby = groupNearbyPlaceItems(nearbyItems);
 
-  const handleFocusPinsOnMap = (items) => {
+  const handleFocusPinsOnMap = (items, focusKey = null) => {
     const pins = (items || [])
       .filter(
         (item) =>
@@ -128,6 +129,7 @@ export default function ListingStepLocation({
       )
       .map((item) => ({ lat: Number(item.lat), lng: Number(item.lng) }));
     focusNonceRef.current += 1;
+    setActiveFocusKey(focusKey);
     setMapFocusTarget({ pins, nonce: focusNonceRef.current });
     mapContainerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   };
@@ -430,7 +432,12 @@ export default function ListingStepLocation({
             {/* Isolated Map Container (z-index: 0 per DESIGN.md) */}
             <div
               ref={mapContainerRef}
-              className="rounded-xl overflow-hidden border border-[#E2E8F0] isolate z-0 relative"
+              className={cn(
+                'rounded-xl overflow-hidden border isolate z-0 relative transition-colors',
+                activeFocusKey
+                  ? 'border-accent ring-2 ring-accent/40'
+                  : 'border-[#E2E8F0]'
+              )}
             >
               <div
                 aria-live="polite"
@@ -598,9 +605,15 @@ export default function ListingStepLocation({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => handleFocusPinsOnMap(group.items)}
+                        aria-pressed={activeFocusKey === `cat:${group.value}`}
+                        onClick={() => handleFocusPinsOnMap(group.items, `cat:${group.value}`)}
                         title={`Position map on ${group.groupLabel}`}
-                        className="h-auto px-1.5 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant hover:text-primary"
+                        className={cn(
+                          'h-auto px-2 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider rounded-md border',
+                          activeFocusKey === `cat:${group.value}`
+                            ? 'border-accent bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent'
+                            : 'border-transparent text-on-surface-variant hover:text-primary'
+                        )}
                       >
                         <span
                           className={cn(
@@ -623,16 +636,29 @@ export default function ListingStepLocation({
                         return (
                           <div
                             key={place.id}
-                            className="rounded-lg border border-outline bg-surface p-4 flex flex-wrap items-center justify-between gap-4"
+                            className={cn(
+                              'rounded-lg border p-4 flex flex-wrap items-center justify-between gap-4 transition-colors',
+                              activeFocusKey === `place:${place.id}`
+                                ? 'border-accent bg-accent/10 ring-1 ring-accent'
+                                : 'border-outline bg-surface'
+                            )}
                           >
                             <Button
                               type="button"
                               variant="ghost"
-                              onClick={() => handleFocusPinsOnMap([place])}
+                              aria-pressed={activeFocusKey === `place:${place.id}`}
+                              onClick={() => handleFocusPinsOnMap([place], `place:${place.id}`)}
                               title={`Position map on ${place.name}`}
                               className="min-w-0 flex-1 h-auto p-0 flex flex-col items-start justify-start gap-1 text-left font-normal hover:bg-transparent group"
                             >
-                              <span className="text-sm font-semibold text-on-surface group-hover:text-primary truncate max-w-full">
+                              <span
+                                className={cn(
+                                  'text-sm font-semibold truncate max-w-full',
+                                  activeFocusKey === `place:${place.id}`
+                                    ? 'text-accent'
+                                    : 'text-on-surface group-hover:text-primary'
+                                )}
+                              >
                                 {place.name}
                               </span>
                               <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant tabular-nums">

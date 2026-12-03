@@ -548,6 +548,7 @@ export default function PropertyListingView() {
   }, [custom.nearbyPlacesPins, custom.nearbyPlacesItems]);
 
   const [selectedNearbyCategory, setSelectedNearbyCategory] = useState('ALL');
+  const [selectedNearbyPlaceId, setSelectedNearbyPlaceId] = useState(null);
   const [nearbyFocusTarget, setNearbyFocusTarget] = useState(null);
 
   const visibleNearbyGroups = useMemo(() => {
@@ -562,6 +563,7 @@ export default function PropertyListingView() {
 
   const handleNearbyCategoryChange = (nextCategory) => {
     setSelectedNearbyCategory(nextCategory);
+    setSelectedNearbyPlaceId(null);
     if (nextCategory === 'ALL') {
       setNearbyFocusTarget({ pins: [], nonce: Date.now() });
       return;
@@ -576,6 +578,7 @@ export default function PropertyListingView() {
   };
 
   const handleFocusNearbyPlace = (place) => {
+    setSelectedNearbyPlaceId(place?.id || place?.name || null);
     if (place?.lat == null || place?.lng == null) return;
     setNearbyFocusTarget({
       pins: [{ lat: place.lat, lng: place.lng }],
@@ -1280,7 +1283,11 @@ export default function PropertyListingView() {
                   <CardContent className="p-6 pt-4 border-t border-outline flex flex-col gap-4">
                     {/* 1. Map at the Top */}
                     <div
-                      className="relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border border-outline bg-surface-variant"
+                      className={`relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border bg-surface-variant transition-colors ${
+                        nearbyFocusTarget?.pins?.length > 0
+                          ? 'border-accent ring-2 ring-accent/40'
+                          : 'border-outline'
+                      }`}
                       data-lenis-prevent="true"
                     >
                       <LocationPinMap
@@ -1341,8 +1348,13 @@ export default function PropertyListingView() {
                                 type="button"
                                 variant="ghost"
                                 size="sm"
+                                aria-pressed={selectedNearbyCategory === group.value}
                                 onClick={() => handleNearbyCategoryChange(group.value)}
-                                className="w-fit h-auto px-1.5 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant hover:text-primary"
+                                className={`w-fit h-auto px-2 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider rounded-md border ${
+                                  selectedNearbyCategory === group.value
+                                    ? 'border-accent bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent'
+                                    : 'border-transparent text-on-surface-variant hover:text-primary'
+                                }`}
                               >
                                 <span
                                   className={`size-6 rounded-md border inline-flex items-center justify-center shrink-0 ${group.badgeClass}`}
@@ -1354,15 +1366,26 @@ export default function PropertyListingView() {
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 {group.items.map((place) => {
                                   const ModeIcon = place.travelMode === 'walk' ? Footprints : Car;
+                                  const placeKey = place.id || place.name;
+                                  const isPlaceActive = selectedNearbyPlaceId === placeKey;
                                   return (
                                     <Button
-                                      key={place.id}
+                                      key={placeKey}
                                       type="button"
                                       variant="outline"
+                                      aria-pressed={isPlaceActive}
                                       onClick={() => handleFocusNearbyPlace(place)}
-                                      className="h-auto p-4 rounded-lg bg-surface-variant/60 border border-outline hover:border-primary/60 flex items-center justify-between gap-2 normal-case tracking-normal font-normal text-left"
+                                      className={`h-auto p-4 rounded-lg border flex items-center justify-between gap-2 normal-case tracking-normal font-normal text-left transition-colors ${
+                                        isPlaceActive
+                                          ? 'border-accent bg-accent/10 ring-1 ring-accent hover:bg-accent/15'
+                                          : 'bg-surface-variant/60 border-outline hover:border-primary/60'
+                                      }`}
                                     >
-                                      <span className="text-sm font-semibold text-on-surface truncate">
+                                      <span
+                                        className={`text-sm font-semibold truncate ${
+                                          isPlaceActive ? 'text-accent' : 'text-on-surface'
+                                        }`}
+                                      >
                                         {place.name}
                                       </span>
                                       <div className="flex items-center gap-2 shrink-0 text-xs tabular-nums">
