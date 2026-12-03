@@ -49,35 +49,80 @@ export function getFinancingPreset(type) {
 export function createDefaultFinancingPlan(type) {
   const preset = getFinancingPreset(type);
   return {
+    id: `${preset.type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     type: preset.type,
     label: preset.label,
     downpaymentPercent: preset.defaultDownpaymentPercent,
+    downpaymentAmount: '',
     downpaymentTerm: '',
+    loanableAmount: '',
     interestRate: preset.defaultInterestRate,
     termYears: preset.defaultTermYears,
+    monthlyAmortization: '',
+    isManual: true,
+  };
+}
+
+export function createManualFinancingRow(overrides = {}) {
+  return {
+    id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: 'custom',
+    label: '',
+    downpaymentAmount: '',
+    downpaymentTerm: '',
+    loanableAmount: '',
+    interestRate: '',
+    termYears: '',
+    monthlyAmortization: '',
+    isManual: true,
+    ...overrides,
   };
 }
 
 export function normalizeFinancingPlans(rawPlans) {
   if (!Array.isArray(rawPlans)) return [];
-  const seen = new Set();
   const normalized = [];
-  for (const plan of rawPlans) {
-    if (!plan || typeof plan !== 'object' || !plan.type || seen.has(plan.type)) continue;
-    seen.add(plan.type);
+  rawPlans.forEach((plan, idx) => {
+    if (!plan || typeof plan !== 'object') return;
+    const isManual =
+      Boolean(plan.isManual) ||
+      plan.downpaymentAmount !== undefined ||
+      plan.loanableAmount !== undefined ||
+      plan.monthlyAmortization !== undefined;
+
+    if (isManual) {
+      normalized.push({
+        id: String(plan.id || `${plan.type || 'plan'}-${idx}`),
+        type: plan.type || 'custom',
+        label: String(plan.label || '').trim() || `Financing Option ${idx + 1}`,
+        downpaymentAmount: plan.downpaymentAmount ?? '',
+        downpaymentPercent: plan.downpaymentPercent ?? '',
+        downpaymentTerm: typeof plan.downpaymentTerm === 'string' ? plan.downpaymentTerm : '',
+        loanableAmount: plan.loanableAmount ?? '',
+        interestRate: plan.interestRate ?? '',
+        termYears: plan.termYears ?? '',
+        monthlyAmortization: plan.monthlyAmortization ?? '',
+        isManual: true,
+      });
+      return;
+    }
+
+    if (!plan.type) return;
     const preset = getFinancingPreset(plan.type);
     const dp = Number(plan.downpaymentPercent);
     const rate = Number(plan.interestRate);
     const years = Number(plan.termYears);
     normalized.push({
+      id: String(plan.id || `${preset.type}-${idx}`),
       type: preset.type,
       label: plan.label || preset.label,
       downpaymentPercent: Number.isFinite(dp) ? Math.min(100, Math.max(0, dp)) : preset.defaultDownpaymentPercent,
       downpaymentTerm: typeof plan.downpaymentTerm === 'string' ? plan.downpaymentTerm : '',
       interestRate: Number.isFinite(rate) && rate >= 0 ? rate : preset.defaultInterestRate,
       termYears: Number.isFinite(years) && years > 0 ? Math.min(preset.maxTermYears, Math.round(years)) : preset.defaultTermYears,
+      isManual: false,
     });
-  }
+  });
   return normalized;
 }
 

@@ -45,7 +45,7 @@ import PublicAgentProfileModal from '../../components/ui/modals/PublicAgentProfi
 import ShareListingModal from '../../components/ui/modals/ShareListingModal';
 import PropertyAmortizationPanel from '../../components/ui/sections/PropertyAmortizationPanel';
 import LocationPinMap from '../portals/broker/components/property-form/LocationPinMap';
-import { calculateAmortization, normalizeFinancingPlans } from '../../lib/amortization';
+import { calculateAmortization, normalizeFinancingPlans, parseNumericAmount } from '../../lib/amortization';
 import { groupNearbyPlaceItems } from '../../lib/nearbyPlaces';
 import {
   CommuteAnalysisCard,
@@ -745,22 +745,26 @@ export default function PropertyListingView() {
     rawPrice > 0
   );
 
+  const hasManualFinancing = financingPlans.some((p) => p.isManual);
+
   const lowestMonthlyPlan = useMemo(() => {
-    if (financingPlans.length === 0 || rawPrice <= 0) return null;
+    if (financingPlans.length === 0 || (!hasManualFinancing && rawPrice <= 0)) return null;
     let best = null;
     for (const plan of financingPlans) {
-      const amount = calculateAmortization({
-        price: rawPrice,
-        downpaymentPercent: plan.downpaymentPercent,
-        interestRate: plan.interestRate,
-        termYears: plan.termYears,
-      }).monthlyAmortization;
+      const amount = plan.isManual
+        ? parseNumericAmount(plan.monthlyAmortization)
+        : calculateAmortization({
+            price: rawPrice,
+            downpaymentPercent: plan.downpaymentPercent,
+            interestRate: plan.interestRate,
+            termYears: plan.termYears,
+          }).monthlyAmortization;
       if (amount > 0 && (!best || amount < best.amount)) {
         best = { amount, plan };
       }
     }
     return best;
-  }, [financingPlans, rawPrice]);
+  }, [financingPlans, hasManualFinancing, rawPrice]);
 
   const navItems = useMemo(() => {
     const items = [
@@ -771,7 +775,9 @@ export default function PropertyListingView() {
     if (floorPlanItems.length > 0) items.push({ id: 'sec-floorplan', label: 'Floor Plan' });
     if (featureSections.length > 0) items.push({ id: 'sec-features', label: 'Features' });
     items.push({ id: 'sec-location', label: 'Location & Map' });
-    if (financingPlans.length > 0 && rawPrice > 0) items.push({ id: 'sec-amortization', label: 'Amortization' });
+    if (financingPlans.length > 0 && (rawPrice > 0 || hasManualFinancing)) {
+      items.push({ id: 'sec-amortization', label: 'Amortization' });
+    }
     items.push({ id: 'sec-agent', label: 'Agent' });
     if (hasPaymentContent) items.push({ id: 'sec-payment', label: 'Pricing & Banks' });
     if (credentialRows.length > 0 || cleanDeveloperDescription) items.push({ id: 'sec-credentials', label: 'Legal Details' });
@@ -1360,7 +1366,7 @@ export default function PropertyListingView() {
                 </Card>
               </section>
 
-              {financingPlans.length > 0 && rawPrice > 0 && (
+              {financingPlans.length > 0 && (rawPrice > 0 || hasManualFinancing) && (
                 <section id="sec-amortization" className="scroll-mt-44">
                   <Card className="bg-surface border-outline rounded-xl shadow-xs">
                     <CardHeader className="p-6 pb-4">

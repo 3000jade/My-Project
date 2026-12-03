@@ -17,11 +17,11 @@ import {
   BadgeCheck,
   Upload,
   Trash2,
+  Plus,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import {
@@ -31,10 +31,8 @@ import {
   InputGroupText,
 } from '@/components/ui/input-group';
 import {
-  FINANCING_PLAN_PRESETS,
   DOWNPAYMENT_TERM_OPTIONS,
-  calculateAmortization,
-  createDefaultFinancingPlan,
+  createManualFinancingRow,
 } from '@/lib/amortization';
 import { COMMON_PROPERTY_TYPES } from './propertyTypeConfig';
 import FormSelect from './FormSelect';
@@ -150,24 +148,23 @@ export default function ListingStepIdentityPricing({
     ? formData.financingPlans
     : [];
 
-  const handleToggleFinancingPlan = (planType, enabled) => {
-    if (enabled) {
-      if (financingPlans.some((p) => p.type === planType)) return;
-      updateField({
-        financingPlans: [...financingPlans, createDefaultFinancingPlan(planType)],
-      });
-    } else {
-      updateField({
-        financingPlans: financingPlans.filter((p) => p.type !== planType),
-      });
-    }
+  const handleAddFinancingRow = () => {
+    updateField({
+      financingPlans: [...financingPlans, createManualFinancingRow()],
+    });
   };
 
-  const handleUpdateFinancingPlan = (planType, patch) => {
+  const handleUpdateFinancingRow = (rowIndex, patch) => {
     updateField({
-      financingPlans: financingPlans.map((p) =>
-        p.type === planType ? { ...p, ...patch } : p
+      financingPlans: financingPlans.map((row, idx) =>
+        idx === rowIndex ? { ...row, isManual: true, ...patch } : row
       ),
+    });
+  };
+
+  const handleRemoveFinancingRow = (rowIndex) => {
+    updateField({
+      financingPlans: financingPlans.filter((_, idx) => idx !== rowIndex),
     });
   };
 
@@ -539,201 +536,197 @@ export default function ListingStepIdentityPricing({
               )}
             </Field>
 
-            {/* Financing Plans & Amortization */}
+            {/* Manual Financing Plans & Amortization Rows */}
             <div className="flex flex-col gap-4 pt-2">
-              <div className="flex items-center gap-2">
-                <div className="size-8 rounded-lg bg-tertiary-container text-primary flex items-center justify-center shrink-0">
-                  <Calculator className="size-4" aria-hidden="true" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <div className="size-8 rounded-lg bg-tertiary-container text-primary flex items-center justify-center shrink-0">
+                    <Calculator className="size-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-on-surface">
+                      Financing Plans &amp; Amortization
+                    </p>
+                    <p className="text-xs text-on-surface-variant">
+                      Add one or more manual financing rows. Values are shown exactly as entered on the public listing.
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-on-surface">
-                    Financing Plans &amp; Amortization
-                  </p>
-                  <p className="text-xs text-on-surface-variant">
-                    Turn on the payment options buyers can use. Monthly amortization updates automatically from the selling price.
-                  </p>
-                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddFinancingRow}
+                  className="min-h-10 px-3.5"
+                >
+                  <Plus data-icon="inline-start" />
+                  <span>Add Financing Row</span>
+                </Button>
               </div>
 
-              <div className="flex flex-col gap-4">
-                {FINANCING_PLAN_PRESETS.map((preset) => {
-                  const activePlan = financingPlans.find((p) => p.type === preset.type);
-                  const isEnabled = Boolean(activePlan);
-                  const calc = activePlan
-                    ? calculateAmortization({
-                        price: formData.price,
-                        downpaymentPercent: activePlan.downpaymentPercent,
-                        interestRate: activePlan.interestRate,
-                        termYears: activePlan.termYears,
-                      })
-                    : null;
-
-                  return (
+              {financingPlans.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-outline bg-surface-variant/40 p-5 text-center flex flex-col items-center gap-2">
+                  <p className="text-sm text-on-surface-variant">
+                    No financing rows added yet. Click &ldquo;Add Financing Row&rdquo; to enter Bank Financing, Pag-IBIG, In-House, or custom payment terms.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4" data-testid="manual-financing-rows">
+                  {financingPlans.map((row, idx) => (
                     <div
-                      key={preset.type}
-                      className={cn(
-                        'rounded-xl border transition-colors',
-                        isEnabled
-                          ? 'border-primary/40 bg-surface'
-                          : 'border-outline bg-surface-variant/60'
-                      )}
+                      key={row.id || `financing-row-${idx}`}
+                      className="rounded-xl border border-outline bg-surface p-4 flex flex-col gap-4"
+                      data-testid={`financing-row-${idx}`}
                     >
-                      <div className="px-4 py-4 flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                          <label
-                            htmlFor={`financing-toggle-${preset.type}`}
-                            className="text-sm font-semibold text-on-surface cursor-pointer block"
-                          >
-                            {preset.label}
-                          </label>
-                          <p className="text-xs text-on-surface-variant">
-                            Default: {preset.defaultDownpaymentPercent}% down, {preset.defaultInterestRate}% interest, {preset.defaultTermYears} yrs
-                          </p>
-                        </div>
-                        <Switch
-                          id={`financing-toggle-${preset.type}`}
-                          checked={isEnabled}
-                          onCheckedChange={(checked) =>
-                            handleToggleFinancingPlan(preset.type, Boolean(checked))
-                          }
-                          aria-label={`Enable ${preset.label}`}
-                        />
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                          Financing Option {idx + 1}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveFinancingRow(idx)}
+                          aria-label={`Remove financing row ${idx + 1}`}
+                          className="min-h-9 px-2.5 text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                          <span>Remove</span>
+                        </Button>
                       </div>
 
-                      {isEnabled && activePlan && (
-                        <>
-                          <Separator className="bg-outline" />
-                          <div className="p-4 flex flex-col gap-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                              <Field>
-                                <FieldLabel
-                                  htmlFor={`${preset.type}-dp`}
-                                  className="text-xs font-semibold text-on-surface"
-                                >
-                                  Downpayment (%)
-                                </FieldLabel>
-                                <Input
-                                  id={`${preset.type}-dp`}
-                                  type="number"
-                                  min={0}
-                                  max={100}
-                                  step={1}
-                                  value={activePlan.downpaymentPercent}
-                                  onChange={(e) =>
-                                    handleUpdateFinancingPlan(preset.type, {
-                                      downpaymentPercent: e.target.value === '' ? '' : Number(e.target.value),
-                                    })
-                                  }
-                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
-                                />
-                              </Field>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <Field className="sm:col-span-2">
+                          <FieldLabel
+                            htmlFor={`fin-label-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Financing Plan Name
+                          </FieldLabel>
+                          <Input
+                            id={`fin-label-${idx}`}
+                            value={row.label || ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { label: e.target.value })
+                            }
+                            placeholder="e.g. Bank Financing, Pag-IBIG, In-House"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm"
+                          />
+                        </Field>
 
-                              <Field>
-                                <FieldLabel
-                                  htmlFor={`${preset.type}-rate`}
-                                  className="text-xs font-semibold text-on-surface"
-                                >
-                                  Interest Rate (% / yr)
-                                </FieldLabel>
-                                <Input
-                                  id={`${preset.type}-rate`}
-                                  type="number"
-                                  min={0}
-                                  max={30}
-                                  step={0.25}
-                                  value={activePlan.interestRate}
-                                  onChange={(e) =>
-                                    handleUpdateFinancingPlan(preset.type, {
-                                      interestRate: e.target.value === '' ? '' : Number(e.target.value),
-                                    })
-                                  }
-                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
-                                />
-                              </Field>
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-dp-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Downpayment
+                          </FieldLabel>
+                          <Input
+                            id={`fin-dp-${idx}`}
+                            value={row.downpaymentAmount ?? ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { downpaymentAmount: e.target.value })
+                            }
+                            placeholder="e.g. ₱600,000 or 20%"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                          />
+                        </Field>
 
-                              <Field>
-                                <FieldLabel
-                                  htmlFor={`${preset.type}-years`}
-                                  className="text-xs font-semibold text-on-surface"
-                                >
-                                  Loan Term (Years)
-                                </FieldLabel>
-                                <Input
-                                  id={`${preset.type}-years`}
-                                  type="number"
-                                  min={1}
-                                  max={preset.maxTermYears}
-                                  step={1}
-                                  value={activePlan.termYears}
-                                  onChange={(e) =>
-                                    handleUpdateFinancingPlan(preset.type, {
-                                      termYears: e.target.value === '' ? '' : Number(e.target.value),
-                                    })
-                                  }
-                                  className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
-                                />
-                              </Field>
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-dp-term-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Downpayment Term
+                          </FieldLabel>
+                          <FormSelect
+                            id={`fin-dp-term-${idx}`}
+                            value={row.downpaymentTerm || ''}
+                            options={DOWNPAYMENT_TERM_OPTIONS}
+                            placeholder="Optional"
+                            allowClear
+                            onValueChange={(val) =>
+                              handleUpdateFinancingRow(idx, { downpaymentTerm: val })
+                            }
+                          />
+                        </Field>
 
-                              <Field>
-                                <FieldLabel
-                                  htmlFor={`${preset.type}-dp-term`}
-                                  className="text-xs font-semibold text-on-surface"
-                                >
-                                  Downpayment Term
-                                </FieldLabel>
-                                <FormSelect
-                                  id={`${preset.type}-dp-term`}
-                                  value={activePlan.downpaymentTerm || ''}
-                                  options={DOWNPAYMENT_TERM_OPTIONS}
-                                  placeholder="Optional"
-                                  allowClear
-                                  onValueChange={(val) =>
-                                    handleUpdateFinancingPlan(preset.type, { downpaymentTerm: val })
-                                  }
-                                />
-                              </Field>
-                            </div>
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-loanable-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Loanable Amount
+                          </FieldLabel>
+                          <Input
+                            id={`fin-loanable-${idx}`}
+                            value={row.loanableAmount ?? ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { loanableAmount: e.target.value })
+                            }
+                            placeholder="e.g. ₱2,400,000"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                          />
+                        </Field>
 
-                            {/* Live Amortization Preview Strip */}
-                            <div className="rounded-lg bg-surface-variant border border-outline p-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                              <div>
-                                <span className="text-xs font-medium text-on-surface-variant block">
-                                  Downpayment
-                                </span>
-                                <span className="text-sm font-semibold text-on-surface tabular-nums">
-                                  {calc && calc.sellingPrice > 0
-                                    ? `₱${calc.downpaymentAmount.toLocaleString('en-PH')}`
-                                    : 'Enter selling price'}
-                                </span>
-                              </div>
-                              <div>
-                                <span className="text-xs font-medium text-on-surface-variant block">
-                                  Loanable Amount
-                                </span>
-                                <span className="text-sm font-semibold text-on-surface tabular-nums">
-                                  {calc && calc.sellingPrice > 0
-                                    ? `₱${calc.loanableAmount.toLocaleString('en-PH')}`
-                                    : '—'}
-                                </span>
-                              </div>
-                              <div>
-                                <span className="text-xs font-medium text-on-surface-variant block">
-                                  Est. Monthly Amortization
-                                </span>
-                                <span className="text-base font-bold text-primary tabular-nums">
-                                  {calc && calc.monthlyAmortization > 0
-                                    ? `₱${calc.monthlyAmortization.toLocaleString('en-PH')} / mo`
-                                    : '—'}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                        </>
-                      )}
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-rate-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Interest Rate (% / yr)
+                          </FieldLabel>
+                          <Input
+                            id={`fin-rate-${idx}`}
+                            value={row.interestRate ?? ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { interestRate: e.target.value })
+                            }
+                            placeholder="e.g. 7.5%"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                          />
+                        </Field>
+
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-term-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Loan Term (Years)
+                          </FieldLabel>
+                          <Input
+                            id={`fin-term-${idx}`}
+                            value={row.termYears ?? ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { termYears: e.target.value })
+                            }
+                            placeholder="e.g. 15"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                          />
+                        </Field>
+
+                        <Field>
+                          <FieldLabel
+                            htmlFor={`fin-monthly-${idx}`}
+                            className="text-xs font-semibold text-on-surface"
+                          >
+                            Monthly Amortization
+                          </FieldLabel>
+                          <Input
+                            id={`fin-monthly-${idx}`}
+                            value={row.monthlyAmortization ?? ''}
+                            onChange={(e) =>
+                              handleUpdateFinancingRow(idx, { monthlyAmortization: e.target.value })
+                            }
+                            placeholder="e.g. ₱22,248 / mo"
+                            className="h-11 bg-surface border-outline rounded-lg text-sm tabular-nums"
+                          />
+                        </Field>
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </FieldGroup>
         </CardContent>

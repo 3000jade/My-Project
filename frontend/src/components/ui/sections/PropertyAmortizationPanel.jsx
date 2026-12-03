@@ -159,6 +159,22 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
   );
 }
 
+function formatManualValue(value, fallback = '—') {
+  if (value === null || value === undefined || String(value).trim() === '') return fallback;
+  return String(value).trim();
+}
+
+function formatManualCurrency(value) {
+  const raw = formatManualValue(value, '');
+  if (!raw) return '—';
+  if (/^[₱$]|PHP|%/i.test(raw)) return raw;
+  const num = Number(raw.replace(/,/g, ''));
+  if (Number.isFinite(num) && num > 0) {
+    return `₱${Math.round(num).toLocaleString('en-PH')}`;
+  }
+  return raw;
+}
+
 export default function PropertyAmortizationPanel({
   financingPlans = [],
   sellingPrice = 0,
@@ -167,10 +183,12 @@ export default function PropertyAmortizationPanel({
 }) {
   const plans = useMemo(() => normalizeFinancingPlans(financingPlans), [financingPlans]);
   const [internalTab, setInternalTab] = useState(null);
+  const hasManualPlans = plans.some((p) => p.isManual);
 
   const planDefaults = useMemo(() => {
     const map = {};
     for (const plan of plans) {
+      if (plan.isManual) continue;
       map[plan.type] = calculateAmortization({
         price: sellingPrice,
         downpaymentPercent: plan.downpaymentPercent,
@@ -181,7 +199,72 @@ export default function PropertyAmortizationPanel({
     return map;
   }, [plans, sellingPrice]);
 
-  if (plans.length === 0 || Number(sellingPrice) <= 0) {
+  if (plans.length === 0) return null;
+
+  if (hasManualPlans) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="public-manual-financing-list">
+        {plans.map((plan, idx) => (
+          <div
+            key={plan.id || `public-plan-${idx}`}
+            className="rounded-xl border border-outline bg-surface p-4 flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-outline">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h4 className="text-base font-bold text-on-surface">{plan.label}</h4>
+                {plan.downpaymentTerm && (
+                  <Badge variant="outline" className="text-xs">
+                    DP Term: {plan.downpaymentTerm}
+                  </Badge>
+                )}
+              </div>
+              <div className="text-right">
+                <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant block">
+                  Monthly Amortization
+                </span>
+                <span className="text-lg font-bold text-primary tabular-nums">
+                  {formatManualCurrency(plan.monthlyAmortization)}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+              <div className="rounded-lg border border-outline bg-background p-3">
+                <span className="text-xs text-on-surface-variant block">Downpayment</span>
+                <span className="font-semibold text-on-surface tabular-nums">
+                  {formatManualCurrency(plan.downpaymentAmount)}
+                </span>
+              </div>
+              <div className="rounded-lg border border-outline bg-background p-3">
+                <span className="text-xs text-on-surface-variant block">Loanable Amount</span>
+                <span className="font-semibold text-on-surface tabular-nums">
+                  {formatManualCurrency(plan.loanableAmount)}
+                </span>
+              </div>
+              <div className="rounded-lg border border-outline bg-background p-3">
+                <span className="text-xs text-on-surface-variant block">Interest Rate</span>
+                <span className="font-semibold text-on-surface tabular-nums">
+                  {formatManualValue(plan.interestRate)}
+                </span>
+              </div>
+              <div className="rounded-lg border border-outline bg-background p-3">
+                <span className="text-xs text-on-surface-variant block">Loan Term</span>
+                <span className="font-semibold text-on-surface tabular-nums">
+                  {plan.termYears !== '' && plan.termYears !== null && plan.termYears !== undefined
+                    ? /^\d+$/.test(String(plan.termYears).trim())
+                      ? `${plan.termYears} yrs`
+                      : String(plan.termYears)
+                    : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (Number(sellingPrice) <= 0) {
     return null;
   }
 
