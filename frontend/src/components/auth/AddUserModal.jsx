@@ -9,11 +9,19 @@ import {
   Copy,
   Check,
   KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import DashboardModal from '../dashboard/DashboardModal';
 import { Spinner, Badge } from '../ui';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+  InputGroupButton,
+} from '../ui/input-group';
 import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
 import { NativeSelect, NativeSelectOption } from '../ui/native-select';
@@ -45,6 +53,7 @@ const INITIAL_CREATE_FORM = {
   email: '',
   phone: '',
   prc_license_no: '',
+  temporaryPassword: '',
   can_create_listings: false,
   can_edit_listings: false,
 };
@@ -68,6 +77,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
   const [createError, setCreateError] = useState('');
   const [createdResult, setCreatedResult] = useState(null);
   const [copiedPassword, setCopiedPassword] = useState(false);
+  const [showCustomPassword, setShowCustomPassword] = useState(false);
 
   // Invite state
   const [inviteRole, setInviteRole] = useState('broker');
@@ -86,6 +96,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
       setCreateError('');
       setCreatedResult(null);
       setCopiedPassword(false);
+      setShowCustomPassword(false);
       setInviteRole('broker');
       setInviteBrokerId('');
       setInviteEmail('');
@@ -151,6 +162,24 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
 
       const prc = createForm.prc_license_no.trim();
       if (prc) payload.prc_license_no = prc;
+
+      const customPass = createForm.temporaryPassword.trim();
+      if (customPass) {
+        if (
+          customPass.length < 8 ||
+          !/[A-Z]/.test(customPass) ||
+          !/[a-z]/.test(customPass) ||
+          !/[0-9]/.test(customPass) ||
+          !/[^A-Za-z0-9]/.test(customPass)
+        ) {
+          setCreateError(
+            'Temporary password must be at least 8 characters and include uppercase, lowercase, number, and symbol.'
+          );
+          setCreateSubmitting(false);
+          return;
+        }
+        payload.temporaryPassword = customPass;
+      }
 
       if (createForm.role === 'agent') {
         payload.supervising_broker_id = createForm.supervising_broker_id;
@@ -515,6 +544,36 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                   setCreateForm((prev) => ({ ...prev, prc_license_no: e.target.value }))
                 }
               />
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor="admin-create-temp-password">
+                Temporary Password (Optional)
+              </FieldLabel>
+              <InputGroup>
+                <InputGroupInput
+                  id="admin-create-temp-password"
+                  type={showCustomPassword ? 'text' : 'password'}
+                  placeholder="Leave blank to auto-generate"
+                  value={createForm.temporaryPassword}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, temporaryPassword: e.target.value }))
+                  }
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    type="button"
+                    size="icon-xs"
+                    aria-label={showCustomPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowCustomPassword((prev) => !prev)}
+                  >
+                    {showCustomPassword ? <EyeOff /> : <Eye />}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+              <FieldDescription>
+                Leave blank to auto-generate, or enter at least 8 characters with uppercase, lowercase, number, and symbol.
+              </FieldDescription>
             </Field>
 
             {createForm.role === 'agent' && (
