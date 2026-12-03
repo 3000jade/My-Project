@@ -12,6 +12,7 @@ import {
   Check,
   Pencil,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -19,13 +20,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from '@/components/ui/input-group';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { isLandFamily, isStrataFamily } from './propertyTypeConfig';
+import { isLandFamily } from './propertyTypeConfig';
 
 const BEDROOM_CHIPS = [
   { label: 'None', value: 'none' },
@@ -86,6 +82,30 @@ const UTILITY_OPTIONS = [
   'Water Heater',
 ];
 
+const DEFAULT_FEATURE_CATEGORIES = [
+  { id: 'security', name: 'Security', field: 'securityFeatures', options: SECURITY_OPTIONS },
+  { id: 'amenities', name: 'Amenities', field: 'amenities', options: AMENITY_OPTIONS },
+  { id: 'utilities', name: 'Utilities', field: 'utilities', options: UTILITY_OPTIONS },
+];
+
+function resolveFeatureCategories(formData) {
+  if (Array.isArray(formData.featureCategories)) {
+    return formData.featureCategories.map((cat) => ({
+      ...cat,
+      options: Array.isArray(cat.options) ? cat.options : [],
+      selected: Array.isArray(cat.selected) ? cat.selected : [],
+    }));
+  }
+  return DEFAULT_FEATURE_CATEGORIES.map((cat) => {
+    const selected = Array.isArray(formData[cat.field]) ? formData[cat.field] : [];
+    const mergedOptions = [...cat.options];
+    selected.forEach((item) => {
+      if (!mergedOptions.includes(item)) mergedOptions.push(item);
+    });
+    return { ...cat, options: mergedOptions, selected };
+  });
+}
+
 // High-contrast ToggleGroupItem styling overriding toggle.jsx aria-pressed:bg-muted
 const TOGGLE_CHIP_CLASS = cn(
   'min-h-11 rounded-lg border text-sm font-semibold cursor-pointer transition-colors',
@@ -106,115 +126,284 @@ export default function ListingStepSpecsFeatures({
   setIsDirty,
 }) {
   const isVacantLot = isLandFamily(formData.property_type);
-  const isCondo = isStrataFamily(formData.property_type);
 
   const updateField = (patch) => {
     setIsDirty?.(true);
     setFormData((prev) => ({ ...prev, ...patch }));
   };
 
-  const [customSpecLabel, setCustomSpecLabel] = useState('');
-  const [customSpecValue, setCustomSpecValue] = useState('');
-  const [editingSpecIndex, setEditingSpecIndex] = useState(null);
+  const categories = resolveFeatureCategories(formData);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [editingCategoryName, setEditingCategoryName] = useState('');
+  const [addingOptionCatId, setAddingOptionCatId] = useState(null);
+  const [newOptionValue, setNewOptionValue] = useState('');
+  const [editingOption, setEditingOption] = useState(null); // { catId, index, value }
 
-  const customSpecifications = Array.isArray(formData.customSpecifications)
-    ? formData.customSpecifications
-    : [];
+  const commitCategories = (nextCategories) => {
+    const patch = { featureCategories: nextCategories };
+    for (const def of DEFAULT_FEATURE_CATEGORIES) {
+      const match = nextCategories.find((c) => c.field === def.field);
+      patch[def.field] = match ? match.selected : [];
+    }
+    updateField(patch);
+  };
 
-  const handleSaveCustomSpec = () => {
-    const label = customSpecLabel.trim();
-    const val = customSpecValue.trim();
-    if (!label) return;
-    const entry = val ? `${label}: ${val}` : label;
-    const duplicateExists = customSpecifications.some(
-      (item, idx) =>
-        idx !== editingSpecIndex && String(item).toLowerCase() === entry.toLowerCase()
+  const handleToggleOption = (catId, option) => {
+    commitCategories(
+      categories.map((cat) => {
+        if (cat.id !== catId) return cat;
+        const selected = cat.selected.includes(option)
+          ? cat.selected.filter((x) => x !== option)
+          : [...cat.selected, option];
+        return { ...cat, selected };
+      })
     );
-    if (!duplicateExists) {
-      if (editingSpecIndex !== null && editingSpecIndex >= 0 && editingSpecIndex < customSpecifications.length) {
-        const next = customSpecifications.map((item, idx) =>
-          idx === editingSpecIndex ? entry : item
-        );
-        updateField({ customSpecifications: next });
-      } else {
-        updateField({ customSpecifications: [...customSpecifications, entry] });
-      }
+  };
+
+  const handleAddCategory = () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) return;
+    const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'category';
+    let id = `cat-${baseSlug}`;
+    let suffix = 2;
+    while (categories.some((c) => c.id === id)) {
+      id = `cat-${baseSlug}-${suffix++}`;
     }
-    setCustomSpecLabel('');
-    setCustomSpecValue('');
-    setEditingSpecIndex(null);
+    commitCategories([
+      ...categories,
+      { id, name, field: null, options: [], selected: [] },
+    ]);
+    setNewCategoryName('');
   };
 
-  const handleEditCustomSpec = (index) => {
-    const raw = String(customSpecifications[index] || '');
-    const sepIdx = raw.indexOf(':');
-    if (sepIdx !== -1) {
-      setCustomSpecLabel(raw.slice(0, sepIdx).trim());
-      setCustomSpecValue(raw.slice(sepIdx + 1).trim());
-    } else {
-      setCustomSpecLabel(raw.trim());
-      setCustomSpecValue('');
+  const handleSaveCategoryName = (catId) => {
+    const name = editingCategoryName.trim();
+    if (!name) return;
+    if (categories.some((c) => c.id !== catId && c.name.toLowerCase() === name.toLowerCase())) return;
+    commitCategories(categories.map((c) => (c.id === catId ? { ...c, name } : c)));
+    setEditingCategoryId(null);
+    setEditingCategoryName('');
+  };
+
+  const handleDeleteCategory = (catId) => {
+    commitCategories(categories.filter((c) => c.id !== catId));
+    if (editingCategoryId === catId) setEditingCategoryId(null);
+    if (addingOptionCatId === catId) setAddingOptionCatId(null);
+    if (editingOption?.catId === catId) setEditingOption(null);
+  };
+
+  const handleAddOption = (catId) => {
+    const value = newOptionValue.trim();
+    if (!value) return;
+    commitCategories(
+      categories.map((cat) => {
+        if (cat.id !== catId) return cat;
+        if (cat.options.some((o) => o.toLowerCase() === value.toLowerCase())) return cat;
+        return {
+          ...cat,
+          options: [...cat.options, value],
+          selected: [...cat.selected, value],
+        };
+      })
+    );
+    setNewOptionValue('');
+    setAddingOptionCatId(null);
+  };
+
+  const handleSaveOption = () => {
+    if (!editingOption) return;
+    const nextVal = editingOption.value.trim();
+    if (!nextVal) return;
+    commitCategories(
+      categories.map((cat) => {
+        if (cat.id !== editingOption.catId) return cat;
+        const oldVal = cat.options[editingOption.index];
+        if (
+          cat.options.some(
+            (o, i) => i !== editingOption.index && o.toLowerCase() === nextVal.toLowerCase()
+          )
+        ) {
+          return cat;
+        }
+        return {
+          ...cat,
+          options: cat.options.map((o, i) => (i === editingOption.index ? nextVal : o)),
+          selected: cat.selected.map((s) => (s === oldVal ? nextVal : s)),
+        };
+      })
+    );
+    setEditingOption(null);
+  };
+
+  const handleDeleteOption = (catId, optionIndex) => {
+    commitCategories(
+      categories.map((cat) => {
+        if (cat.id !== catId) return cat;
+        const removed = cat.options[optionIndex];
+        return {
+          ...cat,
+          options: cat.options.filter((_, i) => i !== optionIndex),
+          selected: cat.selected.filter((s) => s !== removed),
+        };
+      })
+    );
+    if (editingOption?.catId === catId && editingOption?.index === optionIndex) {
+      setEditingOption(null);
     }
-    setEditingSpecIndex(index);
   };
 
-  const handleCancelEditSpec = () => {
-    setCustomSpecLabel('');
-    setCustomSpecValue('');
-    setEditingSpecIndex(null);
-  };
+  const renderCategoryOptions = (cat) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {cat.options.map((item, idx) => {
+        const isEditingThis = editingOption?.catId === cat.id && editingOption?.index === idx;
+        if (isEditingThis) {
+          return (
+            <div key={`${cat.id}-edit-${idx}`} className="inline-flex items-center gap-1">
+              <Input
+                value={editingOption.value}
+                onChange={(e) => setEditingOption({ ...editingOption, value: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveOption();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setEditingOption(null);
+                  }
+                }}
+                aria-label={`Edit ${item}`}
+                className="h-10 w-44 text-sm"
+                autoFocus
+              />
+              <Button
+                type="button"
+                size="icon-sm"
+                onClick={handleSaveOption}
+                disabled={!editingOption.value.trim()}
+                aria-label="Save specification"
+                className="size-9"
+              >
+                <Check className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={() => setEditingOption(null)}
+                aria-label="Cancel edit specification"
+                className="size-9"
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+          );
+        }
 
-  const handleRemoveCustomSpec = (indexToRemove) => {
-    updateField({
-      customSpecifications: customSpecifications.filter((_, idx) => idx !== indexToRemove),
-    });
-    if (editingSpecIndex === indexToRemove) {
-      handleCancelEditSpec();
-    } else if (editingSpecIndex !== null && indexToRemove < editingSpecIndex) {
-      setEditingSpecIndex((prev) => prev - 1);
-    }
-  };
-
-  const handleCustomSpecKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleSaveCustomSpec();
-    } else if (e.key === 'Escape' && editingSpecIndex !== null) {
-      e.preventDefault();
-      handleCancelEditSpec();
-    }
-  };
-
-  const toggleArrayItem = (field, item) => {
-    const current = Array.isArray(formData[field]) ? formData[field] : [];
-    const next = current.includes(item)
-      ? current.filter((x) => x !== item)
-      : [...current, item];
-    updateField({ [field]: next });
-  };
-
-  const renderChipGroup = (items, selectedItems = [], onToggle) => (
-    <div className="flex flex-wrap gap-2">
-      {items.map((item) => {
-        const active = selectedItems.includes(item);
+        const active = cat.selected.includes(item);
         return (
-          <motion.button
-            key={item}
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            onClick={() => onToggle(item)}
+          <div
+            key={`${cat.id}-${item}-${idx}`}
             className={cn(
-              'min-h-11 px-3.5 py-2 rounded-lg border text-sm font-medium flex items-center gap-1.5 transition-colors cursor-pointer',
+              'inline-flex items-center min-h-11 rounded-lg border text-sm font-medium transition-colors',
               active
-                ? 'bg-[#F0FDFA] border-[#0F766E] text-[#0F766E]'
-                : 'bg-white border-[#E2E8F0] text-[#475569] hover:border-slate-300'
+                ? 'bg-tertiary-container/40 border-primary text-primary'
+                : 'bg-surface border-outline text-on-surface-variant hover:border-outline-variant'
             )}
           >
-            {active && <Check className="size-4 text-[#0F766E]" />}
-            <span>{item}</span>
-          </motion.button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => handleToggleOption(cat.id, item)}
+              aria-pressed={active}
+              className="min-h-11 h-auto pl-3.5 pr-2 py-2 rounded-r-none font-medium text-current hover:bg-transparent hover:text-current flex items-center gap-1.5"
+            >
+              {active && <Check className="size-4 text-primary" />}
+              <span>{item}</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setEditingOption({ catId: cat.id, index: idx, value: item })}
+              aria-label={`Edit ${item}`}
+              className="size-7 rounded-md text-on-surface-variant hover:text-primary hover:bg-primary/10"
+            >
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => handleDeleteOption(cat.id, idx)}
+              aria-label={`Delete ${item}`}
+              className="size-7 mr-1 rounded-md text-on-surface-variant hover:text-destructive hover:bg-destructive/10"
+            >
+              <X className="size-3.5" />
+            </Button>
+          </div>
         );
       })}
+
+      {addingOptionCatId === cat.id ? (
+        <div className="inline-flex items-center gap-1">
+          <Input
+            value={newOptionValue}
+            onChange={(e) => setNewOptionValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddOption(cat.id);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setAddingOptionCatId(null);
+                setNewOptionValue('');
+              }
+            }}
+            placeholder={`Add ${cat.name.toLowerCase()} item...`}
+            aria-label={`New ${cat.name} specification`}
+            className="h-10 w-44 text-sm"
+            autoFocus
+          />
+          <Button
+            type="button"
+            size="icon-sm"
+            onClick={() => handleAddOption(cat.id)}
+            disabled={!newOptionValue.trim()}
+            aria-label={`Confirm add ${cat.name} item`}
+            className="size-9"
+          >
+            <Check className="size-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            onClick={() => {
+              setAddingOptionCatId(null);
+              setNewOptionValue('');
+            }}
+            aria-label="Cancel add item"
+            className="size-9"
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setAddingOptionCatId(cat.id);
+            setNewOptionValue('');
+          }}
+          className="min-h-11 px-3 border-dashed text-sm text-on-surface-variant hover:text-primary"
+        >
+          <Plus className="size-4" />
+          <span>Add Item</span>
+        </Button>
+      )}
     </div>
   );
 
@@ -433,124 +622,112 @@ export default function ListingStepSpecsFeatures({
 
         <CardContent className="pt-5">
           <FieldGroup className="gap-5">
-            <Field>
-              <FieldLabel className="text-sm font-semibold text-[#1E293B]">
-                Security
-              </FieldLabel>
-              {renderChipGroup(SECURITY_OPTIONS, formData.securityFeatures || [], (item) =>
-                toggleArrayItem('securityFeatures', item)
-              )}
-            </Field>
-
-            <Field>
-              <FieldLabel className="text-sm font-semibold text-[#1E293B]">
-                Amenities
-              </FieldLabel>
-              {renderChipGroup(AMENITY_OPTIONS, formData.amenities || [], (item) =>
-                toggleArrayItem('amenities', item)
-              )}
-            </Field>
-
-            <Field>
-              <FieldLabel className="text-sm font-semibold text-[#1E293B]">
-                Utilities
-              </FieldLabel>
-              {renderChipGroup(UTILITY_OPTIONS, formData.utilities || [], (item) =>
-                toggleArrayItem('utilities', item)
-              )}
-            </Field>
-
-            <Separator className="bg-outline" />
-
-            <Field>
-              <FieldLabel className="text-sm font-semibold text-on-surface">
-                Custom Specifications
-              </FieldLabel>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  value={customSpecLabel}
-                  onChange={(e) => setCustomSpecLabel(e.target.value)}
-                  onKeyDown={handleCustomSpecKeyDown}
-                  placeholder="Specification name (e.g. Ceiling Height, Smart Lock)"
-                  aria-label="Custom specification name"
-                  className="h-11 flex-1 text-sm"
-                />
-                <Input
-                  value={customSpecValue}
-                  onChange={(e) => setCustomSpecValue(e.target.value)}
-                  onKeyDown={handleCustomSpecKeyDown}
-                  placeholder="Value (optional, e.g. 3.2m)"
-                  aria-label="Custom specification value"
-                  className="h-11 sm:w-52 text-sm"
-                />
-                <Button
-                  type="button"
-                  onClick={handleSaveCustomSpec}
-                  disabled={!customSpecLabel.trim()}
-                  className="h-11 px-4 shrink-0"
-                >
-                  {editingSpecIndex !== null ? (
-                    <>
-                      <Check data-icon="inline-start" />
-                      <span>Save</span>
-                    </>
+            {categories.map((cat) => (
+              <Field key={cat.id} data-testid={`feature-category-${cat.id}`}>
+                <div className="flex items-center justify-between gap-2">
+                  {editingCategoryId === cat.id ? (
+                    <div className="flex items-center gap-2 flex-1 max-w-sm">
+                      <Input
+                        value={editingCategoryName}
+                        onChange={(e) => setEditingCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveCategoryName(cat.id);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setEditingCategoryId(null);
+                            setEditingCategoryName('');
+                          }
+                        }}
+                        aria-label={`Edit category ${cat.name}`}
+                        className="h-9 text-sm"
+                        autoFocus
+                      />
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        onClick={() => handleSaveCategoryName(cat.id)}
+                        disabled={!editingCategoryName.trim()}
+                        aria-label="Save category name"
+                      >
+                        <Check className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => {
+                          setEditingCategoryId(null);
+                          setEditingCategoryName('');
+                        }}
+                        aria-label="Cancel edit category"
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
                   ) : (
                     <>
-                      <Plus data-icon="inline-start" />
-                      <span>Add</span>
+                      <FieldLabel className="text-sm font-semibold text-on-surface uppercase tracking-wider">
+                        {cat.name}
+                      </FieldLabel>
+                      <div className="inline-flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => {
+                            setEditingCategoryId(cat.id);
+                            setEditingCategoryName(cat.name);
+                          }}
+                          aria-label={`Edit category ${cat.name}`}
+                          className="size-8 text-on-surface-variant hover:text-primary"
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => handleDeleteCategory(cat.id)}
+                          aria-label={`Delete category ${cat.name}`}
+                          className="size-8 text-on-surface-variant hover:text-destructive"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
                     </>
                   )}
-                </Button>
-                {editingSpecIndex !== null && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancelEditSpec}
-                    className="h-11 px-3 shrink-0"
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
-
-              {customSpecifications.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-2" data-testid="custom-specifications-list">
-                  {customSpecifications.map((spec, idx) => (
-                    <span
-                      key={`${spec}-${idx}`}
-                      className={cn(
-                        'inline-flex items-center gap-1 min-h-10 pl-3.5 pr-1.5 py-1.5 rounded-lg border text-sm font-medium',
-                        editingSpecIndex === idx
-                          ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/20'
-                          : 'border-primary bg-tertiary-container/40 text-primary'
-                      )}
-                    >
-                      <span>{spec}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => handleEditCustomSpec(idx)}
-                        aria-label={`Edit ${spec}`}
-                        className="size-7 rounded-md text-primary hover:bg-primary/10"
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => handleRemoveCustomSpec(idx)}
-                        aria-label={`Delete ${spec}`}
-                        className="size-7 rounded-md text-primary hover:bg-primary/10"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    </span>
-                  ))}
                 </div>
-              )}
-            </Field>
+                {renderCategoryOptions(cat)}
+              </Field>
+            ))}
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <Input
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddCategory();
+                  }
+                }}
+                placeholder="New category name (e.g. Smart Home, Outdoor)"
+                aria-label="New category name"
+                className="h-11 flex-1 text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAddCategory}
+                disabled={!newCategoryName.trim()}
+                className="h-11 px-4 shrink-0"
+              >
+                <Plus data-icon="inline-start" />
+                <span>Add Category</span>
+              </Button>
+            </div>
           </FieldGroup>
         </CardContent>
       </Card>

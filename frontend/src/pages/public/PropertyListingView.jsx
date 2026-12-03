@@ -504,9 +504,17 @@ export default function PropertyListingView() {
         : [];
 
     if (extraSpaces.length > 0) groups.push({ label: 'Extra Spaces', items: extraSpaces });
-    if (security.length > 0) groups.push({ label: 'Security', items: security });
-    if (amenities.length > 0) groups.push({ label: 'Amenities', items: amenities });
-    if (utilities.length > 0) groups.push({ label: 'Utilities', items: utilities });
+    if (Array.isArray(custom.featureCategories)) {
+      custom.featureCategories.forEach((cat) => {
+        if (Array.isArray(cat?.selected) && cat.selected.length > 0) {
+          groups.push({ label: cat.name || 'Features', items: cat.selected });
+        }
+      });
+    } else {
+      if (security.length > 0) groups.push({ label: 'Security', items: security });
+      if (amenities.length > 0) groups.push({ label: 'Amenities', items: amenities });
+      if (utilities.length > 0) groups.push({ label: 'Utilities', items: utilities });
+    }
     if (customSpecs.length > 0) {
       groups.push({ label: 'Custom Specifications', items: customSpecs });
     }

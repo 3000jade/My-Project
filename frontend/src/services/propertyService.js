@@ -919,6 +919,7 @@ export function toApiPayload(item = {}) {
       extraSpaces: Array.isArray(item.extraSpaces) && item.extraSpaces.length > 0 ? item.extraSpaces : undefined,
       securityFeatures: Array.isArray(item.securityFeatures) && item.securityFeatures.length > 0 ? item.securityFeatures : undefined,
       utilities: Array.isArray(item.utilities) && item.utilities.length > 0 ? item.utilities : undefined,
+      featureCategories: Array.isArray(item.featureCategories) ? item.featureCategories : undefined,
       customSpecifications:
         Array.isArray(item.customSpecifications) && item.customSpecifications.length > 0
           ? item.customSpecifications

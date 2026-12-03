@@ -119,6 +119,7 @@ const INITIAL_FORM_DATA = {
   securityFeatures: [],
   amenities: [],
   utilities: [],
+  featureCategories: null,
   customSpecifications: [],
   nearbyPlaces: {
     highway: '',
@@ -318,6 +319,9 @@ export default function BrokerCreateListings() {
           securityFeatures: Array.isArray(custom.securityFeatures) ? custom.securityFeatures : [],
           amenities: Array.isArray(p.features) ? p.features : p.amenities || [],
           utilities: Array.isArray(custom.utilities) ? custom.utilities : [],
+          featureCategories: Array.isArray(custom.featureCategories)
+            ? custom.featureCategories
+            : null,
           customSpecifications: Array.isArray(custom.customSpecifications)
             ? custom.customSpecifications
             : [],
