@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
@@ -11,10 +11,13 @@ import {
   LayoutDashboard,
   ArrowRight,
   ShieldCheck,
+  Upload,
+  FileText,
 } from 'lucide-react';
 import { ProfileCardStudio } from '@/components/profile';
 import { profileService } from '@/services/profileService';
 import { agentService, computeAgentCompleteness } from '@/services/agentService';
+import { agentCredentialsService } from '@/services/agentCredentialsService';
 import { useAuth } from '@/context/AuthContext';
 import {
   Card,
@@ -31,6 +34,7 @@ import {
 } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import {
   Select,
   SelectContent,
@@ -79,6 +83,8 @@ export default function AgentProfile() {
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('identity');
   const [focusedSection, setFocusedSection] = useState(null);
+  const [uploadingPrcDoc, setUploadingPrcDoc] = useState(false);
+  const prcFileInputRef = useRef(null);
 
   const handleLogout = async () => {
     setLoggingOut(true);
@@ -327,18 +333,69 @@ export default function AgentProfile() {
           <FieldLabel htmlFor="agent-emergency-phone" className="text-sm font-medium text-on-surface">
             Emergency Contact Phone (Private)
           </FieldLabel>
-          <Input
+          <PhoneNumberInput
             id="agent-emergency-phone"
-            type="tel"
-            placeholder="+63 917 000 0000"
             value={draft.emergency_contact_phone || ''}
-            onChange={(e) => setDraft((prev) => ({ ...prev, emergency_contact_phone: e.target.value }))}
-            className="h-11 bg-surface border-outline text-on-surface rounded-lg font-mono"
+            onChange={(val) => setDraft((prev) => ({ ...prev, emergency_contact_phone: val }))}
+            inputClassName="h-11 bg-surface border-outline text-on-surface rounded-lg font-mono"
+            selectClassName="h-11 bg-surface border-outline text-on-surface rounded-lg"
           />
         </Field>
       </div>
     </div>
   );
+
+  const handleUploadPrcDocument = useCallback(
+    async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setUploadingPrcDoc(true);
+      try {
+        const uploaded = await agentCredentialsService.uploadCredential({
+          file,
+          kind: 'prc_license',
+        });
+        const newDoc = uploaded || {
+          id: `prc-${Date.now()}`,
+          kind: 'prc_license',
+          file_name: file.name,
+          original_name: file.name,
+        };
+        setAgent((prev) => {
+          const prevDocs = Array.isArray(prev.supporting_documents) ? prev.supporting_documents : [];
+          const next = { ...prev, supporting_documents: [...prevDocs, newDoc] };
+          next.completeness = computeAgentCompleteness(next);
+          return next;
+        });
+        setDraft((prev) => {
+          const prevDocs = Array.isArray(prev.supporting_documents) ? prev.supporting_documents : [];
+          const next = { ...prev, supporting_documents: [...prevDocs, newDoc] };
+          next.completeness = computeAgentCompleteness(next);
+          return next;
+        });
+        toast({
+          title: 'PRC License Uploaded',
+          description: `${file.name} uploaded for Principal Broker review.`,
+          variant: 'success',
+        });
+      } catch (err) {
+        toast({
+          title: 'Upload Failed',
+          description: err?.data?.error || err?.message || 'Could not upload PRC license scan.',
+          variant: 'destructive',
+        });
+      } finally {
+        setUploadingPrcDoc(false);
+        if (e.target) e.target.value = '';
+      }
+    },
+    [toast]
+  );
+
+  const uploadedPrcDocs = useMemo(() => {
+    const docs = Array.isArray(draft.supporting_documents) ? draft.supporting_documents : [];
+    return docs.filter((d) => d && d._meta_type !== 'agent_v2_metadata');
+  }, [draft.supporting_documents]);
 
   const extraTabs = useMemo(
     () => [
@@ -414,13 +471,70 @@ export default function AgentProfile() {
                     />
                   </Field>
                 </div>
+
+                <Field>
+                  <FieldLabel htmlFor="agent-prc-scan">PRC License Scan (PDF or Image)</FieldLabel>
+                  <div className="rounded-lg border border-dashed border-outline-variant bg-surface-variant/40 p-4 flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-on-surface-variant">
+                        Upload a clear scan or photo of your PRC license (PDF, JPG, PNG, or WEBP, max 10MB).
+                      </div>
+                      <input
+                        ref={prcFileInputRef}
+                        id="agent-prc-scan"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,.webp"
+                        className="hidden"
+                        onChange={handleUploadPrcDocument}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={uploadingPrcDoc}
+                        onClick={() => prcFileInputRef.current?.click()}
+                        className="h-9 px-3.5 rounded-lg font-semibold gap-2"
+                      >
+                        <Upload className="size-3.5 text-primary" aria-hidden="true" />
+                        <span>
+                          {uploadingPrcDoc
+                            ? 'Uploading...'
+                            : uploadedPrcDocs.length > 0
+                              ? 'Upload Another Scan'
+                              : 'Upload PRC License'}
+                        </span>
+                      </Button>
+                    </div>
+
+                    {uploadedPrcDocs.length > 0 && (
+                      <div className="flex flex-col gap-2 pt-2 border-t border-outline">
+                        {uploadedPrcDocs.map((doc, idx) => (
+                          <div
+                            key={doc.id || doc.storage_path || idx}
+                            className="flex items-center justify-between gap-2 rounded-md border border-outline bg-surface px-3 py-2 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText className="size-4 text-primary shrink-0" aria-hidden="true" />
+                              <span className="font-medium text-on-surface truncate">
+                                {doc.original_name || doc.file_name || doc.filename || 'PRC Credential Document'}
+                              </span>
+                            </div>
+                            <Badge variant="outline" className="text-primary border-outline shrink-0">
+                              Uploaded
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Field>
               </FieldGroup>
             </CardContent>
           </Card>
         ),
       },
     ],
-    [draft, credentialsChanged, prefersReducedMotion]
+    [draft, credentialsChanged, prefersReducedMotion, uploadingPrcDoc, uploadedPrcDocs, handleUploadPrcDocument]
   );
 
   const securityExtraContent = (
