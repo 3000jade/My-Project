@@ -1,13 +1,20 @@
 import { z } from 'zod';
 
-export const financingPlanSchema = z.object({
-  type: z.enum(['bank', 'pagibig', 'inhouse']),
-  label: z.string().trim().min(1).max(60),
-  downpaymentPercent: z.coerce.number().min(0).max(100),
-  downpaymentTerm: z.string().trim().max(40).optional().default(''),
-  interestRate: z.coerce.number().min(0).max(30),
-  termYears: z.coerce.number().int().min(1).max(30),
-});
+export const financingPlanSchema = z
+  .object({
+    id: z.string().trim().max(80).optional(),
+    type: z.string().trim().max(40).optional().default('custom'),
+    label: z.string().trim().max(100).optional().default(''),
+    downpaymentPercent: z.union([z.coerce.number().min(0).max(100), z.literal('')]).optional(),
+    downpaymentAmount: z.union([z.string().trim().max(80), z.number()]).optional().default(''),
+    downpaymentTerm: z.string().trim().max(60).optional().default(''),
+    loanableAmount: z.union([z.string().trim().max(80), z.number()]).optional().default(''),
+    interestRate: z.union([z.string().trim().max(40), z.number()]).optional().default(''),
+    termYears: z.union([z.string().trim().max(40), z.number()]).optional().default(''),
+    monthlyAmortization: z.union([z.string().trim().max(80), z.number()]).optional().default(''),
+    isManual: z.boolean().optional(),
+  })
+  .passthrough();
 
 export const nearbyPlaceItemSchema = z.object({
   id: z.string().trim().min(1).max(120),
@@ -136,7 +143,7 @@ const basePropertySchema = z.object({
   publicRemarks: z.string().optional(),
   customResoAttributes: z
     .object({
-      financingPlans: z.array(financingPlanSchema).max(3).optional(),
+      financingPlans: z.array(financingPlanSchema).max(20).optional(),
       nearbyPlacesItems: z.array(nearbyPlaceItemSchema).max(21).optional(),
       nearbyPlacesPins: z.array(nearbyPlacePinSchema).max(21).optional(),
     })
