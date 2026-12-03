@@ -402,7 +402,8 @@ export default function PropertyCard({
                   property.handlerMode === 'self' ||
                   property.customAttributes?.handlerMode === 'self' ||
                   !explicitAgentName ||
-                  explicitAgentName === 'Human Shelter Desk';
+                  explicitAgentName === 'Human Shelter Desk' ||
+                  explicitAgentName.trim().toLowerCase() === brokerName.trim().toLowerCase();
                 const displayHandlerName = isSelfHandled ? brokerName : explicitAgentName;
                 const brokerageName = credentials.brokerage || 'Human Shelter Realty';
                 const brokerProfile = {
@@ -414,32 +415,46 @@ export default function PropertyCard({
                   phone: property.broker_phone || credentials.contactNumber || '+63 2 8888 0000',
                 };
 
+                const openBrokerProfile = (e) => {
+                  e.stopPropagation();
+                  if (typeof onBrokerClick === 'function') {
+                    onBrokerClick(brokerProfile);
+                    return;
+                  }
+                  setIsBrokerModalOpen(true);
+                };
+
                 return (
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200/70 flex items-center justify-center text-[#0F766E] shrink-0 shadow-2xs">
                       <IconUser size={18} stroke={2} className="text-[#0F766E]" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-[#1E293B] truncate leading-snug">
-                        {displayHandlerName}
-                      </span>
-                      <span className="block text-xs text-slate-500 leading-tight break-words">
-                        Assigned by{' '}
+                      {isSelfHandled ? (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (typeof onBrokerClick === 'function') {
-                              onBrokerClick(brokerProfile);
-                              return;
-                            }
-                            setIsBrokerModalOpen(true);
-                          }}
-                          className="font-semibold text-[#0F766E] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0F766E] rounded-xs cursor-pointer text-left"
+                          onClick={openBrokerProfile}
+                          className="block text-sm font-semibold text-[#1E293B] hover:text-[#0F766E] hover:underline truncate leading-snug text-left cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0F766E] rounded-xs"
                         >
                           {brokerName}
                         </button>
-                      </span>
+                      ) : (
+                        <>
+                          <span className="block text-sm font-semibold text-[#1E293B] truncate leading-snug">
+                            {displayHandlerName}
+                          </span>
+                          <span className="block text-xs text-slate-500 leading-tight break-words">
+                            Assigned by{' '}
+                            <button
+                              type="button"
+                              onClick={openBrokerProfile}
+                              className="font-semibold text-[#0F766E] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0F766E] rounded-xs cursor-pointer text-left"
+                            >
+                              {brokerName}
+                            </button>
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
