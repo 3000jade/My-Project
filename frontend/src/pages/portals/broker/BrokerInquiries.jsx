@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageSquare, Building2, Clock } from 'lucide-react';
+import { Building2, Clock } from 'lucide-react';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
 import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
@@ -14,7 +14,6 @@ export default function BrokerInquiries() {
   const { toast } = useToast();
 
   const [inquiries, setInquiries] = useState([]);
-  const [metrics, setMetrics] = useState(null);
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -58,20 +57,16 @@ export default function BrokerInquiries() {
     }
   };
 
-  const loadInquiriesAndMetrics = useCallback(async () => {
+  const loadInquiries = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [data, agentList, met] = await Promise.all([
+      const [data, agentList] = await Promise.all([
         inquiryService.getInquiries(),
         agentService.getAgents().catch(() => []),
-        typeof inquiryService.getBrokerMetrics === 'function'
-          ? inquiryService.getBrokerMetrics().catch(() => null)
-          : Promise.resolve(null),
       ]);
       setInquiries(Array.isArray(data) ? data : []);
       setAgents(Array.isArray(agentList) ? agentList : []);
-      if (met) setMetrics(met);
     } catch (err) {
       const msg = err.message || 'Failed to load firm inquiries.';
       setError(msg);
@@ -82,53 +77,14 @@ export default function BrokerInquiries() {
   }, [toast]);
 
   useEffect(() => {
-    loadInquiriesAndMetrics();
-  }, [loadInquiriesAndMetrics]);
+    loadInquiries();
+  }, [loadInquiries]);
 
   const totalCount = inquiries.length;
-  const newCount = inquiries.filter((i) => (i.status || '').toUpperCase() === 'NEW').length;
   const activeCount = inquiries.filter((i) => i.business_status !== 'inactive').length;
   const inactiveCount = inquiries.filter((i) => i.business_status === 'inactive').length;
   const unassignedCount = inquiries.filter((i) => i.operational_status === 'unassigned' || !i.agent_id).length;
   const overdueCount = inquiries.filter((i) => i.operational_status === 'overdue').length;
-  const aiChatbotCount = inquiries.filter((i) => i.source === 'ai_chatbot').length;
-
-  const eligibleAgents = agents.filter(
-    (a) => a.verification_status !== 'REJECTED' && a.verification_status !== 'PENDING'
-  );
-
-  const handleQuickAssign = async (inquiryId, agentId) => {
-    if (!agentId) return;
-    const selected = eligibleAgents.find((a) => a.id === agentId);
-    try {
-      await inquiryService.assignAgent(inquiryId, agentId, 'Quick-assigned by Broker');
-      setInquiries((prev) =>
-        prev.map((item) =>
-          item.id === inquiryId
-            ? { ...item, agent_id: agentId, agent_name: selected?.name || selected?.fullName || item.agent_name }
-            : item
-        )
-      );
-      toast({
-        title: 'Consultant Assigned',
-        description: `Assigned to ${selected?.name || selected?.fullName || 'eligible agent'}.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      toast({
-        title: 'Assignment Failed',
-        description: err.message || 'Could not assign consultant.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const avgResponseMinutes =
-    metrics?.avgFirstHumanResponseMinutes != null
-      ? Math.round(metrics.avgFirstHumanResponseMinutes)
-      : metrics?.averageFirstResponseSeconds != null
-      ? Math.round(metrics.averageFirstResponseSeconds / 60)
-      : 0;
 
   const filtered = inquiries.filter((inq) => {
     const clientName = inq.client_name || '';
@@ -161,7 +117,7 @@ export default function BrokerInquiries() {
         <div className="min-w-0">
           <p className="font-semibold text-on-surface text-sm truncate">{row.client_name}</p>
           <p className="text-xs text-on-surface-variant truncate">{row.client_email || row.client_phone}</p>
-          <span className="text-[11px] text-on-surface-variant tabular-nums">
+          <span className="text-xs text-on-surface-variant tabular-nums">
             Ref: {row.reference_code || row.id}
           </span>
         </div>
@@ -171,7 +127,7 @@ export default function BrokerInquiries() {
       header: 'Property Interested',
       render: (row) => (
         <div className="min-w-0">
-          <p className="font-semibold text-primary text-sm truncate max-w-[200px] inline-flex items-center gap-1.5">
+          <p className="font-semibold text-primary text-sm truncate max-w-52 inline-flex items-center gap-1.5">
             <Building2 className="size-3.5 shrink-0" />
             <span className="truncate">{row.property_title || 'General Inquiry'}</span>
           </p>
@@ -215,43 +171,9 @@ export default function BrokerInquiries() {
       testId="broker-inquiries-portal"
       title="Inquiries"
       subtitle="Monitor incoming client requests, oversee consultant communication, and enforce response SLAs."
-      onRefresh={loadInquiriesAndMetrics}
+      onRefresh={loadInquiries}
       loading={loading}
       error={error ? `Failed to load firm inquiries: ${error}` : null}
-      kpiTestId="broker-sla-metrics-bar"
-      kpis={[
-        {
-          'data-testid': 'broker-card',
-          title: 'Total Inquiries',
-          value: metrics?.totalInquiries ?? totalCount,
-          icon: MessageSquare,
-        },
-        {
-          'data-testid': 'broker-card',
-          title: 'New Inbound',
-          value: newCount,
-          statusLabel:
-            (metrics?.unassignedCount ?? unassignedCount) > 0
-              ? `${metrics?.unassignedCount ?? unassignedCount} Unassigned`
-              : 'All Assigned',
-          statusVariant: (metrics?.unassignedCount ?? unassignedCount) > 0 ? 'coral' : 'success',
-        },
-        {
-          'data-testid': 'broker-card',
-          title: 'Avg First Response',
-          value: `${avgResponseMinutes}m`,
-          trend:
-            metrics?.conversionRatePercent != null
-              ? `${metrics.conversionRatePercent}% conv`
-              : `${metrics?.overdueCount ?? overdueCount} overdue`,
-          trendDirection:
-            metrics?.conversionRatePercent != null
-              ? 'up'
-              : (metrics?.overdueCount ?? overdueCount) > 0
-              ? 'down'
-              : 'up',
-        },
-      ]}
       tabsTestId="broker-queue-tabs"
       queueTabs={[
         { value: 'ALL', label: `All (${totalCount})` },
