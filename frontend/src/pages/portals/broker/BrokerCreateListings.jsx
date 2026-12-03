@@ -163,6 +163,8 @@ export default function BrokerCreateListings() {
   const { user } = useAuth();
   const { toast } = useToast();
   const isEditing = Boolean(id && id !== 'new');
+  const isAgentPortal = user?.role === 'agent' || location.pathname.startsWith('/agent');
+  const propertiesBasePath = isAgentPortal ? '/agent/properties' : '/broker/properties';
 
   const queryParams = new URLSearchParams(location.search);
   const typeParam = queryParams.get('type');
@@ -229,14 +231,36 @@ export default function BrokerCreateListings() {
       })
       .catch(() => { });
 
-    agentService
-      .getAgents?.()
-      .then((res) => {
-        const list = Array.isArray(res) ? res : res?.data || [];
-        setAgents(list);
-      })
-      .catch(() => { });
-  }, []);
+    if (user?.role !== 'agent') {
+      agentService
+        .getAgents?.()
+        .then((res) => {
+          const list = Array.isArray(res) ? res : res?.data || [];
+          setAgents(list);
+        })
+        .catch(() => { });
+    }
+  }, [user?.role]);
+
+  // Auto-assign the listing to the logged-in agent when creating from the agent portal
+  useEffect(() => {
+    if (!isAgentPortal || isEditing || !user?.id) return;
+    setFormData((prev) => {
+      if (prev.list_agent_key) return prev;
+      return {
+        ...prev,
+        handlerMode: 'agent',
+        list_agent_key: user.id,
+        credentials: {
+          ...(prev.credentials || {}),
+          assignedAgent: user.full_name || user.name || prev.credentials?.assignedAgent || '',
+          prcLicenseNo: user.prc_license_no || user.prc_license || prev.credentials?.prcLicenseNo || '',
+          contactNumber: user.phone || user.contact_number || prev.credentials?.contactNumber || '',
+          contactEmail: user.email || prev.credentials?.contactEmail || '',
+        },
+      };
+    });
+  }, [isAgentPortal, isEditing, user]);
 
   // Pre-fill type from URL param when creating
   useEffect(() => {
@@ -1146,8 +1170,10 @@ export default function BrokerCreateListings() {
           String(formData.list_agent_key || '') === String(formData.loaded_agent_key || ''));
       const effectiveStandardStatus = isDraft
         ? 'Draft'
-        : (isConfirmedForPublish ? targetStandardStatus : 'Pending Confirmation');
-      const effectiveIsPublished = !isDraft && isConfirmedForPublish;
+        : user?.role === 'agent'
+          ? 'Pending Approval'
+          : (isConfirmedForPublish ? targetStandardStatus : 'Pending Confirmation');
+      const effectiveIsPublished = !isDraft && user?.role !== 'agent' && isConfirmedForPublish;
 
       const payload = toApiPayload({
         ...formData,
@@ -1213,7 +1239,7 @@ export default function BrokerCreateListings() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-col gap-1">
               <Link
-                to="/broker/properties"
+                to={propertiesBasePath}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0F766E] hover:underline w-fit"
               >
                 <ArrowLeft className="size-4" />
@@ -1386,13 +1412,14 @@ export default function BrokerCreateListings() {
                       onSelectAddressSuggestion={handleSelectAddressSuggestion}
                       onSuggestNearbyPlaces={handleSuggestNearbyPlaces}
                       onToast={toast}
-                      renderMap={() => (
+                      renderMap={(focusTarget) => (
                         <LocationPinMap
                           position={mapPosition}
                           zoom={formData.latitude ? 15 : 11}
                           price={formData.price}
                           title={formData.title}
                           extraPins={formData.nearbyPlacesPins || []}
+                          focusTarget={focusTarget}
                           showApproximateCircle={
                             formData.mapPinPrivacy === 'General Area Only' ||
                             formData.mapPinPrivacy === 'Approximate Area (250m)'
@@ -1520,7 +1547,7 @@ export default function BrokerCreateListings() {
           isOpen={showSuccessModal}
           onClose={() => {
             setShowSuccessModal(false);
-            navigate('/broker/properties');
+            navigate(propertiesBasePath);
           }}
           title={
             savedStatusType === 'Draft'
@@ -1541,7 +1568,9 @@ export default function BrokerCreateListings() {
                 ? 'Your listing draft has been saved. You can finish and publish it anytime.'
                 : savedStatusType === 'Pending Confirmation'
                   ? 'Saved, but not published yet. The assigned agent must confirm before this listing goes live.'
-                  : 'Your property listing is saved and ready.'}
+                  : savedStatusType === 'Pending Approval'
+                    ? 'Your listing has been submitted for broker review. It will go live once approved.'
+                    : 'Your property listing is saved and ready.'}
             </p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
               {createdPropertyId && (
@@ -1556,7 +1585,7 @@ export default function BrokerCreateListings() {
               )}
               <Button
                 type="button"
-                onClick={() => navigate('/broker/properties')}
+                onClick={() => navigate(propertiesBasePath)}
                 className="min-h-11 px-5 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold rounded-lg cursor-pointer"
               >
                 Go to My Listings

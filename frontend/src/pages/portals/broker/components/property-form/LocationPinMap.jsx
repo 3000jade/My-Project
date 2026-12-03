@@ -106,6 +106,7 @@ export default function LocationPinMap({
   showApproximateCircle = false,
   onChange,
   extraPins = [],
+  focusTarget = null,
   className = 'h-72 w-full',
 }) {
   const containerRef = useRef(null);
@@ -375,6 +376,54 @@ export default function LocationPinMap({
       });
     }
   }, [extraPins, lat, lng]);
+
+  // Focus & position map when a nearby category or place is selected
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !focusTarget) return;
+
+    const validPins = (focusTarget.pins || []).filter(
+      (p) => !isNaN(Number(p.lat)) && !isNaN(Number(p.lng))
+    );
+
+    if (validPins.length === 0) {
+      if (modeRef.current === 'google') {
+        map.panTo({ lat, lng });
+        if (zoom) {
+          map.setZoom(zoom);
+          setCurrentZoom(zoom);
+        }
+      } else if (modeRef.current === 'leaflet') {
+        const nextZoom = zoom || 15;
+        map.setView([lat, lng], nextZoom);
+        setCurrentZoom(nextZoom);
+      }
+      return;
+    }
+
+    if (validPins.length === 1) {
+      const targetLat = Number(validPins[0].lat);
+      const targetLng = Number(validPins[0].lng);
+      if (modeRef.current === 'google') {
+        map.panTo({ lat: targetLat, lng: targetLng });
+        map.setZoom(16);
+        setCurrentZoom(16);
+      } else if (modeRef.current === 'leaflet') {
+        map.setView([targetLat, targetLng], 16, { animate: true });
+        setCurrentZoom(16);
+      }
+      return;
+    }
+
+    if (modeRef.current === 'google' && window.google?.maps) {
+      const bounds = new window.google.maps.LatLngBounds();
+      validPins.forEach((p) => bounds.extend({ lat: Number(p.lat), lng: Number(p.lng) }));
+      map.fitBounds(bounds, 48);
+    } else if (modeRef.current === 'leaflet') {
+      const bounds = L.latLngBounds(validPins.map((p) => [Number(p.lat), Number(p.lng)]));
+      map.fitBounds(bounds, { padding: [40, 40], maxZoom: 16, animate: true });
+    }
+  }, [focusTarget, lat, lng, zoom]);
 
   return (
     <div className="relative">

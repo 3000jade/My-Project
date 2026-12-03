@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { cn } from 'cn';
 import {
@@ -105,6 +105,9 @@ export default function ListingStepLocation({
   const [isSuggestingNearby, setIsSuggestingNearby] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [editingPlace, setEditingPlace] = useState(null);
+  const [mapFocusTarget, setMapFocusTarget] = useState(null);
+  const mapContainerRef = useRef(null);
+  const focusNonceRef = useRef(0);
   const isCondoType = isStrataFamily(formData.property_type);
   const updateField = (patch) => {
     setIsDirty?.(true);
@@ -113,6 +116,21 @@ export default function ListingStepLocation({
 
   const nearbyItems = normalizeNearbyPlaceItems(formData.nearbyPlacesItems);
   const groupedNearby = groupNearbyPlaceItems(nearbyItems);
+
+  const handleFocusPinsOnMap = (items) => {
+    const pins = (items || [])
+      .filter(
+        (item) =>
+          item?.lat != null &&
+          item?.lng != null &&
+          !Number.isNaN(Number(item.lat)) &&
+          !Number.isNaN(Number(item.lng))
+      )
+      .map((item) => ({ lat: Number(item.lat), lng: Number(item.lng) }));
+    focusNonceRef.current += 1;
+    setMapFocusTarget({ pins, nonce: focusNonceRef.current });
+    mapContainerRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  };
 
   const commitNearbyItems = (nextItems) => {
     const normalized = normalizeNearbyPlaceItems(nextItems);
@@ -410,7 +428,10 @@ export default function ListingStepLocation({
             )}
 
             {/* Isolated Map Container (z-index: 0 per DESIGN.md) */}
-            <div className="rounded-xl overflow-hidden border border-[#E2E8F0] isolate z-0 relative">
+            <div
+              ref={mapContainerRef}
+              className="rounded-xl overflow-hidden border border-[#E2E8F0] isolate z-0 relative"
+            >
               <div
                 aria-live="polite"
                 className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#1E293B] border border-[#E2E8F0] shadow-xs"
@@ -429,7 +450,7 @@ export default function ListingStepLocation({
                     : 'Exact Pin'}
                 </span>
               </div>
-              {renderMap?.()}
+              {renderMap?.(mapFocusTarget)}
             </div>
 
             {/* Manual Coordinates */}
@@ -573,7 +594,14 @@ export default function ListingStepLocation({
                 return (
                   <div key={group.value} className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleFocusPinsOnMap(group.items)}
+                        title={`Position map on ${group.groupLabel}`}
+                        className="h-auto px-1.5 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant hover:text-primary"
+                      >
                         <span
                           className={cn(
                             'size-6 rounded-md border inline-flex items-center justify-center shrink-0',
@@ -583,7 +611,7 @@ export default function ListingStepLocation({
                           <GroupIcon className="size-3.5" aria-hidden="true" />
                         </span>
                         {group.groupLabel}
-                      </span>
+                      </Button>
                       <span className="text-xs text-on-surface-variant tabular-nums">
                         {group.items.length} / {MAX_PLACES_PER_CATEGORY}
                       </span>
@@ -597,8 +625,14 @@ export default function ListingStepLocation({
                             key={place.id}
                             className="rounded-lg border border-outline bg-surface p-4 flex flex-wrap items-center justify-between gap-4"
                           >
-                            <div className="min-w-0 flex-1 flex flex-col gap-1">
-                              <span className="text-sm font-semibold text-on-surface truncate">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() => handleFocusPinsOnMap([place])}
+                              title={`Position map on ${place.name}`}
+                              className="min-w-0 flex-1 h-auto p-0 flex flex-col items-start justify-start gap-1 text-left font-normal hover:bg-transparent group"
+                            >
+                              <span className="text-sm font-semibold text-on-surface group-hover:text-primary truncate max-w-full">
                                 {place.name}
                               </span>
                               <div className="flex flex-wrap items-center gap-2 text-xs text-on-surface-variant tabular-nums">
@@ -616,7 +650,7 @@ export default function ListingStepLocation({
                                   </span>
                                 )}
                               </div>
-                            </div>
+                            </Button>
 
                             <div className="flex items-center gap-2 shrink-0">
                               <Button

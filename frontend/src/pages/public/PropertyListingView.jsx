@@ -46,7 +46,7 @@ import ShareListingModal from '../../components/ui/modals/ShareListingModal';
 import PropertyAmortizationPanel from '../../components/ui/sections/PropertyAmortizationPanel';
 import LocationPinMap from '../portals/broker/components/property-form/LocationPinMap';
 import { calculateAmortization, normalizeFinancingPlans, parseNumericAmount } from '../../lib/amortization';
-import { groupNearbyPlaceItems } from '../../lib/nearbyPlaces';
+import { groupNearbyPlaceItems, syncNearbyPinsFromItems } from '../../lib/nearbyPlaces';
 import {
   CommuteAnalysisCard,
   EnlargedMapModal,
@@ -61,6 +61,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
@@ -539,10 +540,48 @@ export default function PropertyListingView() {
     ].filter((r) => Boolean(r.value && String(r.value).trim()));
   }, [custom.nearbyPlaces]);
 
-  const nearbyPins = useMemo(
-    () => (Array.isArray(custom.nearbyPlacesPins) ? custom.nearbyPlacesPins : []),
-    [custom.nearbyPlacesPins]
-  );
+  const nearbyPins = useMemo(() => {
+    if (Array.isArray(custom.nearbyPlacesPins) && custom.nearbyPlacesPins.length > 0) {
+      return custom.nearbyPlacesPins;
+    }
+    return syncNearbyPinsFromItems(custom.nearbyPlacesItems);
+  }, [custom.nearbyPlacesPins, custom.nearbyPlacesItems]);
+
+  const [selectedNearbyCategory, setSelectedNearbyCategory] = useState('ALL');
+  const [nearbyFocusTarget, setNearbyFocusTarget] = useState(null);
+
+  const visibleNearbyGroups = useMemo(() => {
+    if (selectedNearbyCategory === 'ALL') return groupedNearbyPlaces;
+    return groupedNearbyPlaces.filter((g) => g.value === selectedNearbyCategory);
+  }, [groupedNearbyPlaces, selectedNearbyCategory]);
+
+  const visibleNearbyPins = useMemo(() => {
+    if (selectedNearbyCategory === 'ALL') return nearbyPins;
+    return nearbyPins.filter((p) => p.category === selectedNearbyCategory);
+  }, [nearbyPins, selectedNearbyCategory]);
+
+  const handleNearbyCategoryChange = (nextCategory) => {
+    setSelectedNearbyCategory(nextCategory);
+    if (nextCategory === 'ALL') {
+      setNearbyFocusTarget({ pins: [], nonce: Date.now() });
+      return;
+    }
+    const matchingPins = nearbyPins.filter(
+      (p) => p.category === nextCategory && p.lat != null && p.lng != null
+    );
+    setNearbyFocusTarget({
+      pins: matchingPins.map((p) => ({ lat: p.lat, lng: p.lng })),
+      nonce: Date.now(),
+    });
+  };
+
+  const handleFocusNearbyPlace = (place) => {
+    if (place?.lat == null || place?.lng == null) return;
+    setNearbyFocusTarget({
+      pins: [{ lat: place.lat, lng: place.lng }],
+      nonce: Date.now(),
+    });
+  };
 
   // Step 4: Photos, Categorized Areas (captions + categoryDescriptions + categoryVideos), and Floor Plans
   const { photos, roomGalleryAreas, floorPlanItems } = useMemo(() => {
@@ -1239,9 +1278,49 @@ export default function PropertyListingView() {
                   </CardHeader>
 
                   <CardContent className="p-6 pt-4 border-t border-outline flex flex-col gap-4">
+                    {/* 1. Map at the Top */}
+                    <div
+                      className="relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border border-outline bg-surface-variant"
+                      data-lenis-prevent="true"
+                    >
+                      <LocationPinMap
+                        position={[propertyCoords.lat, propertyCoords.lng]}
+                        zoom={isGeneralAreaOnly ? 14 : 16}
+                        price={rawPrice}
+                        title={propertyTitle}
+                        interactive={false}
+                        showApproximateCircle={isGeneralAreaOnly}
+                        extraPins={visibleNearbyPins}
+                        focusTarget={nearbyFocusTarget}
+                        className="h-80 w-full"
+                      />
+                    </div>
+
+                    {/* 2. Nearby Places Category Dropdown & List Next */}
                     {groupedNearbyPlaces.length > 0 ? (
                       <div className="flex flex-col gap-4" data-testid="grouped-nearby-places">
-                        {groupedNearbyPlaces.map((group) => {
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                            Nearby Places by Category
+                          </span>
+                          <NativeSelect
+                            value={selectedNearbyCategory}
+                            onChange={(e) => handleNearbyCategoryChange(e.target.value)}
+                            aria-label="Filter nearby places category"
+                            className="w-full sm:w-64 h-10 text-sm"
+                          >
+                            <NativeSelectOption value="ALL">
+                              All Categories ({groupedNearbyPlaces.reduce((sum, g) => sum + g.items.length, 0)})
+                            </NativeSelectOption>
+                            {groupedNearbyPlaces.map((group) => (
+                              <NativeSelectOption key={group.value} value={group.value}>
+                                {group.groupLabel} ({group.items.length})
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </div>
+
+                        {visibleNearbyGroups.map((group) => {
                           const GroupIcon =
                             group.value === 'school'
                               ? GraduationCap
@@ -1258,21 +1337,30 @@ export default function PropertyListingView() {
                                         : MapPin;
                           return (
                             <div key={group.value} className="flex flex-col gap-2">
-                              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleNearbyCategoryChange(group.value)}
+                                className="w-fit h-auto px-1.5 py-1 -ml-1.5 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant hover:text-primary"
+                              >
                                 <span
                                   className={`size-6 rounded-md border inline-flex items-center justify-center shrink-0 ${group.badgeClass}`}
                                 >
                                   <GroupIcon className="size-3.5" aria-hidden="true" />
                                 </span>
-                                {group.groupLabel}
-                              </span>
+                                <span>{group.groupLabel}</span>
+                              </Button>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 {group.items.map((place) => {
                                   const ModeIcon = place.travelMode === 'walk' ? Footprints : Car;
                                   return (
-                                    <div
+                                    <Button
                                       key={place.id}
-                                      className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex items-center justify-between gap-2"
+                                      type="button"
+                                      variant="outline"
+                                      onClick={() => handleFocusNearbyPlace(place)}
+                                      className="h-auto p-4 rounded-lg bg-surface-variant/60 border border-outline hover:border-primary/60 flex items-center justify-between gap-2 normal-case tracking-normal font-normal text-left"
                                     >
                                       <span className="text-sm font-semibold text-on-surface truncate">
                                         {place.name}
@@ -1289,7 +1377,7 @@ export default function PropertyListingView() {
                                           {place.travelMins} mins {place.travelMode === 'walk' ? 'walk' : 'drive'}
                                         </Badge>
                                       </div>
-                                    </div>
+                                    </Button>
                                   );
                                 })}
                               </div>
@@ -1338,22 +1426,6 @@ export default function PropertyListingView() {
                         )}
                       </>
                     )}
-
-                    <div
-                      className="relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border border-outline bg-surface-variant"
-                      data-lenis-prevent="true"
-                    >
-                      <LocationPinMap
-                        position={[propertyCoords.lat, propertyCoords.lng]}
-                        zoom={isGeneralAreaOnly ? 14 : 16}
-                        price={rawPrice}
-                        title={propertyTitle}
-                        interactive={false}
-                        showApproximateCircle={isGeneralAreaOnly}
-                        extraPins={nearbyPins}
-                        className="h-80 w-full"
-                      />
-                    </div>
 
                     {groupedNearbyPlaces.length === 0 && (
                       <CommuteAnalysisCard
