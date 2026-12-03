@@ -1,17 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
   Building2,
   CalendarPlus,
-  Columns3,
   FileText,
   Search,
-  Table2,
 } from 'lucide-react';
 import StatusBadge from '@/components/dashboard/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { mockProperties } from '@/mockData/mockProperties';
 import { propertyService } from '@/services/propertyService';
@@ -38,10 +33,6 @@ export default function AgentInquiryQuickActionPanel({
   onSendReply,
   sendingReply = false,
   onPipelineChange,
-  showOpenFullLink = false,
-  fullInquiryPath = null,
-  viewMode = 'split',
-  onViewModeChange,
 }) {
   const [activeTab, setActiveTab] = useState('listing');
   const [catalog, setCatalog] = useState(() => mockProperties.map(normalizePropertyRecord));
@@ -103,32 +94,6 @@ export default function AgentInquiryQuickActionPanel({
       className="flex flex-col gap-4"
       data-testid="agent-inquiry-quick-action-panel"
     >
-      {/* View Mode Switcher (when hosted inside Overview Split Inbox) */}
-      {onViewModeChange && (
-        <div className="grid grid-cols-2 gap-1 rounded-lg border border-outline bg-background p-1">
-          <Button
-            type="button"
-            variant={viewMode === 'split' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => onViewModeChange('split')}
-            className="min-h-9 px-2.5 gap-1.5 text-xs"
-          >
-            <Columns3 className="size-3.5 shrink-0" />
-            <span>Split Inbox</span>
-          </Button>
-          <Button
-            type="button"
-            variant={viewMode === 'table' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => onViewModeChange('table')}
-            className="min-h-9 px-2.5 gap-1.5 text-xs"
-          >
-            <Table2 className="size-3.5 shrink-0" />
-            <span>Table</span>
-          </Button>
-        </div>
-      )}
-
       {/* Client Identity Strip */}
       <div className="flex items-center gap-3">
         <Avatar size="lg">
@@ -220,15 +185,6 @@ export default function AgentInquiryQuickActionPanel({
           />
         </TabsContent>
       </Tabs>
-
-      {showOpenFullLink && fullInquiryPath && (
-        <Button asChild variant="outline" className="w-full min-h-11 mt-1">
-          <Link to={fullInquiryPath}>
-            <span>Open Full Inquiry Workspace</span>
-            <ArrowRight data-icon="inline-end" />
-          </Link>
-        </Button>
-      )}
     </div>
   );
 }

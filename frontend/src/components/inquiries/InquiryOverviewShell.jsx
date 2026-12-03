@@ -140,30 +140,28 @@ export default function InquiryOverviewShell({
         breadcrumbs={breadcrumbs}
         className="mb-0"
         actions={
-          !(viewMode === 'split' && viewerRole === 'agent') ? (
-            <div className="inline-flex items-center rounded-lg border border-outline bg-surface p-1">
-              <Button
-                type="button"
-                variant={viewMode === 'split' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setViewMode('split')}
-                className="min-h-9 px-3 gap-1.5"
-              >
-                <Columns3 className="size-4" />
-                <span>Split Inbox</span>
-              </Button>
-              <Button
-                type="button"
-                variant={viewMode === 'table' ? 'default' : 'ghost'}
-                size="sm"
-                onClick={() => setViewMode('table')}
-                className="min-h-9 px-3 gap-1.5"
-              >
-                <Table2 className="size-4" />
-                <span>Table</span>
-              </Button>
-            </div>
-          ) : null
+          <div className="inline-flex items-center rounded-lg border border-outline bg-surface p-1">
+            <Button
+              type="button"
+              variant={viewMode === 'split' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('split')}
+              className="min-h-9 px-3 gap-1.5"
+            >
+              <Columns3 className="size-4" />
+              <span>Split Inbox</span>
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === 'table' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('table')}
+              className="min-h-9 px-3 gap-1.5"
+            >
+              <Table2 className="size-4" />
+              <span>Table</span>
+            </Button>
+          </div>
         }
       />
 
@@ -212,8 +210,6 @@ export default function InquiryOverviewShell({
             sendingReply={sendingReply}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
           />
         ) : items.length === 0 ? (
           <Card className="bg-surface border border-outline shadow-xs">

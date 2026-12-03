@@ -83,8 +83,8 @@ const DevAgentation = import.meta.env.DEV
   ? lazy(() => import('agentation').then((m) => ({ default: m.Agentation })))
   : () => null;
 
-// Safe fallback if env var is missing during dev
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'mock-client-id-for-dev';
+// Leave empty when unset so GoogleAuthButton renders its fallback instead of loading Google with a fake ID
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 
 // Code-split secondary client routes to shrink initial bundle size and boost startup speed
 const PropertiesPage = lazy(() => import('./pages/public/PropertiesPage'));
@@ -115,7 +115,6 @@ const AgentDashboard = lazy(() => import('./pages/portals/agent/AgentDashboard')
 const AgentProperties = lazy(() => import('./pages/portals/agent/AgentProperties'));
 const AgentPropertyDetail = lazy(() => import('./pages/portals/agent/AgentPropertyDetail'));
 const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries'));
-const AgentInquiryDetail = lazy(() => import('./pages/portals/agent/AgentInquiryDetail'));
 const InquiryMessagesPage = lazy(() => import('./pages/portals/InquiryMessagesPage'));
 const AgentProfile = lazy(() => import('./pages/portals/agent/AgentProfile'));
 const AgentAppointments = lazy(() => import('./pages/portals/agent/AgentAppointments'));
@@ -302,7 +301,7 @@ function AppRoutes() {
               path="inquiries/:id"
               element={
                 <ProtectedRoute allowedRoles={['agent']} strictRole>
-                  <AgentInquiryDetail />
+                  <AgentInquiries />
                 </ProtectedRoute>
               }
             />
@@ -489,8 +488,8 @@ function AppRoutes() {
     <div className="bg-[#FBFBF9] text-[#141717] min-h-screen">
       {!isAuthRoute && <Header />}
       <main>
-        {/* Only load Google's GSI script on auth pages where Google Sign-In is rendered */}
-        {isAuthRoute ? (
+        {/* Only load Google's GSI script on auth pages when a real Google client ID is configured */}
+        {isAuthRoute && GOOGLE_CLIENT_ID ? (
           <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{publicRoutes}</GoogleOAuthProvider>
         ) : (
           publicRoutes

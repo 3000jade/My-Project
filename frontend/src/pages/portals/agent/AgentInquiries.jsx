@@ -1,16 +1,25 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { MessageSquare, Calendar, Clock } from 'lucide-react';
-import StatusBadge from '../../../components/dashboard/StatusBadge';
-import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
-import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
-import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
-import { useToast } from '../../../components/ui';
+import { useParams } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
+import PageHeader from '../../../components/dashboard/PageHeader';
+import InquiryFilterToolbar, {
+  sortInquiriesByDate,
+} from '../../../components/inquiries/InquiryFilterToolbar';
+import InquiryInboxSplitView from '../../../components/inquiries/InquiryInboxSplitView';
+import { TableSkeleton } from '../../../components/dashboard/skeletons';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  ShadcnButton as Button,
+  Toaster,
+  useToast,
+} from '../../../components/ui';
 import { inquiryService } from '../../../services/inquiryService';
 import { useAuth } from '../../../context/AuthContext';
 
 export default function AgentInquiries() {
-  const navigate = useNavigate();
+  const { id: routeInquiryId } = useParams();
   let user = null;
   try {
     user = useAuth()?.user || null;
@@ -91,7 +100,6 @@ export default function AgentInquiries() {
         i.operational_status === 'awaiting_agent' ||
         i.operational_status === 'overdue')
   ).length;
-  const scheduledCount = inquiries.filter((i) => (i.status || '').toUpperCase() === 'SCHEDULED').length;
 
   const filtered = inquiries.filter((inq) => {
     const clientName = inq.client_name || '';
@@ -121,84 +129,31 @@ export default function AgentInquiries() {
 
   const sorted = sortInquiriesByDate(filtered, sortBy);
 
-  const columns = [
-    {
-      header: 'Client',
-      render: (row) => (
-        <div className="min-w-0">
-          <p className="font-semibold text-on-surface text-sm truncate">{row.client_name}</p>
-          <p className="text-xs text-on-surface-variant truncate">{row.client_email}</p>
-        </div>
-      ),
-    },
-    {
-      header: 'Property Interested',
-      render: (row) => (
-        <div className="min-w-0">
-          <p className="font-semibold text-primary text-sm truncate max-w-[220px]">
-            {row.property_title}
-          </p>
-          <p className="text-xs text-on-surface-variant tabular-nums">{row.property_price}</p>
-        </div>
-      ),
-    },
-    {
-      header: 'Last Message',
-      render: (row) => (
-        <p className="text-xs text-on-surface-variant line-clamp-2 max-w-xs">
-          {row.last_message ? `“${row.last_message}”` : 'No messages yet'}
-        </p>
-      ),
-    },
-    {
-      header: 'Date Received',
-      render: (row) => (
-        <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant tabular-nums">
-          <Clock className="size-3.5 shrink-0" />
-          <span>{row.created_at || 'Recent'}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'Status',
-      render: (row) => <StatusBadge status={row.status} />,
-    },
-  ];
+  const handleResetFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setActiveTab('ALL');
+    setSortBy('newest');
+  };
 
-  return (
-    <InquiryOverviewShell
-      testId="agent-inquiries-portal"
-      title="Assigned Inquiries"
-      subtitle="Triage client questions, preview threads, and open any inquiry for full action."
-      breadcrumbs={[
-        { label: 'Dashboard', to: '/agent/dashboard' },
-        { label: 'Inquiries' },
-      ]}
-      onRefresh={loadInquiries}
-      loading={loading}
-      error={error ? `Failed to load inquiries: ${error}` : null}
-      kpis={[
-        { title: 'Assigned Inquiries', value: totalCount, icon: MessageSquare },
-        {
-          title: 'Needs Attention',
-          value: needsReplyCount,
-          statusLabel: needsReplyCount > 0 ? `${needsReplyCount} Open` : 'Caught Up',
-          statusVariant: needsReplyCount > 0 ? 'coral' : 'success',
-        },
-        { title: 'Scheduled Viewings', value: scheduledCount, icon: Calendar },
-      ]}
-      queueTabs={[
-        { value: 'ALL', label: `All (${totalCount})` },
-        { value: 'NEEDS_REPLY', label: `Needs Reply (${needsReplyCount})` },
-        { value: 'ACTIVE', label: `Active (${activeCount})` },
-        { value: 'INACTIVE', label: `Inactive (${inactiveCount})` },
-      ]}
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
+  const filterToolbar = (
+    <InquiryFilterToolbar
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search client name, property, or keywords..."
       filters={[
+        {
+          label: 'Queue',
+          value: activeTab,
+          onChange: setActiveTab,
+          placeholder: `All (${totalCount})`,
+          options: [
+            { label: `All (${totalCount})`, value: 'ALL' },
+            { label: `Needs Reply (${needsReplyCount})`, value: 'NEEDS_REPLY' },
+            { label: `Active (${activeCount})`, value: 'ACTIVE' },
+            { label: `Inactive (${inactiveCount})`, value: 'INACTIVE' },
+          ],
+        },
         {
           label: 'Status',
           value: statusFilter,
@@ -216,28 +171,54 @@ export default function AgentInquiries() {
       ]}
       sortBy={sortBy}
       onSortChange={setSortBy}
-      onResetFilters={() => {
-        setSearch('');
-        setStatusFilter('ALL');
-        setActiveTab('ALL');
-        setSortBy('newest');
-      }}
-      items={sorted}
-      columns={columns}
-      basePath="/agent/inquiries"
-      viewerRole="agent"
-      onSendReply={handleSendReply}
-      sendingReply={sendingReply}
-      onOpenItem={(row) => navigate(`/agent/inquiries/${row.id}`)}
-      renderQuickView={(inq) => (
-        <InquiryConversationPanel
-          inquiry={inq}
+      onResetFilters={handleResetFilters}
+      layout="stacked"
+    />
+  );
+
+  return (
+    <div
+      className="flex flex-col gap-4 w-full min-w-0 max-w-full font-sans"
+      data-testid="agent-inquiries-portal"
+    >
+      <Toaster />
+      <PageHeader title="Assigned Inquiries" className="mb-0" />
+
+      {error && (
+        <Alert variant="destructive" className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="size-4 shrink-0" />
+            <div>
+              <AlertTitle>Inquiry Sync Error</AlertTitle>
+              <AlertDescription>{`Failed to load inquiries: ${error}`}</AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            onClick={loadInquiries}
+            className="min-h-11 sm:min-h-9"
+          >
+            Retry
+          </Button>
+        </Alert>
+      )}
+
+      {loading ? (
+        <TableSkeleton rows={5} />
+      ) : (
+        <InquiryInboxSplitView
+          items={sorted}
           viewerRole="agent"
-          propertyLinkTo={`/agent/properties/${inq.property_id}`}
-          propertyLinkLabel="View property"
-          readOnlyNotice="Open the full inquiry page to reply, schedule viewings, or update tasks."
+          basePath="/agent/inquiries"
+          initialSelectedId={routeInquiryId || null}
+          onSendReply={handleSendReply}
+          sendingReply={sendingReply}
+          onResetFilters={handleResetFilters}
+          filterToolbar={filterToolbar}
         />
       )}
-    />
+    </div>
   );
 }

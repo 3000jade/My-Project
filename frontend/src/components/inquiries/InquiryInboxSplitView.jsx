@@ -45,17 +45,23 @@ export default function InquiryInboxSplitView({
   items = [],
   viewerRole = 'agent',
   basePath = '/inquiries',
+  initialSelectedId = null,
   onSendReply,
   sendingReply = false,
   onResetFilters,
   filterToolbar = null,
-  viewMode = 'split',
-  onViewModeChange,
 }) {
-  const [selectedId, setSelectedId] = useState(items[0]?.id || null);
-  const [mobileShowChat, setMobileShowChat] = useState(false);
+  const [selectedId, setSelectedId] = useState(initialSelectedId || items[0]?.id || null);
+  const [mobileShowChat, setMobileShowChat] = useState(Boolean(initialSelectedId));
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialSelectedId) {
+      setSelectedId(initialSelectedId);
+      setMobileShowChat(true);
+    }
+  }, [initialSelectedId]);
 
   useEffect(() => {
     if (items.length === 0) {
@@ -103,10 +109,6 @@ export default function InquiryInboxSplitView({
             onSendReply ? (text, attachments) => onSendReply(inq.id, text, attachments) : undefined
           }
           sendingReply={sendingReply}
-          showOpenFullLink
-          fullInquiryPath={`${basePath}/${inq.id}`}
-          viewMode={viewMode}
-          onViewModeChange={onViewModeChange}
         />
       );
     }
