@@ -49,6 +49,7 @@ const MOVE_IN_WINDOWS = [
   'Within 30 Days',
   'Within 60 Days',
   'Flexible',
+  'Undecided',
 ];
 
 export default function InspectionScheduleModal({
@@ -418,6 +419,7 @@ export default function InspectionScheduleModal({
                     <NativeSelectOption value="Bank Financing">Bank Financing</NativeSelectOption>
                     <NativeSelectOption value="Pag-IBIG Housing Loan">Pag-IBIG</NativeSelectOption>
                     <NativeSelectOption value="In-House Financing">In-House</NativeSelectOption>
+                    <NativeSelectOption value="Undecided">Undecided</NativeSelectOption>
                   </NativeSelect>
                 </Field>
                 <Field>
