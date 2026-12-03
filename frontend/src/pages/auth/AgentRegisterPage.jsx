@@ -68,6 +68,7 @@ export default function AgentRegisterPage() {
   const [verificationState, setVerificationState] = useState('VERIFYING');
   const [tokenErrorMessage, setTokenErrorMessage] = useState('');
   const [invitedEmail, setInvitedEmail] = useState('');
+  const [invitedRole, setInvitedRole] = useState('agent');
 
   // Step & form states
   const [currentStep, setCurrentStep] = useState(1);
@@ -109,7 +110,11 @@ export default function AgentRegisterPage() {
         if (!isMounted) return;
 
         if (res?.valid) {
+          const normalizedRole = String(res.role || 'agent').trim().toLowerCase();
           setInvitedEmail(res.email || '');
+          setInvitedRole(
+            normalizedRole === 'admin' || normalizedRole === 'broker' ? normalizedRole : 'agent'
+          );
           setVerificationState('VALID');
         } else {
           const reason =
@@ -185,6 +190,26 @@ export default function AgentRegisterPage() {
     [formData.password]
   );
 
+  const activeSteps = useMemo(() => {
+    if (invitedRole === 'admin') {
+      return STEPS.slice(0, 4);
+    }
+    if (invitedRole === 'broker') {
+      return [
+        ...STEPS.slice(0, 4),
+        { id: 5, title: 'Broker License (Optional)' },
+      ];
+    }
+    return STEPS;
+  }, [invitedRole]);
+
+  const roleHeading =
+    invitedRole === 'admin'
+      ? 'Administrator Registration'
+      : invitedRole === 'broker'
+        ? 'Broker Registration'
+        : 'Agent Registration';
+
   const validateStep = (step) => {
     if (step === 1) {
       if (!formData.firstName.trim()) return 'Please enter your first name.';
@@ -197,7 +222,7 @@ export default function AgentRegisterPage() {
       if (!passwordStrength.allMet) return 'Please make sure your password meets all 4 rules below.';
       if (formData.password !== formData.confirmPassword) return 'Passwords do not match.';
     }
-    if (step === 5) {
+    if (step === 5 && invitedRole === 'agent') {
       if (!formData.prcLicenseNo.trim()) return 'Please enter your PRC license number.';
       if (!formData.prcValidity) return 'Please select your PRC expiry date.';
       if (!formData.dhsudAccreditationNo.trim()) return 'Please enter your DHSUD number.';
@@ -213,7 +238,7 @@ export default function AgentRegisterPage() {
       return;
     }
     setFormError('');
-    setCurrentStep((prev) => Math.min(prev + 1, STEPS.length));
+    setCurrentStep((prev) => Math.min(prev + 1, activeSteps.length));
   };
 
   const handlePrevStep = () => {
@@ -263,12 +288,13 @@ export default function AgentRegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (currentStep < STEPS.length) {
+    if (currentStep < activeSteps.length) {
       handleNextStep();
       return;
     }
 
-    for (const stepNum of [1, 2, 3, 5]) {
+    const stepsToValidate = invitedRole === 'agent' ? [1, 2, 3, 5] : [1, 2, 3];
+    for (const stepNum of stepsToValidate) {
       const err = validateStep(stepNum);
       if (err) {
         setFormError(err);
@@ -288,11 +314,11 @@ export default function AgentRegisterPage() {
         password: formData.password,
         fullName: composedFullName,
         phone: formData.phone,
-        prcLicenseNo: formData.prcLicenseNo,
-        prcValidity: formData.prcValidity,
-        dhsudAccreditationNo: formData.dhsudAccreditationNo,
-        dhsudValidity: formData.dhsudValidity,
-        documents,
+        prcLicenseNo: invitedRole === 'admin' ? '' : formData.prcLicenseNo,
+        prcValidity: invitedRole === 'admin' ? '' : formData.prcValidity,
+        dhsudAccreditationNo: invitedRole === 'agent' ? formData.dhsudAccreditationNo : '',
+        dhsudValidity: invitedRole === 'agent' ? formData.dhsudValidity : '',
+        documents: invitedRole === 'agent' ? documents : [],
         ...(avatarPreview ? { avatarDataUrl: avatarPreview } : {}),
       });
 
@@ -306,8 +332,8 @@ export default function AgentRegisterPage() {
     }
   };
 
-  const activeStepMeta = STEPS[currentStep - 1];
-  const progressValue = Math.round((currentStep / STEPS.length) * 100);
+  const activeStepMeta = activeSteps[currentStep - 1] || activeSteps[0];
+  const progressValue = Math.round((currentStep / activeSteps.length) * 100);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -441,7 +467,11 @@ export default function AgentRegisterPage() {
                   Successfully Registered
                 </h1>
                 <p className="text-sm text-on-surface-variant">
-                  Your agent account has been created and sent to your broker for review.
+                  {invitedRole === 'agent'
+                    ? 'Your agent account has been created and sent to your broker for review.'
+                    : invitedRole === 'broker'
+                      ? 'Your broker account is ready. You can sign in to your portal now.'
+                      : 'Your administrator account is ready. You can sign in to your portal now.'}
                 </p>
 
                 <div className="flex w-full flex-col gap-2 rounded-lg border border-outline bg-surface-variant/60 p-4 text-left text-sm">
@@ -456,13 +486,23 @@ export default function AgentRegisterPage() {
                     <span className="truncate font-medium text-on-surface">{invitedEmail}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-on-surface-variant">Status</span>
-                    <Badge variant="warning">Pending Broker Review</Badge>
+                    <span className="text-on-surface-variant">Role</span>
+                    <span className="font-medium capitalize text-on-surface">{invitedRole}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-on-surface-variant">Estimated Review</span>
-                    <span className="font-medium text-on-surface">24–48 hours</span>
+                    <span className="text-on-surface-variant">Status</span>
+                    {invitedRole === 'agent' ? (
+                      <Badge variant="warning">Pending Broker Review</Badge>
+                    ) : (
+                      <Badge variant="default">Active</Badge>
+                    )}
                   </div>
+                  {invitedRole === 'agent' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-on-surface-variant">Estimated Review</span>
+                      <span className="font-medium text-on-surface">24–48 hours</span>
+                    </div>
+                  )}
                 </div>
 
                 <Button
@@ -501,7 +541,7 @@ export default function AgentRegisterPage() {
             <header className="flex flex-col items-center gap-4 text-center">
               <BrandLogo />
               <h1 className="text-2xl font-bold tracking-tight text-on-surface sm:text-[28px]">
-                Agent Registration
+                {roleHeading}
               </h1>
             </header>
 
@@ -516,10 +556,10 @@ export default function AgentRegisterPage() {
                         {activeStepMeta.title}
                       </h2>
                       <span className="text-xs font-medium text-on-surface-variant">
-                        Step {currentStep} of {STEPS.length}
+                        Step {currentStep} of {activeSteps.length}
                       </span>
                     </div>
-                    <Progress value={progressValue} aria-label={`Step ${currentStep} of ${STEPS.length}`} />
+                    <Progress value={progressValue} aria-label={`Step ${currentStep} of ${activeSteps.length}`} />
                   </div>
 
                   {formError && (
@@ -820,7 +860,7 @@ export default function AgentRegisterPage() {
                     )}
 
                     {/* Step 5: License Details */}
-                    {currentStep === 5 && (
+                    {currentStep === 5 && invitedRole !== 'admin' && (
                       <motion.div
                         key="step-5"
                         initial={{ opacity: 0, x: 12 }}
@@ -832,13 +872,18 @@ export default function AgentRegisterPage() {
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field className="gap-2">
                               <FieldLabel htmlFor="prcLicenseNo" className="text-sm font-medium text-on-surface">
-                                PRC License Number <span className="text-red-600">*</span>
+                                PRC License Number{' '}
+                                {invitedRole === 'agent' ? (
+                                  <span className="text-red-600">*</span>
+                                ) : (
+                                  <span className="text-on-surface-variant font-normal">(Optional)</span>
+                                )}
                               </FieldLabel>
                               <Input
                                 id="prcLicenseNo"
                                 name="prcLicenseNo"
                                 type="text"
-                                required
+                                required={invitedRole === 'agent'}
                                 placeholder="PRC-REB-0089123"
                                 value={formData.prcLicenseNo}
                                 onChange={handleChange}
@@ -848,13 +893,18 @@ export default function AgentRegisterPage() {
 
                             <Field className="gap-2">
                               <FieldLabel htmlFor="prcValidity" className="text-sm font-medium text-on-surface">
-                                PRC Expiry Date <span className="text-red-600">*</span>
+                                PRC Expiry Date{' '}
+                                {invitedRole === 'agent' ? (
+                                  <span className="text-red-600">*</span>
+                                ) : (
+                                  <span className="text-on-surface-variant font-normal">(Optional)</span>
+                                )}
                               </FieldLabel>
                               <Input
                                 id="prcValidity"
                                 name="prcValidity"
                                 type="date"
-                                required
+                                required={invitedRole === 'agent'}
                                 value={formData.prcValidity}
                                 onChange={handleChange}
                                 className="h-11 text-sm"
@@ -862,38 +912,40 @@ export default function AgentRegisterPage() {
                             </Field>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field className="gap-2">
-                              <FieldLabel htmlFor="dhsudAccreditationNo" className="text-sm font-medium text-on-surface">
-                                DHSUD Number <span className="text-red-600">*</span>
-                              </FieldLabel>
-                              <Input
-                                id="dhsudAccreditationNo"
-                                name="dhsudAccreditationNo"
-                                type="text"
-                                required
-                                placeholder="DHSUD-NCR-AA-2024-9988"
-                                value={formData.dhsudAccreditationNo}
-                                onChange={handleChange}
-                                className="h-11 text-sm"
-                              />
-                            </Field>
+                          {invitedRole === 'agent' && (
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                              <Field className="gap-2">
+                                <FieldLabel htmlFor="dhsudAccreditationNo" className="text-sm font-medium text-on-surface">
+                                  DHSUD Number <span className="text-red-600">*</span>
+                                </FieldLabel>
+                                <Input
+                                  id="dhsudAccreditationNo"
+                                  name="dhsudAccreditationNo"
+                                  type="text"
+                                  required
+                                  placeholder="DHSUD-NCR-AA-2024-9988"
+                                  value={formData.dhsudAccreditationNo}
+                                  onChange={handleChange}
+                                  className="h-11 text-sm"
+                                />
+                              </Field>
 
-                            <Field className="gap-2">
-                              <FieldLabel htmlFor="dhsudValidity" className="text-sm font-medium text-on-surface">
-                                DHSUD Expiry Date <span className="text-red-600">*</span>
-                              </FieldLabel>
-                              <Input
-                                id="dhsudValidity"
-                                name="dhsudValidity"
-                                type="date"
-                                required
-                                value={formData.dhsudValidity}
-                                onChange={handleChange}
-                                className="h-11 text-sm"
-                              />
-                            </Field>
-                          </div>
+                              <Field className="gap-2">
+                                <FieldLabel htmlFor="dhsudValidity" className="text-sm font-medium text-on-surface">
+                                  DHSUD Expiry Date <span className="text-red-600">*</span>
+                                </FieldLabel>
+                                <Input
+                                  id="dhsudValidity"
+                                  name="dhsudValidity"
+                                  type="date"
+                                  required
+                                  value={formData.dhsudValidity}
+                                  onChange={handleChange}
+                                  className="h-11 text-sm"
+                                />
+                              </Field>
+                            </div>
+                          )}
                         </FieldGroup>
                       </motion.div>
                     )}
@@ -1024,7 +1076,7 @@ export default function AgentRegisterPage() {
                       </Button>
                     )}
 
-                    {currentStep < STEPS.length ? (
+                    {currentStep < activeSteps.length ? (
                       <Button
                         key="continue-btn"
                         type="button"
