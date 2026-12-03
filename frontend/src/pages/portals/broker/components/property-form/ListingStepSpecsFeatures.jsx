@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from 'cn';
 import {
@@ -10,7 +10,10 @@ import {
   Sofa,
   Sparkles,
   Check,
+  Plus,
+  X,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -107,6 +110,41 @@ export default function ListingStepSpecsFeatures({
   const updateField = (patch) => {
     setIsDirty?.(true);
     setFormData((prev) => ({ ...prev, ...patch }));
+  };
+
+  const [customSpecLabel, setCustomSpecLabel] = useState('');
+  const [customSpecValue, setCustomSpecValue] = useState('');
+
+  const customSpecifications = Array.isArray(formData.customSpecifications)
+    ? formData.customSpecifications
+    : [];
+
+  const handleAddCustomSpec = () => {
+    const label = customSpecLabel.trim();
+    const val = customSpecValue.trim();
+    if (!label) return;
+    const entry = val ? `${label}: ${val}` : label;
+    const exists = customSpecifications.some(
+      (item) => String(item).toLowerCase() === entry.toLowerCase()
+    );
+    if (!exists) {
+      updateField({ customSpecifications: [...customSpecifications, entry] });
+    }
+    setCustomSpecLabel('');
+    setCustomSpecValue('');
+  };
+
+  const handleRemoveCustomSpec = (entryToRemove) => {
+    updateField({
+      customSpecifications: customSpecifications.filter((item) => item !== entryToRemove),
+    });
+  };
+
+  const handleCustomSpecKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleAddCustomSpec();
+    }
   };
 
   const toggleArrayItem = (field, item) => {
@@ -381,6 +419,64 @@ export default function ListingStepSpecsFeatures({
               </FieldLabel>
               {renderChipGroup(UTILITY_OPTIONS, formData.utilities || [], (item) =>
                 toggleArrayItem('utilities', item)
+              )}
+            </Field>
+
+            <Separator className="bg-outline" />
+
+            <Field>
+              <FieldLabel className="text-sm font-semibold text-on-surface">
+                Custom Specifications
+              </FieldLabel>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  value={customSpecLabel}
+                  onChange={(e) => setCustomSpecLabel(e.target.value)}
+                  onKeyDown={handleCustomSpecKeyDown}
+                  placeholder="Specification name (e.g. Ceiling Height, Smart Lock)"
+                  aria-label="Custom specification name"
+                  className="h-11 flex-1 text-sm"
+                />
+                <Input
+                  value={customSpecValue}
+                  onChange={(e) => setCustomSpecValue(e.target.value)}
+                  onKeyDown={handleCustomSpecKeyDown}
+                  placeholder="Value (optional, e.g. 3.2m)"
+                  aria-label="Custom specification value"
+                  className="h-11 sm:w-52 text-sm"
+                />
+                <Button
+                  type="button"
+                  onClick={handleAddCustomSpec}
+                  disabled={!customSpecLabel.trim()}
+                  className="h-11 px-4 shrink-0"
+                >
+                  <Plus data-icon="inline-start" />
+                  <span>Add</span>
+                </Button>
+              </div>
+
+              {customSpecifications.length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-2" data-testid="custom-specifications-list">
+                  {customSpecifications.map((spec) => (
+                    <span
+                      key={spec}
+                      className="inline-flex items-center gap-1.5 min-h-10 pl-3.5 pr-1.5 py-1.5 rounded-lg border border-primary bg-tertiary-container/40 text-sm font-medium text-primary"
+                    >
+                      <span>{spec}</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => handleRemoveCustomSpec(spec)}
+                        aria-label={`Remove ${spec}`}
+                        className="size-7 rounded-md text-primary hover:bg-primary/10"
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    </span>
+                  ))}
+                </div>
               )}
             </Field>
           </FieldGroup>

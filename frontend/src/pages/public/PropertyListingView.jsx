@@ -489,6 +489,9 @@ export default function PropertyListingView() {
         ? property.amenities
         : [];
     const utilities = Array.isArray(custom.utilities) ? custom.utilities : [];
+    const customSpecs = Array.isArray(custom.customSpecifications)
+      ? custom.customSpecifications
+      : [];
     const indoor = Array.isArray(property?.interior_features)
       ? property.interior_features
       : Array.isArray(property?.interiorFeatures)
@@ -504,6 +507,9 @@ export default function PropertyListingView() {
     if (security.length > 0) groups.push({ label: 'Security', items: security });
     if (amenities.length > 0) groups.push({ label: 'Amenities', items: amenities });
     if (utilities.length > 0) groups.push({ label: 'Utilities', items: utilities });
+    if (customSpecs.length > 0) {
+      groups.push({ label: 'Custom Specifications', items: customSpecs });
+    }
     if (indoor.length > 0) groups.push({ label: 'Interior Features', items: indoor });
     if (outdoor.length > 0) groups.push({ label: 'Exterior Features', items: outdoor });
     return groups;
