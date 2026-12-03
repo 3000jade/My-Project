@@ -594,6 +594,7 @@ export class AuthController {
       const enrichedUser = {
         ...user,
         fullName,
+        can_create_listings: Boolean(profile?.can_create_listings),
       };
 
       res.status(200).json({

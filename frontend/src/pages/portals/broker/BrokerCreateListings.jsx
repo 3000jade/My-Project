@@ -41,6 +41,7 @@ import { Card, CardContent } from '../../../components/ui/card';
 import { Alert, AlertTitle, AlertDescription } from '../../../components/ui/alert';
 import propertyService, { toApiPayload } from '../../../services/propertyService';
 import agentService from '../../../services/agentService';
+import apiClient from '../../../services/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import mapsService from '../../../services/mapsService';
 import phLocationService from '../../../services/phLocationService';
@@ -164,6 +165,9 @@ export default function BrokerCreateListings() {
   const { toast } = useToast();
   const isEditing = Boolean(id && id !== 'new');
   const isAgentPortal = user?.role === 'agent' || location.pathname.startsWith('/agent');
+  const [agentCanPublishDirectly, setAgentCanPublishDirectly] = useState(
+    () => user?.role === 'agent' && Boolean(user?.can_create_listings)
+  );
   const propertiesBasePath = isAgentPortal ? '/agent/properties' : '/broker/properties';
 
   const queryParams = new URLSearchParams(location.search);
@@ -239,8 +243,18 @@ export default function BrokerCreateListings() {
           setAgents(list);
         })
         .catch(() => { });
+    } else if (user?.id) {
+      apiClient
+        .get('/auth/me')
+        .then((res) => {
+          const me = res?.data?.user || res?.user || res?.data || res;
+          if (me && typeof me.can_create_listings === 'boolean') {
+            setAgentCanPublishDirectly(me.can_create_listings);
+          }
+        })
+        .catch(() => { });
     }
-  }, [user?.role]);
+  }, [user?.role, user?.id]);
 
   // Auto-assign the listing to the logged-in agent when creating from the agent portal
   useEffect(() => {
@@ -1159,8 +1173,6 @@ export default function BrokerCreateListings() {
         ...formattedVideos,
       ];
 
-      const agentCanPublishDirectly =
-        user?.role === 'agent' && Boolean(user?.can_create_listings);
       const isSelfHandledBroker =
         user?.role !== 'agent' &&
         Boolean(user?.id) &&
@@ -1514,7 +1526,7 @@ export default function BrokerCreateListings() {
                         disabled={isSubmitting}
                         onClick={() =>
                           executeSubmission(
-                            user?.role === 'agent' && !user?.can_create_listings
+                            user?.role === 'agent' && !agentCanPublishDirectly
                               ? 'Pending Approval'
                               : 'Active'
                           )
@@ -1524,7 +1536,7 @@ export default function BrokerCreateListings() {
                         <Send className="size-4 mr-2" />
                         {isSubmitting
                           ? activeActionLabel
-                          : user?.role === 'agent' && !user?.can_create_listings
+                          : user?.role === 'agent' && !agentCanPublishDirectly
                             ? 'Submit for Review'
                             : isEditing
                               ? 'Save Changes'

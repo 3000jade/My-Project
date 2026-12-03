@@ -31,10 +31,10 @@ export class AuthService {
       const role = email.includes('admin')
         ? 'admin'
         : email.includes('broker')
-        ? 'broker'
-        : email.includes('agent')
-        ? 'agent'
-        : 'client';
+          ? 'broker'
+          : email.includes('agent')
+            ? 'agent'
+            : 'client';
       const result: AuthResult = {
         user: {
           id: `dev-mock-uid-${role}`,
@@ -71,7 +71,7 @@ export class AuthService {
     try {
       const { data: profile } = await supabaseAdmin
         .from('profiles')
-        .select('role, full_name, verification_status')
+        .select('role, full_name, verification_status, can_create_listings')
         .eq('id', data.user.id)
         .single();
 
@@ -95,6 +95,7 @@ export class AuthService {
         email: data.user.email,
         role,
         fullName: profileData?.full_name || data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'User',
+        can_create_listings: Boolean(profileData?.can_create_listings),
         userMetadata: data.user.user_metadata,
       },
       token: data.session.access_token,
