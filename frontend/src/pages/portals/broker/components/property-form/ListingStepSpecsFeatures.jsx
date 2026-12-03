@@ -10,6 +10,7 @@ import {
   Sofa,
   Sparkles,
   Check,
+  Pencil,
   Plus,
   X,
 } from 'lucide-react';
@@ -114,36 +115,73 @@ export default function ListingStepSpecsFeatures({
 
   const [customSpecLabel, setCustomSpecLabel] = useState('');
   const [customSpecValue, setCustomSpecValue] = useState('');
+  const [editingSpecIndex, setEditingSpecIndex] = useState(null);
 
   const customSpecifications = Array.isArray(formData.customSpecifications)
     ? formData.customSpecifications
     : [];
 
-  const handleAddCustomSpec = () => {
+  const handleSaveCustomSpec = () => {
     const label = customSpecLabel.trim();
     const val = customSpecValue.trim();
     if (!label) return;
     const entry = val ? `${label}: ${val}` : label;
-    const exists = customSpecifications.some(
-      (item) => String(item).toLowerCase() === entry.toLowerCase()
+    const duplicateExists = customSpecifications.some(
+      (item, idx) =>
+        idx !== editingSpecIndex && String(item).toLowerCase() === entry.toLowerCase()
     );
-    if (!exists) {
-      updateField({ customSpecifications: [...customSpecifications, entry] });
+    if (!duplicateExists) {
+      if (editingSpecIndex !== null && editingSpecIndex >= 0 && editingSpecIndex < customSpecifications.length) {
+        const next = customSpecifications.map((item, idx) =>
+          idx === editingSpecIndex ? entry : item
+        );
+        updateField({ customSpecifications: next });
+      } else {
+        updateField({ customSpecifications: [...customSpecifications, entry] });
+      }
     }
     setCustomSpecLabel('');
     setCustomSpecValue('');
+    setEditingSpecIndex(null);
   };
 
-  const handleRemoveCustomSpec = (entryToRemove) => {
+  const handleEditCustomSpec = (index) => {
+    const raw = String(customSpecifications[index] || '');
+    const sepIdx = raw.indexOf(':');
+    if (sepIdx !== -1) {
+      setCustomSpecLabel(raw.slice(0, sepIdx).trim());
+      setCustomSpecValue(raw.slice(sepIdx + 1).trim());
+    } else {
+      setCustomSpecLabel(raw.trim());
+      setCustomSpecValue('');
+    }
+    setEditingSpecIndex(index);
+  };
+
+  const handleCancelEditSpec = () => {
+    setCustomSpecLabel('');
+    setCustomSpecValue('');
+    setEditingSpecIndex(null);
+  };
+
+  const handleRemoveCustomSpec = (indexToRemove) => {
     updateField({
-      customSpecifications: customSpecifications.filter((item) => item !== entryToRemove),
+      customSpecifications: customSpecifications.filter((_, idx) => idx !== indexToRemove),
     });
+    if (editingSpecIndex === indexToRemove) {
+      handleCancelEditSpec();
+    } else if (editingSpecIndex !== null && indexToRemove < editingSpecIndex) {
+      setEditingSpecIndex((prev) => prev - 1);
+    }
   };
 
   const handleCustomSpecKeyDown = (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleAddCustomSpec();
+      handleSaveCustomSpec();
+    } else if (e.key === 'Escape' && editingSpecIndex !== null) {
+      e.preventDefault();
+      handleCancelEditSpec();
     }
   };
 
@@ -447,29 +485,63 @@ export default function ListingStepSpecsFeatures({
                 />
                 <Button
                   type="button"
-                  onClick={handleAddCustomSpec}
+                  onClick={handleSaveCustomSpec}
                   disabled={!customSpecLabel.trim()}
                   className="h-11 px-4 shrink-0"
                 >
-                  <Plus data-icon="inline-start" />
-                  <span>Add</span>
+                  {editingSpecIndex !== null ? (
+                    <>
+                      <Check data-icon="inline-start" />
+                      <span>Save</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus data-icon="inline-start" />
+                      <span>Add</span>
+                    </>
+                  )}
                 </Button>
+                {editingSpecIndex !== null && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleCancelEditSpec}
+                    className="h-11 px-3 shrink-0"
+                  >
+                    Cancel
+                  </Button>
+                )}
               </div>
 
               {customSpecifications.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-2" data-testid="custom-specifications-list">
-                  {customSpecifications.map((spec) => (
+                  {customSpecifications.map((spec, idx) => (
                     <span
-                      key={spec}
-                      className="inline-flex items-center gap-1.5 min-h-10 pl-3.5 pr-1.5 py-1.5 rounded-lg border border-primary bg-tertiary-container/40 text-sm font-medium text-primary"
+                      key={`${spec}-${idx}`}
+                      className={cn(
+                        'inline-flex items-center gap-1 min-h-10 pl-3.5 pr-1.5 py-1.5 rounded-lg border text-sm font-medium',
+                        editingSpecIndex === idx
+                          ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/20'
+                          : 'border-primary bg-tertiary-container/40 text-primary'
+                      )}
                     >
                       <span>{spec}</span>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        onClick={() => handleRemoveCustomSpec(spec)}
-                        aria-label={`Remove ${spec}`}
+                        onClick={() => handleEditCustomSpec(idx)}
+                        aria-label={`Edit ${spec}`}
+                        className="size-7 rounded-md text-primary hover:bg-primary/10"
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => handleRemoveCustomSpec(idx)}
+                        aria-label={`Delete ${spec}`}
                         className="size-7 rounded-md text-primary hover:bg-primary/10"
                       >
                         <X className="size-3.5" />
