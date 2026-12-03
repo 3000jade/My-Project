@@ -218,7 +218,7 @@ export default function PropertyCard({
                   <Building2 className="size-6 text-primary" aria-hidden="true" />
                 </div>
                 <span className="text-xs font-semibold text-on-surface">
-                  Property Photo Placeholder
+                  Property Photo
                 </span>
                 <span className="text-xs text-on-surface-variant">
                   Upload a cover photo to preview it here
