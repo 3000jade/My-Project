@@ -27,6 +27,16 @@ export default function ListingPreviewCard({
     isIndustrialFamily(resolvedType) ||
     ['Land', 'Commercial', 'Industrial'].includes(formData.propertyCategory);
 
+  const resolvedBrokerName =
+    user?.fullName ||
+    user?.full_name ||
+    user?.profile?.full_name ||
+    user?.user_metadata?.full_name ||
+    user?.name ||
+    formData.credentials?.brokerName ||
+    (user?.email ? user.email.split('@')[0] : '') ||
+    'Licensed Broker';
+
   const previewProperty = {
     id: 'listing-preview',
     title: formData.title?.trim() || 'Untitled Listing',
@@ -50,15 +60,10 @@ export default function ListingPreviewCard({
     images: coverPhotoUrl ? [coverPhotoUrl] : [],
     agent_name:
       formData.handlerMode === 'self'
-        ? user?.full_name || user?.name || formData.credentials?.brokerName || ''
+        ? resolvedBrokerName
         : formData.credentials?.assignedAgent || '',
     handlerMode: formData.handlerMode || 'self',
-    broker_name:
-      user?.full_name ||
-      user?.name ||
-      formData.credentials?.brokerName ||
-      formData.credentials?.brokerage ||
-      'Human Shelter Realty',
+    broker_name: resolvedBrokerName,
     credentials: formData.credentials || {},
     is_featured: Boolean(formData.is_featured),
   };

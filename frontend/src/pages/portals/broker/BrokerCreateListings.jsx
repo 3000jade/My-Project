@@ -1152,8 +1152,12 @@ export default function BrokerCreateListings() {
           ...(formData.credentials || {}),
           brokerName:
             formData.credentials?.brokerName ||
+            user?.fullName ||
             user?.full_name ||
+            user?.profile?.full_name ||
+            user?.user_metadata?.full_name ||
             user?.name ||
+            (user?.email ? user.email.split('@')[0] : '') ||
             '',
         },
         categoryVideos,
