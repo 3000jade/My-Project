@@ -190,15 +190,68 @@ export interface AgentInvitationEmailData {
   inviteUrl: string;
   expiresInHours?: number;
   candidateName?: string;
+  role?: string;
   brokerAgency?: string;
   customMessage?: string;
   invitedByName?: string;
   logoUrl?: string;
 }
 
+function getInviteRoleMeta(role?: string): {
+  title: string;
+  roleLabel: string;
+  introPhrase: string;
+  noteHeading: string;
+  checklistHtml: string;
+} {
+  const normalized = String(role || 'agent').trim().toLowerCase();
+  if (normalized === 'admin') {
+    return {
+      title: "You're Invited to Join as an Administrator",
+      roleLabel: 'Administrator',
+      introPhrase: 'as a platform administrator',
+      noteHeading: 'Note from the administrator',
+      checklistHtml: `
+        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">What you'll need to finish signing up:</p>
+        <ul style="margin: 0 0 24px 0; padding-left: 16px; font-size: 14px; line-height: 20px; color: #64748B;">
+          <li style="margin-bottom: 4px;">Your full name and phone number</li>
+          <li>A strong password for your admin account</li>
+        </ul>`,
+    };
+  }
+  if (normalized === 'broker') {
+    return {
+      title: "You're Invited to Join as a Broker",
+      roleLabel: 'Real Estate Broker',
+      introPhrase: 'as a real estate broker',
+      noteHeading: 'Note from the administrator',
+      checklistHtml: `
+        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">What you'll need to finish signing up:</p>
+        <ul style="margin: 0 0 24px 0; padding-left: 16px; font-size: 14px; line-height: 20px; color: #64748B;">
+          <li style="margin-bottom: 4px;">Your full name, phone number, and password</li>
+          <li>PRC broker license details (optional)</li>
+        </ul>`,
+    };
+  }
+  return {
+    title: "You're Invited to Join as an Agent",
+    roleLabel: 'Real Estate Agent',
+    introPhrase: 'as a licensed real estate agent',
+    noteHeading: 'Note from your broker',
+    checklistHtml: `
+        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">What you'll need to finish signing up:</p>
+        <ul style="margin: 0 0 24px 0; padding-left: 16px; font-size: 14px; line-height: 20px; color: #64748B;">
+          <li style="margin-bottom: 4px;">PRC license details</li>
+          <li style="margin-bottom: 4px;">DHSUD accreditation</li>
+          <li>Valid ID and verification documents</li>
+        </ul>`,
+  };
+}
+
 export function buildAgentInvitationEmailHtml(data: AgentInvitationEmailData): string {
   const hours = data.expiresInHours || 72;
   const agencyName = data.brokerAgency?.trim() || 'Human Shelter Realty';
+  const roleMeta = getInviteRoleMeta(data.role);
   const safeAgency = escapeHtml(agencyName);
   const safeName = data.candidateName?.trim() ? escapeHtml(data.candidateName.trim()) : '';
   const safeEmail = escapeHtml(data.agentEmail);
@@ -221,7 +274,7 @@ export function buildAgentInvitationEmailHtml(data: AgentInvitationEmailData): s
 
   const customMessageBlock = safeMessage
     ? `<div style="border-left: 3px solid #0F766E; background-color: #F8FAFC; border-radius: 0 8px 8px 0; padding: 16px; margin-bottom: 16px;">
-        <p style="margin: 0 0 4px 0; font-size: 12px; line-height: 16px; font-weight: 600; color: #0F766E;">Note from your broker</p>
+        <p style="margin: 0 0 4px 0; font-size: 12px; line-height: 16px; font-weight: 600; color: #0F766E;">${roleMeta.noteHeading}</p>
         <p style="margin: 0; font-size: 14px; line-height: 20px; color: #1E293B;">"${safeMessage}"</p>
         ${safeInvitedBy ? `<p style="margin: 8px 0 0 0; font-size: 12px; line-height: 16px; font-weight: 500; color: #64748B;">&mdash; ${safeInvitedBy}</p>` : ''}
       </div>`
@@ -239,14 +292,14 @@ export function buildAgentInvitationEmailHtml(data: AgentInvitationEmailData): s
     <tr>
       <td style="padding: 24px 24px 16px 24px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; text-align: left;">
         ${logoHtml}
-        <h1 style="margin: 16px 0 0 0; color: #1E293B; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em;">You're Invited to Join as an Agent</h1>
+        <h1 style="margin: 16px 0 0 0; color: #1E293B; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em;">${roleMeta.title}</h1>
       </td>
     </tr>
     <tr>
       <td style="padding: 24px;">
         <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">${greeting}</p>
         <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 20px; color: #64748B;">
-          You have been invited to join <strong style="color: #1E293B;">${safeAgency}</strong> as a licensed real estate agent.
+          You have been invited to join <strong style="color: #1E293B;">${safeAgency}</strong> ${roleMeta.introPhrase}.
         </p>
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
@@ -260,7 +313,7 @@ export function buildAgentInvitationEmailHtml(data: AgentInvitationEmailData): s
                 </tr>
                 <tr>
                   <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Role</td>
-                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600;">Real Estate Agent</td>
+                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600;">${roleMeta.roleLabel}</td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Invited Email</td>
@@ -278,12 +331,7 @@ export function buildAgentInvitationEmailHtml(data: AgentInvitationEmailData): s
 
         ${customMessageBlock}
 
-        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">What you'll need to finish signing up:</p>
-        <ul style="margin: 0 0 24px 0; padding-left: 16px; font-size: 14px; line-height: 20px; color: #64748B;">
-          <li style="margin-bottom: 4px;">PRC license details</li>
-          <li style="margin-bottom: 4px;">DHSUD accreditation</li>
-          <li>Valid ID and verification documents</li>
-        </ul>
+        ${roleMeta.checklistHtml}
 
         <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 24px;">
           <tr>
@@ -719,6 +767,94 @@ export function buildShareListingEmailHtml(data: ShareListingEmailData): string 
     <tr>
       <td style="padding: 16px 28px; background-color: #F8FAFC; border-top: 1px solid #E2E8F0; text-align: center; font-size: 12px; color: #94A3B8;">
         Human Shelter Realty &bull; Shared Property Recommendation
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+export interface AdminCreatedAccountEmailData {
+  fullName: string;
+  email: string;
+  role: string;
+  temporaryPassword: string;
+  loginUrl: string;
+  agencyName?: string;
+  logoUrl?: string;
+}
+
+export function buildAdminCreatedAccountEmailHtml(data: AdminCreatedAccountEmailData): string {
+  const agency = data.agencyName?.trim() || 'Human Shelter Realty';
+  const safeAgency = escapeHtml(agency);
+  const safeName = escapeHtml(data.fullName.trim() || 'there');
+  const safeEmail = escapeHtml(data.email.trim());
+  const safePassword = escapeHtml(data.temporaryPassword);
+  const safeLoginUrl = escapeHtml(data.loginUrl);
+  const safeLogoUrl = data.logoUrl?.trim() ? escapeHtml(data.logoUrl.trim()) : '';
+  const roleMeta = getInviteRoleMeta(data.role);
+
+  const logoHtml = safeLogoUrl
+    ? `<img src="${safeLogoUrl}" alt="${safeAgency}" height="32" style="display: block; height: 32px; width: auto; border: 0;" />`
+    : `<span style="font-size: 14px; line-height: 20px; font-weight: 700; color: #0F766E; letter-spacing: 0.02em;">${safeAgency}</span>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your ${safeAgency} Account Is Ready</title>
+</head>
+<body style="margin: 0; padding: 24px 16px; background-color: #F8FAFC; font-family: 'Figtree', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
+  <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-top: 3px solid #0F766E; border-radius: 12px; overflow: hidden;">
+    <tr>
+      <td style="padding: 24px 24px 16px 24px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; text-align: left;">
+        ${logoHtml}
+        <h1 style="margin: 16px 0 0 0; color: #1E293B; font-size: 20px; line-height: 28px; font-weight: 600;">Your Account Has Been Created</h1>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 24px;">
+        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">Hi ${safeName},</p>
+        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 20px; color: #64748B;">
+          An administrator has created your <strong style="color: #1E293B;">${roleMeta.roleLabel}</strong> account on <strong style="color: #1E293B;">${safeAgency}</strong>. Use the temporary password below to sign in for the first time.
+        </p>
+
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
+          <tr>
+            <td style="padding: 16px;">
+              <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #64748B;">Sign-In Details</p>
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-size: 14px; line-height: 20px;">
+                <tr>
+                  <td style="padding: 4px 0; color: #64748B; font-weight: 500; width: 38%;">Role</td>
+                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600;">${roleMeta.roleLabel}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Email</td>
+                  <td style="padding: 4px 0; color: #1E293B; word-break: break-all;">${safeEmail}</td>
+                </tr>
+                <tr>
+                  <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Temp Password</td>
+                  <td style="padding: 4px 0; color: #0F766E; font-weight: 700; font-family: monospace; letter-spacing: 0.03em;">${safePassword}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <p style="margin: 0 0 20px 0; font-size: 13px; line-height: 20px; color: #64748B;">
+          For your security, please update your password after signing in.
+        </p>
+
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 16px;">
+          <tr>
+            <td align="center">
+              <a href="${safeLoginUrl}" style="display: inline-block; height: 44px; line-height: 44px; padding: 0 24px; background-color: #0F766E; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">
+                Sign In to Your Portal
+              </a>
+            </td>
+          </tr>
+        </table>
       </td>
     </tr>
   </table>

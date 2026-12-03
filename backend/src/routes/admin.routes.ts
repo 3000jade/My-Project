@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { AdminController } from '../controllers/admin.controller';
 import { requireAuth } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
+import { validateBody } from '../middleware/validate.middleware';
+import { createAdminUserSchema } from '../schemas/admin.schema';
 
 const router = Router();
 
@@ -11,6 +13,7 @@ router.use(requireRole(['admin']));
 
 router.get('/users/stats', AdminController.getUserStats);
 router.get('/users', AdminController.listUsers);
+router.post('/users', validateBody(createAdminUserSchema), AdminController.createUser);
 router.patch('/users/:id/role', AdminController.updateUserRole);
 router.patch('/users/:id/status', AdminController.updateUserStatus);
 

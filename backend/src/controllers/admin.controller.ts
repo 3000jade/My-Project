@@ -1,11 +1,257 @@
+import crypto from 'crypto';
 import { Response } from 'express';
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
+import { config } from '../config';
 import { SessionService } from '../services/session.service';
 import { AuditService } from '../services/audit.service';
+import { GmailService } from '../services/gmail.service';
 import { AuthenticatedRequest, invalidateAuthCache } from '../middleware/auth.middleware';
 import type { ApiResponse } from '../types/api';
 
+const DEFAULT_BROKERAGE_ID = '00000000-0000-0000-0000-000000000001';
+
+function generateTemporaryPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '!@#$%^&*';
+  const all = upper + lower + digits + symbols;
+  const pick = (chars: string) => chars[crypto.randomInt(0, chars.length)];
+  const required = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  const rest = Array.from({ length: 10 }, () => pick(all));
+  const combined = [...required, ...rest];
+  for (let i = combined.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [combined[i], combined[j]] = [combined[j], combined[i]];
+  }
+  return combined.join('');
+}
+
 export class AdminController {
+  /**
+   * POST /api/admin/users
+   * Directly create a Broker, Agent, or Admin account with a one-time temporary password
+   */
+  public static async createUser(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const {
+        fullName,
+        email,
+        phone,
+        role,
+        prc_license_no,
+        can_create_listings = false,
+        permission_grants,
+      } = req.body || {};
+
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanName = String(fullName || '').trim();
+      const cleanPhone = String(phone || '').trim();
+      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent' | 'admin';
+
+      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent', 'admin'].includes(cleanRole)) {
+        res.status(400).json({
+          success: false,
+          error: 'Full name, valid email, phone, and role (broker, agent, or admin) are required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const temporaryPassword = generateTemporaryPassword();
+      const nowIso = new Date().toISOString();
+      const verificationStatus = cleanRole === 'agent' ? 'PENDING' : 'VERIFIED';
+      const canCreateListings =
+        cleanRole === 'agent' && Boolean(can_create_listings || permission_grants?.create_listings);
+      const canEditListings =
+        cleanRole === 'agent' &&
+        Boolean(
+          permission_grants?.edit_listings !== undefined
+            ? permission_grants.edit_listings
+            : canCreateListings
+        );
+      const cleanPrc =
+        cleanRole === 'broker' || cleanRole === 'agent'
+          ? String(prc_license_no || '').trim() || null
+          : null;
+
+      let userId = `usr-${cleanRole}-${Date.now()}`;
+
+      if (isSupabaseConfigured) {
+        const { data: existingProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('email', cleanEmail)
+          .maybeSingle();
+
+        if (existingProfile) {
+          res.status(409).json({
+            success: false,
+            error: 'An account with this email already exists.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        const { data: authUser, error: authError } = await supabaseAdmin.auth.admin.createUser({
+          email: cleanEmail,
+          password: temporaryPassword,
+          email_confirm: true,
+          user_metadata: {
+            full_name: cleanName,
+            role: cleanRole,
+          },
+        });
+
+        if (authError || !authUser?.user?.id) {
+          const msg = authError?.message || 'Failed to create authentication account.';
+          const status = msg.toLowerCase().includes('already') ? 409 : 500;
+          res.status(status).json({
+            success: false,
+            error: status === 409 ? 'An account with this email already exists.' : msg,
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        userId = authUser.user.id;
+
+        const profilePayload: Record<string, any> = {
+          id: userId,
+          email: cleanEmail,
+          full_name: cleanName,
+          phone: cleanPhone,
+          role: cleanRole,
+          verification_status: verificationStatus,
+          prc_license_no: cleanPrc,
+          updated_at: nowIso,
+        };
+
+        if (cleanRole === 'agent') {
+          profilePayload.brokerage_id = DEFAULT_BROKERAGE_ID;
+          profilePayload.access_tier = 'standard_agent';
+          profilePayload.can_create_listings = canCreateListings;
+          profilePayload.membership_status = 'active';
+          profilePayload.onboarding_status = 'incomplete';
+          profilePayload.routing_availability = 'paused';
+        }
+
+        const { error: profileError } = await supabaseAdmin
+          .from('profiles')
+          .upsert(profilePayload);
+
+        if (profileError) {
+          // Roll back auth user so no orphan account remains
+          try {
+            await supabaseAdmin.auth.admin.deleteUser(userId);
+          } catch {
+            // Best-effort rollback
+          }
+          res.status(500).json({
+            success: false,
+            error: `Failed to save user profile: ${profileError.message}`,
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        if (cleanRole === 'agent') {
+          await supabaseAdmin.from('brokerage_memberships').upsert({
+            brokerage_id: DEFAULT_BROKERAGE_ID,
+            agent_id: userId,
+            membership_status: 'active',
+            onboarding_status: 'incomplete',
+            routing_availability: 'paused',
+            can_create_listings: canCreateListings,
+            access_tier: 'standard_agent',
+            invited_by: req.user?.id || null,
+          });
+
+          await supabaseAdmin.from('agent_permission_grants').upsert([
+            {
+              brokerage_id: DEFAULT_BROKERAGE_ID,
+              agent_id: userId,
+              permission_key: 'create_listings',
+              granted: canCreateListings,
+              granted_by: req.user?.id || null,
+              updated_at: nowIso,
+            },
+            {
+              brokerage_id: DEFAULT_BROKERAGE_ID,
+              agent_id: userId,
+              permission_key: 'edit_listings',
+              granted: canEditListings,
+              granted_by: req.user?.id || null,
+              updated_at: nowIso,
+            },
+          ]);
+        }
+      }
+
+      const origin = Array.isArray(config.clientOrigin) ? config.clientOrigin[0] : config.clientOrigin;
+      const loginUrl = `${origin}/login`;
+      let emailSent = false;
+      try {
+        const emailResult = await GmailService.sendAdminCreatedAccountEmail({
+          to: cleanEmail,
+          fullName: cleanName,
+          role: cleanRole,
+          temporaryPassword,
+          loginUrl,
+        });
+        emailSent = Boolean(emailResult?.success);
+      } catch {
+        emailSent = false;
+      }
+
+      void AuditService.recordEvent({
+        eventType: 'admin.user_created',
+        actorId: req.user?.id || 'admin',
+        actorType: 'human',
+        targetType: 'user_profile',
+        targetId: userId,
+        outcome: 'success',
+        metadata: {
+          email: cleanEmail,
+          role: cleanRole,
+          emailSent,
+        },
+      });
+
+      const createdUser = {
+        id: userId,
+        email: cleanEmail,
+        full_name: cleanName,
+        fullName: cleanName,
+        phone: cleanPhone,
+        role: cleanRole,
+        prc_license_no: cleanPrc,
+        verification_status: verificationStatus,
+        status: 'active',
+        created_at: nowIso,
+      };
+
+      res.status(201).json({
+        success: true,
+        data: {
+          user: createdUser,
+          temporaryPassword,
+          emailSent,
+        },
+        message: emailSent
+          ? `${cleanRole.charAt(0).toUpperCase() + cleanRole.slice(1)} account created and welcome email sent.`
+          : `${cleanRole.charAt(0).toUpperCase() + cleanRole.slice(1)} account created. Copy the temporary password to share manually.`,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to create user account.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
   /**
    * GET /api/admin/users/stats
    * Aggregated user management statistics for executive KPI strip

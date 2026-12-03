@@ -9,6 +9,7 @@ import {
   buildInquiryEmailHtml,
   buildTourConfirmationEmailHtml,
   buildAgentInvitationEmailHtml,
+  buildAdminCreatedAccountEmailHtml,
   buildAgentVerificationStatusEmailHtml,
   buildPropertyAssignmentEmailHtml,
   buildAssignmentAcceptedEmailHtml,
@@ -347,21 +348,25 @@ export class GmailService {
     inviteUrl: string;
     expiresInHours?: number;
     candidateName?: string;
+    role?: string;
     brokerAgency?: string;
     customMessage?: string;
     invitedByName?: string;
     isResend?: boolean;
   }): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const agency = data.brokerAgency?.trim() || 'Human Shelter Realty';
+    const roleLabel =
+      data.role === 'admin' ? 'Administrator' : data.role === 'broker' ? 'Broker' : 'Agent';
     const subject = data.isResend
-      ? `Reminder: You're Invited to Join ${agency}`
-      : `You're Invited to Join ${agency}`;
+      ? `Reminder: You're Invited to Join ${agency} as ${roleLabel}`
+      : `You're Invited to Join ${agency} as ${roleLabel}`;
     const logoAttachment = this.getBrandLogoAttachment();
     const html = buildAgentInvitationEmailHtml({
       agentEmail: data.to,
       inviteUrl: data.inviteUrl,
       expiresInHours: data.expiresInHours,
       candidateName: data.candidateName,
+      role: data.role,
       brokerAgency: agency,
       customMessage: data.customMessage,
       invitedByName: data.invitedByName,
@@ -371,6 +376,35 @@ export class GmailService {
     const fromEmail = config.integrations.gmailUserEmail || 'compliance@cpkerby.luxury';
 
     return this.dispatchEmail(data.to, fromEmail, fromName, subject, html, logoAttachment);
+  }
+
+  /**
+   * Send welcome email with temporary password for admin-created accounts
+   */
+  public static async sendAdminCreatedAccountEmail(data: {
+    to: string;
+    fullName: string;
+    role: string;
+    temporaryPassword: string;
+    loginUrl: string;
+  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const agency = 'Human Shelter Realty';
+    const roleLabel =
+      data.role === 'admin' ? 'Administrator' : data.role === 'broker' ? 'Broker' : 'Agent';
+    const subject = `Your ${agency} ${roleLabel} Account Is Ready`;
+    const logoAttachment = this.getBrandLogoAttachment();
+    const html = buildAdminCreatedAccountEmailHtml({
+      fullName: data.fullName,
+      email: data.to,
+      role: data.role,
+      temporaryPassword: data.temporaryPassword,
+      loginUrl: data.loginUrl,
+      agencyName: agency,
+      logoUrl: logoAttachment ? `cid:${logoAttachment.cid}` : undefined,
+    });
+    const fromEmail = config.integrations.gmailUserEmail || 'compliance@cpkerby.luxury';
+
+    return this.dispatchEmail(data.to, fromEmail, agency, subject, html, logoAttachment);
   }
 
   /**
