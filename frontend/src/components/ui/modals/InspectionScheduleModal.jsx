@@ -1,22 +1,78 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useContext } from 'react';
+import { Calendar as CalendarIcon, Clock, Check } from 'lucide-react';
+import AuthContext from '../../../context/AuthContext';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Calendar } from '@/components/ui/calendar';
+import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
+import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/ui/spinner';
 import { appointmentService } from '../../../services/appointmentService';
+
+function formatLocalYmd(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseLocalYmd(ymd) {
+  if (!ymd) return undefined;
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  if (!y || !m || !d) return undefined;
+  return new Date(y, m - 1, d);
+}
 
 function getDefaultViewingDate() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return d.toISOString().split('T')[0];
+  return formatLocalYmd(d);
 }
+
+const HOURS_12 = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+const MINUTES_STEP = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+
+const MOVE_IN_WINDOWS = [
+  'Immediate',
+  'Within 30 Days',
+  'Within 60 Days',
+  'Flexible',
+];
 
 export default function InspectionScheduleModal({
   isOpen,
   onClose,
   property,
-  onScheduleSuccess
+  onScheduleSuccess,
 }) {
+  const authContext = useContext(AuthContext);
+  const user = authContext?.user || null;
+
   const [selectedDate, setSelectedDate] = useState(getDefaultViewingDate);
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState('10:00 AM - 12:00 PM');
+  const [selectedHour, setSelectedHour] = useState('10');
+  const [selectedMinute, setSelectedMinute] = useState('00');
+  const [selectedPeriod, setSelectedPeriod] = useState('AM');
+  const selectedTimeSlot = `${selectedHour}:${selectedMinute} ${selectedPeriod}`;
+  const [viewingMode, setViewingMode] = useState('Site Visit');
+  const [attendeesCount, setAttendeesCount] = useState('1');
   const [targetMoveIn, setTargetMoveIn] = useState('Within 30 Days');
+  const [financingMode, setFinancingMode] = useState('Bank Financing');
+  const [employmentStatus, setEmploymentStatus] = useState('');
+  const [incomeBracket, setIncomeBracket] = useState('');
+  const [pagibig24Months, setPagibig24Months] = useState(false);
+  const [tenureMet, setTenureMet] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -25,34 +81,66 @@ export default function InspectionScheduleModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  if (!isOpen || !property) return null;
+  useEffect(() => {
+    if (!isOpen || !user) return;
+    const accountName = user.fullName || user.full_name || user.name || '';
+    const accountEmail = user.email || '';
+    const accountPhone = user.phone || user.phone_number || '';
+    setFullName((prev) => prev || accountName);
+    setEmail((prev) => prev || accountEmail);
+    setPhone((prev) => prev || accountPhone);
+  }, [isOpen, user]);
 
-  const assignedAgentId = property.list_agent_key || property.listAgentKey || property.agent_id || property.agent?.id || undefined;
-  const assignedAgentName = property.agent?.name || property.agentName || property.agent_name || 'Listing Specialist';
+  if (!property) return null;
+
+  const assignedAgentId =
+    property.list_agent_key || property.listAgentKey || property.agent_id || property.agent?.id || undefined;
+  const assignedAgentName =
+    property.agent?.name || property.agentName || property.agent_name || 'Listing Specialist';
   const listingRefCode = property.listing_id || property.listingId || property.ref_code || property.id || '';
-  const propertySubLabel = property.development || property.subdivision_name || property.subdivisionName || property.city || '';
-  const minDate = new Date().toISOString().split('T')[0];
+  const propertySubLabel =
+    property.development || property.subdivision_name || property.subdivisionName || property.city || '';
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const selectedDateObj = parseLocalYmd(selectedDate);
 
-  const timeSlots = [
-    '09:00 AM - 11:00 AM',
-    '10:00 AM - 12:00 PM',
-    '01:00 PM - 03:00 PM',
-    '04:00 PM - 06:00 PM'
-  ];
-
-  const moveInWindows = [
-    'Immediate',
-    'Within 30 Days',
-    'Within 60 Days',
-    'Flexible / Pre-selling'
-  ];
+  const needsFinancingCheck = ['Bank Financing', 'Pag-IBIG Housing Loan', 'In-House Financing'].includes(
+    financingMode
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
     setSubmitError('');
+
     try {
+      const qualificationDetails = {
+        financing_mode: financingMode,
+        purchase_timeline: targetMoveIn,
+        attendees_count: Number(attendeesCount) || 1,
+        ...(needsFinancingCheck && employmentStatus ? { employment_status: employmentStatus } : {}),
+        ...(needsFinancingCheck && incomeBracket ? { income_bracket: incomeBracket } : {}),
+        ...(financingMode === 'Pag-IBIG Housing Loan' ? { pagibig_24_months: pagibig24Months } : {}),
+        ...(financingMode === 'Bank Financing' ? { tenure_met: tenureMet } : {}),
+      };
+
+      const qualSummary = [
+        `Mode: ${viewingMode}`,
+        `Attendees: ${qualificationDetails.attendees_count}`,
+        `Move-in: ${targetMoveIn}`,
+        `Financing: ${financingMode}`,
+        qualificationDetails.employment_status ? `Employment: ${qualificationDetails.employment_status}` : null,
+        qualificationDetails.income_bracket ? `Income: ${qualificationDetails.income_bracket}` : null,
+        financingMode === 'Pag-IBIG Housing Loan'
+          ? `Pag-IBIG 24+ mos: ${pagibig24Months ? 'Yes' : 'Not yet'}`
+          : null,
+        financingMode === 'Bank Financing' ? `Tenure met: ${tenureMet ? 'Yes' : 'No'}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
       const created = await appointmentService.createAppointment({
+        client_id: user?.id || null,
         client_name: fullName,
         client_email: email,
         client_phone: phone,
@@ -62,8 +150,9 @@ export default function InspectionScheduleModal({
         agent_name: assignedAgentName,
         appointment_date: selectedDate,
         appointment_time: selectedTimeSlot,
-        appointment_type: 'Site Visit',
-        notes: notes ? `${notes} (Target move-in: ${targetMoveIn})` : `Target move-in: ${targetMoveIn}`
+        appointment_type: viewingMode,
+        notes: notes ? `${notes}\n[${qualSummary}]` : `[${qualSummary}]`,
+        qualification_details: qualificationDetails,
       });
 
       const payload = {
@@ -81,16 +170,15 @@ export default function InspectionScheduleModal({
         phone,
         email,
         notes,
-        timestamp: new Date().toISOString()
+        qualification_details: qualificationDetails,
+        timestamp: new Date().toISOString(),
       };
 
       setIsSubmitted(true);
-
       if (onScheduleSuccess) {
         onScheduleSuccess(payload);
       }
     } catch (err) {
-      console.error('Failed to submit inspection schedule:', err);
       setSubmitError(err?.data?.error || err?.message || 'Unable to schedule viewing right now. Please try again.');
     } finally {
       setIsSubmitting(false);
@@ -104,239 +192,337 @@ export default function InspectionScheduleModal({
   };
 
   return (
-    <AnimatePresence>
-      <div
-        className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 md:p-6 overflow-hidden font-sans"
-        onClick={handleResetAndClose}
-      >
-        <motion.div
-          className="w-full max-w-xl bg-white dark:bg-[#141b1b] border border-[#e1e5df] dark:border-[#222f2e] rounded-3xl shadow-2xl overflow-hidden relative max-h-[90vh] flex flex-col"
-          initial={{ y: 100, scale: 0.9, opacity: 0 }}
-          animate={{ y: 0, scale: 1, opacity: 1 }}
-          exit={{ y: 100, scale: 0.9, opacity: 0 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-          onClick={(e) => e.stopPropagation()}
-          data-lenis-prevent="true"
-        >
-          {/* Header */}
-          <div className="p-6 border-b border-[#e1e5df] dark:border-[#222f2e] flex items-start justify-between bg-[#f4f5f2] dark:bg-[#182121]">
-            <div>
-              <div className="flex items-center gap-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#c4683c] flex items-center gap-1.5 font-sans">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#c4683c]"></span>
-                  Free Site Viewing
-                </span>
-                <span className="text-[#c2c9bf]">|</span>
-                <span className="text-xs text-[#7a868a] font-mono font-bold">
-                  {listingRefCode}
-                </span>
-              </div>
-              <h2 className="font-display text-xl sm:text-2xl font-normal text-[#183d3b] dark:text-[#f4f5f2] mt-1.5">
-                Schedule Free Site Viewing
-              </h2>
-              <p className="text-xs text-[#5f6b6f] dark:text-[#88989c] truncate max-w-md mt-0.5 font-sans">
-                {property.title}{propertySubLabel ? ` • ${propertySubLabel}` : ''}
-              </p>
-            </div>
-
-            {/* Standard w-9 h-9 white circular close button */}
-            <button
-              onClick={handleResetAndClose}
-              className="w-9 h-9 bg-white text-[#183d3b] shadow-lg rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all border border-[#e1e5df]"
-              aria-label="Close modal"
-            >
-              <span className="material-symbols-outlined text-[18px] font-bold">close</span>
-            </button>
-          </div>
-
-          {/* Body */}
-          <div className="p-6 overflow-y-auto space-y-6 font-sans" data-lenis-prevent="true">
-            {isSubmitted ? (
-              <div className="py-8 text-center space-y-4">
-                <div className="w-16 h-16 bg-[#2d6a4f]/15 text-[#2d6a4f] dark:text-[#68b693] rounded-full flex items-center justify-center mx-auto shadow-inner">
-                  <span className="material-symbols-outlined text-3xl">check_circle</span>
-                </div>
-                <div>
-                  <h3 className="font-display text-2xl font-normal text-[#183d3b] dark:text-white">Site Viewing Request Confirmed!</h3>
-                  <p className="text-xs text-[#5f6b6f] dark:text-[#90a2a6] mt-1 max-w-md mx-auto font-sans">
-                    Your appointment coordinates have been routed to assigned agent <strong>{assignedAgentName}</strong>. You will receive an SMS and WhatsApp confirmation shortly.
-                  </p>
-                </div>
-
-                <div className="bg-[#ecefe9]/60 dark:bg-[#1b2524] rounded-2xl p-4 text-left text-xs space-y-1.5 border border-[#e1e5df] dark:border-[#2a3a38] max-w-md mx-auto font-sans">
-                  <p><strong className="text-[#183d3b] dark:text-white">Target Date:</strong> {selectedDate} ({selectedTimeSlot})</p>
-                  <p><strong className="text-[#183d3b] dark:text-white">Move-in Window:</strong> {targetMoveIn}</p>
-                  <p><strong className="text-[#183d3b] dark:text-white">Attendee:</strong> {fullName} ({phone})</p>
-                  <p><strong className="text-[#183d3b] dark:text-white">Listing Ref:</strong> <span className="font-mono">{listingRefCode}</span></p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleResetAndClose}
-                  className="h-[54px] px-8 bg-[#183d3b] hover:bg-[#122e2c] text-white font-sans uppercase tracking-wider font-bold rounded-2xl transition-all shadow-md"
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {submitError && (
-                  <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
-                    {submitError}
-                  </div>
-                )}
-                {/* Assigned Brokerage Information */}
-                <div className="flex items-center gap-3.5 bg-[#fafafa] dark:bg-[#1b2524] border border-[#e1e5df] dark:border-[#2c3d3b] rounded-2xl p-4">
-                  <img
-                    src={property.agent?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'}
-                    alt={assignedAgentName}
-                    className="w-12 h-12 rounded-xl object-cover border border-[#e1e5df]"
-                  />
-                  <div className="text-xs font-sans">
-                    <p className="font-bold text-[#183d3b] dark:text-[#f4f5f2]">
-                      Assigned Agent: {assignedAgentName}
-                    </p>
-                    <p className="text-[#5f6b6f] dark:text-[#88989c] font-medium">
-                      {property.agent?.title || 'Real Estate Agent'} • Verified Partner
-                    </p>
-                    <p className="text-[11px] text-[#7a868a] mt-0.5">
-                      Direct broker routing: automated instant calendar lock.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Target Move-In Window (Section 7) */}
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-2 font-sans">
-                    Target Move-In Window
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {moveInWindows.map(window => (
-                      <button
-                        key={window}
-                        type="button"
-                        onClick={() => setTargetMoveIn(window)}
-                        className={`h-[54px] px-3 rounded-xl text-xs font-bold font-sans border transition-all text-center ${
-                          targetMoveIn === window
-                            ? 'bg-[#183d3b] text-white border-[#183d3b] shadow-sm'
-                            : 'bg-[#ecefe9]/60 text-[#1c2224] border-[#e1e5df] dark:bg-[#1d2726] dark:text-[#d3dedc] dark:border-[#2c3d3b]'
-                        }`}
-                      >
-                        {window}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Inspection Date & Time Slot */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 font-sans">
-                  <div>
-                    <label htmlFor="schedule-date" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-2">
-                      Preferred Date
-                    </label>
-                    <input
-                      id="schedule-date"
-                      type="date"
-                      min={minDate}
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      className="w-full h-[54px] px-4 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="time-slot" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-2">
-                      Preferred Time Slot
-                    </label>
-                    <select
-                      id="time-slot"
-                      value={selectedTimeSlot}
-                      onChange={(e) => setSelectedTimeSlot(e.target.value)}
-                      className="w-full h-[54px] px-4 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                    >
-                      {timeSlots.map(slot => (
-                        <option key={slot} value={slot}>{slot}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {/* Client Information */}
-                <div className="space-y-3 font-sans">
-                  <div>
-                    <label htmlFor="full-name" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-1">
-                      Full Name
-                    </label>
-                    <input
-                      id="full-name"
-                      type="text"
-                      placeholder="e.g., Maria Santos"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="w-full h-[54px] px-4 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                      required
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="phone-number" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-1">
-                        Mobile Number
-                      </label>
-                      <input
-                        id="phone-number"
-                        type="tel"
-                        placeholder="09XX XXX XXXX"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        className="w-full h-[54px] px-4 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="email-address" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-1">
-                        Email (Optional)
-                      </label>
-                      <input
-                        id="email-address"
-                        type="email"
-                        placeholder="maria@example.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full h-[54px] px-4 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="notes" className="block text-[11px] font-bold uppercase tracking-wider text-[#5f6b6f] dark:text-[#88989c] mb-1">
-                      Notes / Questions
-                    </label>
-                    <textarea
-                      id="notes"
-                      rows={2}
-                      placeholder="e.g., We are interested in Pag-IBIG loan requirements and 6th floor orientation."
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      className="w-full p-3 rounded-xl border border-[#e1e5df] dark:border-[#2a3a38] bg-[#ecefe9]/40 dark:bg-[#1b2524] text-[#1c2224] dark:text-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#c4683c]"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full h-[54px] rounded-2xl bg-[#c4683c] hover:bg-[#b0572d] text-white text-xs font-bold uppercase tracking-wider font-sans shadow-lg shadow-[#c4683c]/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <span className="material-symbols-outlined text-[20px]">calendar_month</span>
-                  {isSubmitting ? 'Scheduling...' : 'Confirm Free Site Viewing'}
-                </button>
-              </form>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && handleResetAndClose()}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-surface border border-outline rounded-xl">
+        <DialogHeader className="pb-4 border-b border-outline">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline">Schedule Viewing</Badge>
+            {listingRefCode && (
+              <span className="text-xs text-on-surface-variant truncate">{listingRefCode}</span>
             )}
           </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          <DialogTitle className="text-xl font-semibold tracking-tight text-on-surface">
+            {isSubmitted ? 'Viewing Requested' : property.title}
+          </DialogTitle>
+          <DialogDescription className="text-xs text-on-surface-variant">
+            {isSubmitted
+              ? `Your request has been sent to ${assignedAgentName}.`
+              : `${propertySubLabel ? `${propertySubLabel} · ` : ''}Agent: ${assignedAgentName}`}
+          </DialogDescription>
+        </DialogHeader>
+
+        {isSubmitted ? (
+          <div className="flex flex-col gap-4 pt-2">
+            <div className="rounded-lg border border-outline bg-surface-variant p-4 flex flex-col gap-2 text-xs text-on-surface">
+              <div className="flex items-center gap-2 font-semibold text-primary">
+                <Check className="size-4" />
+                <span>Request Confirmed</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Date & Time</span>
+                <span className="font-medium">{selectedDate} · {selectedTimeSlot}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Mode</span>
+                <span className="font-medium">{viewingMode}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-on-surface-variant">Contact</span>
+                <span className="font-medium">{fullName} ({phone})</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              onClick={handleResetAndClose}
+              className="w-full h-11 bg-primary hover:bg-primary-hover text-white"
+            >
+              Done
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-2">
+            {submitError && (
+              <Alert variant="destructive">
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            )}
+
+            <FieldGroup>
+              <Field>
+                <FieldLabel>Preferred Date & Time *</FieldLabel>
+                <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 rounded-xl border border-outline bg-surface-variant/40 p-4">
+                  <div className="flex justify-center">
+                    <Calendar
+                      mode="single"
+                      selected={selectedDateObj}
+                      onSelect={(day) => {
+                        if (day) setSelectedDate(formatLocalYmd(day));
+                      }}
+                      disabled={{ before: todayStart }}
+                      className="rounded-lg border border-outline bg-surface"
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-between gap-4">
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        <Clock className="size-3.5 text-primary" aria-hidden="true" />
+                        <span>Preferred Time (AM / PM)</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Field>
+                          <FieldLabel htmlFor="schedule-hour">Hour</FieldLabel>
+                          <NativeSelect
+                            id="schedule-hour"
+                            aria-label="Preferred Hour"
+                            value={selectedHour}
+                            onChange={(e) => setSelectedHour(e.target.value)}
+                            className="w-full"
+                          >
+                            {HOURS_12.map((h) => (
+                              <NativeSelectOption key={h} value={h}>
+                                {h}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="schedule-minute">Minute</FieldLabel>
+                          <NativeSelect
+                            id="schedule-minute"
+                            aria-label="Preferred Minute"
+                            value={selectedMinute}
+                            onChange={(e) => setSelectedMinute(e.target.value)}
+                            className="w-full"
+                          >
+                            {MINUTES_STEP.map((m) => (
+                              <NativeSelectOption key={m} value={m}>
+                                {m}
+                              </NativeSelectOption>
+                            ))}
+                          </NativeSelect>
+                        </Field>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs font-medium text-on-surface-variant">Period</span>
+                        <div className="grid grid-cols-2 gap-2" role="group" aria-label="AM or PM">
+                          {['AM', 'PM'].map((period) => (
+                            <Button
+                              key={period}
+                              type="button"
+                              variant={selectedPeriod === period ? 'default' : 'outline'}
+                              aria-pressed={selectedPeriod === period}
+                              onClick={() => setSelectedPeriod(period)}
+                              className="h-10 font-semibold"
+                            >
+                              {period}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-outline bg-surface p-3 flex items-center gap-2.5 text-xs">
+                      <CalendarIcon className="size-4 text-primary shrink-0" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <span className="text-on-surface-variant block">Selected Schedule</span>
+                        <span className="font-semibold text-on-surface tabular-nums" data-testid="selected-schedule-summary">
+                          {selectedDateObj
+                            ? selectedDateObj.toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })
+                            : selectedDate}{' '}
+                          · {selectedTimeSlot}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Field>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field>
+                  <FieldLabel htmlFor="viewing-mode">Viewing Mode</FieldLabel>
+                  <NativeSelect
+                    id="viewing-mode"
+                    value={viewingMode}
+                    onChange={(e) => setViewingMode(e.target.value)}
+                    className="w-full"
+                  >
+                    <NativeSelectOption value="Site Visit">In-Person Site Viewing</NativeSelectOption>
+                    <NativeSelectOption value="Online Consultation">Virtual Tour</NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="attendees-count">Attendees</FieldLabel>
+                  <Input
+                    id="attendees-count"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={attendeesCount}
+                    onChange={(e) => setAttendeesCount(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <Field>
+                <FieldLabel htmlFor="full-name">Full Name *</FieldLabel>
+                <Input
+                  id="full-name"
+                  type="text"
+                  required
+                  placeholder="e.g. Maria Santos"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                />
+              </Field>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field>
+                  <FieldLabel htmlFor="phone-number">Mobile Number *</FieldLabel>
+                  <PhoneNumberInput
+                    id="phone-number"
+                    required
+                    value={phone}
+                    onChange={setPhone}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="email-address">Email (Optional)</FieldLabel>
+                  <Input
+                    id="email-address"
+                    type="email"
+                    placeholder="maria@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field>
+                  <FieldLabel htmlFor="schedule-financing">Financing</FieldLabel>
+                  <NativeSelect
+                    id="schedule-financing"
+                    value={financingMode}
+                    onChange={(e) => setFinancingMode(e.target.value)}
+                    className="w-full"
+                  >
+                    <NativeSelectOption value="Spot Cash">Spot Cash</NativeSelectOption>
+                    <NativeSelectOption value="Bank Financing">Bank Financing</NativeSelectOption>
+                    <NativeSelectOption value="Pag-IBIG Housing Loan">Pag-IBIG</NativeSelectOption>
+                    <NativeSelectOption value="In-House Financing">In-House</NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="schedule-movein">Move-In</FieldLabel>
+                  <NativeSelect
+                    id="schedule-movein"
+                    value={targetMoveIn}
+                    onChange={(e) => setTargetMoveIn(e.target.value)}
+                    className="w-full"
+                  >
+                    {MOVE_IN_WINDOWS.map((w) => (
+                      <NativeSelectOption key={w} value={w}>
+                        {w}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </div>
+
+              {needsFinancingCheck && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field>
+                    <FieldLabel htmlFor="schedule-employment">Employment</FieldLabel>
+                    <NativeSelect
+                      id="schedule-employment"
+                      value={employmentStatus}
+                      onChange={(e) => setEmploymentStatus(e.target.value)}
+                      className="w-full"
+                    >
+                      <NativeSelectOption value="">Optional</NativeSelectOption>
+                      <NativeSelectOption value="Locally Employed">Locally Employed</NativeSelectOption>
+                      <NativeSelectOption value="Self-Employed">Self-Employed</NativeSelectOption>
+                      <NativeSelectOption value="OFW">OFW</NativeSelectOption>
+                    </NativeSelect>
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="schedule-income">Monthly Income</FieldLabel>
+                    <NativeSelect
+                      id="schedule-income"
+                      value={incomeBracket}
+                      onChange={(e) => setIncomeBracket(e.target.value)}
+                      className="w-full"
+                    >
+                      <NativeSelectOption value="">Optional</NativeSelectOption>
+                      <NativeSelectOption value="Below ₱40k">Below ₱40k</NativeSelectOption>
+                      <NativeSelectOption value="₱40k–₱80k">₱40k–₱80k</NativeSelectOption>
+                      <NativeSelectOption value="₱80k–₱150k">₱80k–₱150k</NativeSelectOption>
+                      <NativeSelectOption value="₱150k+">₱150k+</NativeSelectOption>
+                    </NativeSelect>
+                  </Field>
+                </div>
+              )}
+
+              {financingMode === 'Pag-IBIG Housing Loan' && (
+                <label className="flex items-center gap-2 text-xs text-on-surface cursor-pointer">
+                  <Checkbox
+                    checked={pagibig24Months}
+                    onCheckedChange={(checked) => setPagibig24Months(Boolean(checked))}
+                  />
+                  <span>Active Pag-IBIG member with 24+ monthly contributions</span>
+                </label>
+              )}
+
+              {financingMode === 'Bank Financing' && (
+                <label className="flex items-center gap-2 text-xs text-on-surface cursor-pointer">
+                  <Checkbox
+                    checked={tenureMet}
+                    onCheckedChange={(checked) => setTenureMet(Boolean(checked))}
+                  />
+                  <span>Employed 1+ year or business operating 2+ years</span>
+                </label>
+              )}
+
+              <Field>
+                <FieldLabel htmlFor="notes">Notes (Optional)</FieldLabel>
+                <Textarea
+                  id="notes"
+                  rows={2}
+                  placeholder="Questions or gate pass details..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={handleResetAndClose}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                className="bg-primary hover:bg-primary-hover text-white"
+              >
+                {isSubmitting ? (
+                  <Spinner size="sm" className="text-white motion-safe:animate-spin" />
+                ) : (
+                  <CalendarIcon data-icon="inline-start" />
+                )}
+                {isSubmitting ? 'Scheduling...' : 'Confirm Viewing'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
