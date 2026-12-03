@@ -177,6 +177,7 @@ export class AgentEligibilityService {
         onboarding_status: localRegistered.onboarding_status,
         routing_availability: localRegistered.routing_availability,
         can_create_listings: localRegistered.can_create_listings,
+        permission_grants: localRegistered.permission_grants,
         prc_license_number: localRegistered.prc_license_no,
         prc_expiry_date: localRegistered.prc_validity,
         dhsud_number: localRegistered.dhsud_accreditation_no,
@@ -253,6 +254,12 @@ export class AgentEligibilityService {
         : v2Meta?.can_create_listings;
 
     if (operation === 'create_listing' && canCreateListings === false) {
+      return { allowed: false, reason: 'INSUFFICIENT_PERMISSION' };
+    }
+
+    const permissionGrants =
+      agentProfile.permission_grants || v2Meta?.permission_grants || {};
+    if (operation === 'edit_listing' && permissionGrants.edit_listings === false) {
       return { allowed: false, reason: 'INSUFFICIENT_PERMISSION' };
     }
 

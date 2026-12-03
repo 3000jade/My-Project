@@ -120,11 +120,11 @@ router.post(
 /**
  * Protected Property Management routes (Requires Bearer Auth Token + RBAC)
  */
-// Restricted: Only brokers and admins can create property listings (Agents prohibited)
+// Restricted: Brokers/admins always; verified agents only if granted can_create_listings by their broker
 router.post(
   '/',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['agent', 'broker', 'admin']),
   validateBody(createPropertySchema),
   PropertyController.createProperty
 );

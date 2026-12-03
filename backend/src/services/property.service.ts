@@ -1399,23 +1399,33 @@ export class PropertyService {
     userRole?: string
   ): Promise<PropertyItem> {
     if (userRole === 'agent') {
-      throw new Error('Forbidden: Agents cannot create property listings (verified or unverified). Creation is restricted to authorized brokers and administrators.');
+      if (!userId) {
+        throw new Error('Forbidden: Agents cannot create property listings without a valid agent account.');
+      }
+      const eligibility = await AgentEligibilityService.evaluate(userId, 'create_listing');
+      if (!eligibility.allowed) {
+        throw new Error(`Forbidden: Agent is not permitted to create listings (${eligibility.reason}).`);
+      }
     }
 
-    const effectiveAgentId = data.agentId || data.agent_id || data.listAgentKey || (data.assignedAgent ? data.assignedAgent.id : undefined);
+    const effectiveAgentId = data.agentId || data.agent_id || data.listAgentKey || (data.assignedAgent ? data.assignedAgent.id : undefined) || (userRole === 'agent' ? userId : undefined);
     const hasAgent = Boolean(effectiveAgentId && String(effectiveAgentId).trim() !== '');
 
     const isBrokerOrAdmin = userRole && ['broker', 'admin'].includes(userRole);
-    const initialAssignmentStatus = hasAgent
-      ? (data.assignmentStatus || 'PENDING_CONFIRMATION')
-      : (data.assignmentStatus || 'UNASSIGNED');
+    const initialAssignmentStatus = userRole === 'agent'
+      ? 'ACCEPTED'
+      : hasAgent
+        ? (data.assignmentStatus || 'PENDING_CONFIRMATION')
+        : (data.assignmentStatus || 'UNASSIGNED');
     const requestedStandardStatus = data.standard_status || data.standardStatus;
     const initialStatus = requestedStandardStatus === 'Draft'
       ? 'Draft'
-      : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
-        ? (requestedStandardStatus || 'Active')
-        : (hasAgent ? 'Pending Confirmation' : 'Draft'));
-    const initialIsPublished = requestedStandardStatus === 'Draft'
+      : userRole === 'agent'
+        ? 'Pending Approval'
+        : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
+          ? (requestedStandardStatus || 'Active')
+          : (hasAgent ? 'Pending Confirmation' : 'Draft'));
+    const initialIsPublished = requestedStandardStatus === 'Draft' || userRole === 'agent'
       ? false
       : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
         ? Boolean(data.isPublished ?? true)
