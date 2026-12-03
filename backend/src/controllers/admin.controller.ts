@@ -211,7 +211,8 @@ export class AdminController {
         targetType: 'user_profile',
         targetId: userId,
         outcome: 'success',
-        metadata: {
+        reason: 'Administrative user creation',
+        newValues: {
           email: cleanEmail,
           role: cleanRole,
           emailSent,
