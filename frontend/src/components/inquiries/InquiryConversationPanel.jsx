@@ -109,6 +109,7 @@ export default function InquiryConversationPanel({
   readOnlyNotice,
   onToggleInspector,
   inspectorOpen = false,
+  hideHeader = false,
 }) {
   const [replyText, setReplyText] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState([]);
@@ -175,7 +176,8 @@ export default function InquiryConversationPanel({
   return (
     <Card className="bg-surface border border-outline shadow-xs flex flex-col overflow-hidden h-full">
       {/* Pinned Property & Participant Context Strip */}
-      <CardHeader className="p-4 border-b border-outline bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+      {!hideHeader && (
+        <CardHeader className="p-4 border-b border-outline bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-4 min-w-0 text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <div className="size-8 rounded-lg bg-teal-50 text-primary flex items-center justify-center shrink-0 border border-outline">
@@ -239,7 +241,8 @@ export default function InquiryConversationPanel({
             </Button>
           )}
         </div>
-      </CardHeader>
+        </CardHeader>
+      )}
 
       {/* Scrollable Message Thread using shadcn/ui MessageScroller + Message + Bubble */}
       <CardContent className="p-0 flex-1 min-h-0 flex flex-col">

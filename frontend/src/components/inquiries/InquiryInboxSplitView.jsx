@@ -17,10 +17,7 @@ import InquiryConversationPanel from './InquiryConversationPanel';
 import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import {
   Card,
-  CardHeader,
-  CardTitle,
   CardContent,
-  Badge,
   ShadcnButton as Button,
   Drawer,
   DrawerContent,
@@ -52,6 +49,8 @@ export default function InquiryInboxSplitView({
   sendingReply = false,
   onResetFilters,
   filterToolbar = null,
+  viewMode = 'split',
+  onViewModeChange,
 }) {
   const [selectedId, setSelectedId] = useState(items[0]?.id || null);
   const [mobileShowChat, setMobileShowChat] = useState(false);
@@ -106,6 +105,8 @@ export default function InquiryInboxSplitView({
           sendingReply={sendingReply}
           showOpenFullLink
           fullInquiryPath={`${basePath}/${inq.id}`}
+          viewMode={viewMode}
+          onViewModeChange={onViewModeChange}
         />
       );
     }
@@ -250,14 +251,6 @@ export default function InquiryInboxSplitView({
             mobileShowChat ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          <CardHeader className="p-4 border-b border-outline bg-background flex flex-row items-center justify-between gap-2 shrink-0">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-on-surface">
-              Conversations
-            </CardTitle>
-            <Badge variant="outline" className="tabular-nums">
-              {items.length}
-            </Badge>
-          </CardHeader>
           {filterToolbar && (
             <div className="p-3 border-b border-outline bg-background/50 shrink-0">
               {filterToolbar}
@@ -371,17 +364,13 @@ export default function InquiryInboxSplitView({
             sendingReply={sendingReply}
             inspectorOpen={inspectorOpen}
             onToggleInspector={handleToggleInspector}
+            hideHeader
           />
         </div>
 
         {/* Pane 3: Desktop Collapsible Context Inspector */}
         {inspectorOpen && selectedInquiry && (
           <Card className="hidden lg:flex lg:col-span-3 bg-surface border border-outline shadow-xs flex-col overflow-hidden min-w-0 h-full">
-            <CardHeader className="p-4 border-b border-outline bg-background shrink-0">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-on-surface">
-                {viewerRole === 'agent' ? 'Quick Action Panel' : 'Inquiry Details'}
-              </CardTitle>
-            </CardHeader>
             <CardContent className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
               {renderInspectorContent(selectedInquiry)}
             </CardContent>

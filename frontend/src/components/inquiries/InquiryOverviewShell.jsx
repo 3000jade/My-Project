@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { RefreshCw, AlertCircle, Inbox, Eye, ArrowRight, Columns3, Table2 } from 'lucide-react';
+import { AlertCircle, Inbox, Eye, ArrowRight, Columns3, Table2 } from 'lucide-react';
 import PageHeader from '../dashboard/PageHeader';
 import DataTable from '../dashboard/DataTable';
 import StatusBadge from '../dashboard/StatusBadge';
@@ -140,7 +140,7 @@ export default function InquiryOverviewShell({
         breadcrumbs={breadcrumbs}
         className="mb-0"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          !(viewMode === 'split' && viewerRole === 'agent') ? (
             <div className="inline-flex items-center rounded-lg border border-outline bg-surface p-1">
               <Button
                 type="button"
@@ -163,20 +163,7 @@ export default function InquiryOverviewShell({
                 <span>Table</span>
               </Button>
             </div>
-            {onRefresh && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onRefresh}
-                disabled={loading}
-                aria-label="Refresh inquiries"
-                className="h-11 px-4"
-              >
-                <RefreshCw data-icon="inline-start" className={loading ? 'animate-spin' : ''} />
-                <span>Refresh</span>
-              </Button>
-            )}
-          </div>
+          ) : null
         }
       />
 
@@ -225,6 +212,8 @@ export default function InquiryOverviewShell({
             sendingReply={sendingReply}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
           />
         ) : items.length === 0 ? (
           <Card className="bg-surface border border-outline shadow-xs">

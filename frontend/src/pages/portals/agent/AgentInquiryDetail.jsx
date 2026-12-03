@@ -448,11 +448,6 @@ export default function AgentInquiryDetail() {
 
             <aside className="xl:col-span-4 min-w-0 xl:sticky xl:top-6">
               <Card className="bg-surface border border-outline shadow-xs overflow-hidden">
-                <CardHeader className="p-4 border-b border-outline bg-background">
-                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-on-surface">
-                    Quick Action Panel
-                  </CardTitle>
-                </CardHeader>
                 <CardContent className="p-4">
                   <AgentInquiryQuickActionPanel
                     inquiry={inquiry}
