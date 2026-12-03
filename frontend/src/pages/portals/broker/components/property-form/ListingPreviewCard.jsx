@@ -48,7 +48,11 @@ export default function ListingPreviewCard({
     lot_size_units: 'sqm',
     mainImage: coverPhotoUrl || '',
     images: coverPhotoUrl ? [coverPhotoUrl] : [],
-    agent_name: formData.credentials?.assignedAgent || '',
+    agent_name:
+      formData.handlerMode === 'self'
+        ? user?.full_name || user?.name || formData.credentials?.brokerName || ''
+        : formData.credentials?.assignedAgent || '',
+    handlerMode: formData.handlerMode || 'self',
     broker_name:
       user?.full_name ||
       user?.name ||

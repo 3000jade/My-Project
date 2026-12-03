@@ -139,7 +139,13 @@ export default function PropertyCard({
 
   // Condition state & Assigned agent
   const condition = property.property_condition || property.propertyCondition || property.condition || property.specs?.propertyCondition || property.specs?.condition || '';
-  const agentName = property.agent_name || property.agentName || property.agent?.name || property.assigned_agent?.full_name || property.assignedAgent?.full_name || 'Human Shelter Desk';
+  const explicitAgentName =
+    property.agent_name ||
+    property.agentName ||
+    property.agent?.name ||
+    property.assigned_agent?.full_name ||
+    property.assignedAgent?.full_name ||
+    '';
 
   // Cover photo with fallback
   const providedImage = (Array.isArray(property.images) && property.images[0]) ||
@@ -189,12 +195,12 @@ export default function PropertyCard({
         data-testid="property-card"
         data-property-id={propertyId}
         className={`group relative rounded-[28px] border p-4 transition-all duration-200 ease-out cursor-pointer overflow-hidden flex flex-col justify-between h-full w-full select-none font-sans ${isClosed
-            ? isHighlighted
-              ? 'opacity-100 bg-white border-rose-400 ring-2 ring-rose-400/30 shadow-lg -translate-y-1'
-              : 'opacity-80 hover:opacity-100 bg-white/90 backdrop-blur-xs border-slate-200 shadow-2xs hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5'
-            : isHighlighted
-              ? 'bg-white border-[#0F766E] ring-2 ring-[#0F766E]/30 shadow-xl -translate-y-1'
-              : 'bg-white border-[#E2E8F0] shadow-xs hover:shadow-lg hover:border-[#0F766E]/50 hover:-translate-y-0.5'
+          ? isHighlighted
+            ? 'opacity-100 bg-white border-rose-400 ring-2 ring-rose-400/30 shadow-lg -translate-y-1'
+            : 'opacity-80 hover:opacity-100 bg-white/90 backdrop-blur-xs border-slate-200 shadow-2xs hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5'
+          : isHighlighted
+            ? 'bg-white border-[#0F766E] ring-2 ring-[#0F766E]/30 shadow-xl -translate-y-1'
+            : 'bg-white border-[#E2E8F0] shadow-xs hover:shadow-lg hover:border-[#0F766E]/50 hover:-translate-y-0.5'
           }`}
         tabIndex={0}
         role="button"
@@ -221,7 +227,7 @@ export default function PropertyCard({
                   Property Photo
                 </span>
                 <span className="text-xs text-on-surface-variant">
-                  Upload a cover photo to preview it here
+                  Upload a cover photo
                 </span>
               </div>
             ) : (
@@ -392,6 +398,12 @@ export default function PropertyCard({
                   credentials.brokerName ||
                   credentials.brokerage ||
                   'Human Shelter Realty';
+                const isSelfHandled =
+                  property.handlerMode === 'self' ||
+                  property.customAttributes?.handlerMode === 'self' ||
+                  !explicitAgentName ||
+                  explicitAgentName === 'Human Shelter Desk';
+                const displayHandlerName = isSelfHandled ? brokerName : explicitAgentName;
                 const brokerageName = credentials.brokerage || 'Human Shelter Realty';
                 const brokerProfile = {
                   id: property.createdBy || property.created_by || 'broker-1',
@@ -403,15 +415,15 @@ export default function PropertyCard({
                 };
 
                 return (
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="w-10 h-10 rounded-full bg-teal-50 border border-teal-200/70 flex items-center justify-center text-[#0F766E] shrink-0 shadow-2xs">
                       <IconUser size={18} stroke={2} className="text-[#0F766E]" />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <span className="block text-sm font-semibold text-[#1E293B] truncate leading-snug">
-                        {agentName}
+                        {displayHandlerName}
                       </span>
-                      <span className="block text-[11px] text-slate-500 truncate leading-tight">
+                      <span className="block text-xs text-slate-500 leading-tight break-words">
                         Assigned by{' '}
                         <button
                           type="button"
@@ -423,7 +435,7 @@ export default function PropertyCard({
                             }
                             setIsBrokerModalOpen(true);
                           }}
-                          className="font-semibold text-[#0F766E] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0F766E] rounded-xs cursor-pointer"
+                          className="font-semibold text-[#0F766E] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#0F766E] rounded-xs cursor-pointer text-left"
                         >
                           {brokerName}
                         </button>
