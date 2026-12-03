@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import StatusBadge from '../dashboard/StatusBadge';
 import InquiryConversationPanel from './InquiryConversationPanel';
+import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import {
   Card,
   CardHeader,
@@ -94,6 +95,20 @@ export default function InquiryInboxSplitView({
 
   const renderInspectorContent = (inq) => {
     if (!inq) return null;
+    if (viewerRole === 'agent') {
+      return (
+        <AgentInquiryQuickActionPanel
+          inquiry={inq}
+          propertyLinkTo={propertyLinkTo}
+          onSendReply={
+            onSendReply ? (text, attachments) => onSendReply(inq.id, text, attachments) : undefined
+          }
+          sendingReply={sendingReply}
+          showOpenFullLink
+          fullInquiryPath={`${basePath}/${inq.id}`}
+        />
+      );
+    }
     return (
       <div className="flex flex-col gap-4">
         {/* Contact / Consultant Identity */}
@@ -364,7 +379,7 @@ export default function InquiryInboxSplitView({
           <Card className="hidden lg:flex lg:col-span-3 bg-surface border border-outline shadow-xs flex-col overflow-hidden min-w-0 h-full">
             <CardHeader className="p-4 border-b border-outline bg-background shrink-0">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-on-surface">
-                Inquiry Details
+                {viewerRole === 'agent' ? 'Quick Action Panel' : 'Inquiry Details'}
               </CardTitle>
             </CardHeader>
             <CardContent className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
@@ -378,7 +393,9 @@ export default function InquiryInboxSplitView({
       <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
         <DrawerContent className="bg-surface border-t border-outline">
           <DrawerHeader>
-            <DrawerTitle>Inquiry Details</DrawerTitle>
+            <DrawerTitle>
+              {viewerRole === 'agent' ? 'Quick Action Panel' : 'Inquiry Details'}
+            </DrawerTitle>
             <DrawerDescription>
               {selectedInquiry?.property_title || 'Property & contact details'}
             </DrawerDescription>

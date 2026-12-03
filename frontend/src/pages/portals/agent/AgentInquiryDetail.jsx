@@ -7,6 +7,8 @@ import InquiryConversationPanel from '../../../components/inquiries/InquiryConve
 import InquiryAiSummaryCard from '../../../components/inquiries/InquiryAiSummaryCard';
 import InquiryFollowUpTasksCard from '../../../components/inquiries/InquiryFollowUpTasksCard';
 import InquiryInternalNotesCard from '../../../components/inquiries/InquiryInternalNotesCard';
+import InquiryPipelineActionBar from '../../../components/inquiries/InquiryPipelineActionBar';
+import AgentInquiryQuickActionPanel from '../../../components/inquiries/AgentInquiryQuickActionPanel';
 import {
   Card,
   CardHeader,
@@ -103,15 +105,17 @@ export default function AgentInquiryDetail() {
     };
   }, [id]);
 
-  const handleSendReply = async (content) => {
+  const handleSendReply = async (content, attachments = []) => {
     if (!content || !inquiry) return;
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setSendingReply(true);
     try {
       const sentMessage = await inquiryService.addMessage(inquiry.id, content, requestId);
+      const enrichedMessage =
+        attachments.length > 0 ? { ...sentMessage, attachments } : sentMessage;
       setInquiry((prev) => ({
         ...prev,
-        messages: [...(prev.messages || []), sentMessage],
+        messages: [...(prev.messages || []), enrichedMessage],
         last_message: content,
         status: prev.status === 'NEW' ? 'ASSIGNED' : prev.status,
         latest_ai_summary: prev.latest_ai_summary
@@ -126,6 +130,7 @@ export default function AgentInquiryDetail() {
         sender_name: inquiry.agent_name || 'Assigned Specialist',
         timestamp: 'Just now',
         content,
+        attachments,
         delivery_status: 'saved',
       };
       setInquiry((prev) => ({
@@ -360,7 +365,14 @@ export default function AgentInquiryDetail() {
         }
       >
         {inquiry && (
-          <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full flex flex-col gap-6">
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start w-full">
+            <div className="xl:col-span-8 flex flex-col gap-6 min-w-0">
+              <InquiryPipelineActionBar
+                inquiry={inquiry}
+                role="agent"
+                currentUserId={inquiry.agent_id || null}
+              />
+              <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full flex flex-col gap-6">
             <TabsList className="bg-surface border border-outline p-1 h-auto flex-wrap w-fit">
               <TabsTrigger value="conversation" className="min-h-10 text-xs font-semibold px-4 py-2">
                 Conversation
@@ -431,7 +443,27 @@ export default function AgentInquiryDetail() {
                 </CardContent>
               </Card>
             </TabsContent>
-          </Tabs>
+              </Tabs>
+            </div>
+
+            <aside className="xl:col-span-4 min-w-0 xl:sticky xl:top-6">
+              <Card className="bg-surface border border-outline shadow-xs overflow-hidden">
+                <CardHeader className="p-4 border-b border-outline bg-background">
+                  <CardTitle className="text-xs font-semibold uppercase tracking-wider text-on-surface">
+                    Quick Action Panel
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4">
+                  <AgentInquiryQuickActionPanel
+                    inquiry={inquiry}
+                    propertyLinkTo={`/agent/properties/${inquiry.property_id}`}
+                    onSendReply={handleSendReply}
+                    sendingReply={sendingReply}
+                  />
+                </CardContent>
+              </Card>
+            </aside>
+          </div>
         )}
       </InquiryDetailShell>
 

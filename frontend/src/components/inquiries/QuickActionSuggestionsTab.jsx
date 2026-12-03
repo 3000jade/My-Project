@@ -203,18 +203,19 @@ export default function QuickActionSuggestionsTab({
             const isCurrentListing = String(prop.id) === String(inquiry?.property_id);
 
             return (
-              <button
+              <Button
                 key={prop.id}
                 type="button"
+                variant="outline"
                 disabled={isDisabled}
                 onClick={() => toggleSelection(prop)}
                 aria-pressed={isSelected}
-                className={`w-full text-left rounded-xl border p-2.5 flex items-start gap-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
+                className={`w-full h-auto text-left normal-case tracking-normal font-normal whitespace-normal rounded-xl border p-2.5 flex items-start justify-start gap-2.5 transition-colors ${
                   isSelected
-                    ? 'border-primary bg-tertiary-container/40'
+                    ? 'border-primary bg-tertiary-container/40 hover:bg-tertiary-container/50'
                     : isDisabled
-                    ? 'border-outline bg-surface-variant/40 opacity-50 cursor-not-allowed'
-                    : 'border-outline bg-surface hover:border-primary/60 cursor-pointer'
+                    ? 'border-outline bg-surface-variant/40 opacity-50'
+                    : 'border-outline bg-surface hover:border-primary/60'
                 }`}
               >
                 {prop.image ? (
@@ -255,7 +256,7 @@ export default function QuickActionSuggestionsTab({
                     )}
                   </div>
                 </div>
-              </button>
+              </Button>
             );
           })
         )}
