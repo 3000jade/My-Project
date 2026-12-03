@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -33,6 +34,7 @@ export default function ListingStepCredentialsReview({
   onJumpToStep,
 }) {
   const credentials = formData.credentials || {};
+  const isAgentUser = user?.role === 'agent';
   const [devDescEditorOpen, setDevDescEditorOpen] = useState(false);
 
   const agentPermissions = formData.agentPermissions || {
@@ -72,7 +74,7 @@ export default function ListingStepCredentialsReview({
       list_agent_key: user?.id || null,
       credentials: {
         ...(prev.credentials || {}),
-        assignedAgent: user?.full_name || user?.name || formData.agent_name || '',
+        assignedAgent: user?.fullName || user?.full_name || user?.name || formData.agent_name || '',
         brokerDhsudLicenseNo:
           user?.dhsud_accreditation_no ||
           user?.dhsud_license_no ||
@@ -156,7 +158,7 @@ export default function ListingStepCredentialsReview({
   const handlerOptions = [
     {
       value: BROKER_SELF_VALUE,
-      label: `Myself (${user?.full_name || user?.name || 'Broker'})`,
+      label: `Myself (${user?.full_name || user?.name || (user?.role === 'agent' ? 'Agent' : 'Broker')})`,
     },
     ...uniqueAgents.map((ag) => {
       const base = (ag.full_name || ag.name || ag.email || 'Team Agent').trim();
@@ -312,24 +314,26 @@ export default function ListingStepCredentialsReview({
 
         <CardContent className="pt-5 flex flex-col gap-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Field className="md:col-span-2">
-              <FieldLabel htmlFor="assigned-agent-select" className="text-sm font-semibold text-[#1E293B]">
-                Assign an Agent
-              </FieldLabel>
-              <FormSelect
-                id="assigned-agent-select"
-                value={selectedHandlerValue}
-                icon={User}
-                placeholder="Select Broker (Myself) or Team Agent"
-                allowClear
-                clearLabel="Unassigned"
-                options={handlerOptions}
-                onValueChange={handleHandlerPick}
-              />
-            </Field>
+            {!isAgentUser && (
+              <Field className="md:col-span-2">
+                <FieldLabel htmlFor="assigned-agent-select" className="text-sm font-semibold text-[#1E293B]">
+                  Assign an Agent
+                </FieldLabel>
+                <FormSelect
+                  id="assigned-agent-select"
+                  value={selectedHandlerValue}
+                  icon={User}
+                  placeholder="Select Broker (Myself) or Team Agent"
+                  allowClear
+                  clearLabel="Unassigned"
+                  options={handlerOptions}
+                  onValueChange={handleHandlerPick}
+                />
+              </Field>
+            )}
 
-            {/* Agent Permission Checkboxes when an agent is selected */}
-            {isTeamAgentSelected && (
+            {/* Agent Permission Checkboxes when a broker selects a team agent */}
+            {!isAgentUser && isTeamAgentSelected && (
               <div className="md:col-span-2 p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-3">
                 <span className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
                   Agent Permissions & Alerts
@@ -405,7 +409,7 @@ export default function ListingStepCredentialsReview({
               />
             </Field>
 
-            {selectedHandlerValue === BROKER_SELF_VALUE && (
+            {!isAgentUser && selectedHandlerValue === BROKER_SELF_VALUE && (
               <Field>
                 <FieldLabel htmlFor="broker-dhsud-license" className="text-sm font-semibold text-[#1E293B]">
                   Broker DHSUD License No.
@@ -426,14 +430,12 @@ export default function ListingStepCredentialsReview({
               <FieldLabel htmlFor="contact-number" className="text-sm font-semibold text-[#1E293B]">
                 Contact Number
               </FieldLabel>
-              <Input
+              <PhoneNumberInput
                 id="contact-number"
-                type="tel"
-                maxLength={24}
-                placeholder="e.g. +63 917 123 4567"
                 value={credentials.contactNumber || ''}
-                onChange={(e) => updateCredentials({ contactNumber: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
+                onChange={(val) => updateCredentials({ contactNumber: val })}
+                inputClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
+                selectClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
               />
             </Field>
 

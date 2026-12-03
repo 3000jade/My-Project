@@ -164,10 +164,11 @@ export default function BrokerCreateListings() {
   const { user } = useAuth();
   const { toast } = useToast();
   const isEditing = Boolean(id && id !== 'new');
-  const isAgentPortal = user?.role === 'agent' || location.pathname.startsWith('/agent');
+  const isAgentPortal = user?.role === 'agent' || Boolean(location?.pathname?.startsWith('/agent'));
   const [agentCanPublishDirectly, setAgentCanPublishDirectly] = useState(
     () => user?.role === 'agent' && Boolean(user?.can_create_listings)
   );
+  const [myProfile, setMyProfile] = useState(null);
   const propertiesBasePath = isAgentPortal ? '/agent/properties' : '/broker/properties';
 
   const queryParams = new URLSearchParams(location.search);
@@ -243,12 +244,15 @@ export default function BrokerCreateListings() {
           setAgents(list);
         })
         .catch(() => { });
-    } else if (user?.id) {
+    }
+    if (user?.id) {
       apiClient
         .get('/auth/me')
         .then((res) => {
           const me = res?.data?.user || res?.user || res?.data || res;
-          if (me && typeof me.can_create_listings === 'boolean') {
+          const prof = res?.data?.profile || res?.profile || null;
+          if (prof) setMyProfile(prof);
+          if (user?.role === 'agent' && me && typeof me.can_create_listings === 'boolean') {
             setAgentCanPublishDirectly(me.can_create_listings);
           }
         })
@@ -259,22 +263,37 @@ export default function BrokerCreateListings() {
   // Auto-assign the listing to the logged-in agent when creating from the agent portal
   useEffect(() => {
     if (!isAgentPortal || isEditing || !user?.id) return;
-    setFormData((prev) => {
-      if (prev.list_agent_key) return prev;
-      return {
-        ...prev,
-        handlerMode: 'agent',
-        list_agent_key: user.id,
-        credentials: {
-          ...(prev.credentials || {}),
-          assignedAgent: user.full_name || user.name || prev.credentials?.assignedAgent || '',
-          prcLicenseNo: user.prc_license_no || user.prc_license || prev.credentials?.prcLicenseNo || '',
-          contactNumber: user.phone || user.contact_number || prev.credentials?.contactNumber || '',
-          contactEmail: user.email || prev.credentials?.contactEmail || '',
-        },
-      };
-    });
-  }, [isAgentPortal, isEditing, user]);
+    const contactSrc = myProfile || user;
+    setFormData((prev) => ({
+      ...prev,
+      handlerMode: prev.handlerMode || 'agent',
+      list_agent_key: prev.list_agent_key || user.id,
+      credentials: {
+        ...(prev.credentials || {}),
+        assignedAgent:
+          prev.credentials?.assignedAgent ||
+          contactSrc.full_name ||
+          user.fullName ||
+          contactSrc.name ||
+          '',
+        prcLicenseNo:
+          prev.credentials?.prcLicenseNo ||
+          contactSrc.prc_license_no ||
+          contactSrc.prc_license ||
+          '',
+        contactNumber:
+          prev.credentials?.contactNumber ||
+          contactSrc.phone ||
+          contactSrc.contact_number ||
+          '',
+        contactEmail:
+          prev.credentials?.contactEmail ||
+          contactSrc.email ||
+          user.email ||
+          '',
+      },
+    }));
+  }, [isAgentPortal, isEditing, user, myProfile]);
 
   // Pre-fill type from URL param when creating
   useEffect(() => {
@@ -1484,7 +1503,11 @@ export default function BrokerCreateListings() {
                       formData={formData}
                       setFormData={setFormData}
                       setIsDirty={setIsDirty}
-                      user={user}
+                      user={
+                        myProfile
+                          ? { ...user, ...myProfile, fullName: myProfile.full_name || user?.fullName }
+                          : user
+                      }
                       agents={agents}
                       mediaPhotosCount={mediaPhotos.length}
                       onJumpToStep={setCurrentStep}
