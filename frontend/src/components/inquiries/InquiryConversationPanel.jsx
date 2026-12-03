@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   MessageSquare,
   Send,
@@ -282,6 +283,8 @@ export default function InquiryConversationPanel({
                         const senderLabel =
                           msg.sender_name || (isOwnMessage ? 'You' : 'Participant');
                         const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+                        const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
+                        const fileAttachments = msgAttachments.filter((a) => a?.type !== 'property_card');
 
                         return (
                           <MessageScrollerItem
@@ -330,11 +333,60 @@ export default function InquiryConversationPanel({
                                   </Bubble>
                                 )}
 
-                                {msgAttachments.length > 0 && (
+                                {propertyCards.length > 0 && (
+                                  <div
+                                    className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-md ${
+                                      isOwnMessage ? 'ml-auto' : 'mr-auto'
+                                    }`}
+                                  >
+                                    {propertyCards.map((card, cIdx) => {
+                                      const cardHref =
+                                        viewerRole === 'client'
+                                          ? `/properties/${card.id}`
+                                          : viewerRole === 'broker'
+                                          ? `/broker/properties/${card.id}/edit`
+                                          : `/agent/properties/${card.id}`;
+                                      return (
+                                        <Link
+                                          key={card.id || cIdx}
+                                          to={cardHref}
+                                          className="group rounded-xl border border-outline bg-surface overflow-hidden hover:border-primary transition-colors flex flex-col text-left shadow-xs"
+                                        >
+                                          {card.image ? (
+                                            <img
+                                              src={card.image}
+                                              alt={card.title || 'Suggested property'}
+                                              className="w-full h-24 object-cover bg-surface-variant"
+                                            />
+                                          ) : (
+                                            <div className="w-full h-20 bg-surface-variant flex items-center justify-center">
+                                              <Building2 className="size-6 text-primary/60" />
+                                            </div>
+                                          )}
+                                          <div className="p-2.5 flex flex-col gap-1">
+                                            <p className="text-xs font-semibold text-on-surface line-clamp-1 group-hover:text-primary">
+                                              {card.title}
+                                            </p>
+                                            <p className="text-xs font-bold text-primary tabular-nums">
+                                              {card.price}
+                                            </p>
+                                            {card.location && (
+                                              <p className="text-xs text-on-surface-variant truncate">
+                                                {card.location}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </Link>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+
+                                {fileAttachments.length > 0 && (
                                   <AttachmentGroup
                                     className={isOwnMessage ? 'justify-end' : 'justify-start'}
                                   >
-                                    {msgAttachments.map((att, aIdx) => (
+                                    {fileAttachments.map((att, aIdx) => (
                                       <Attachment
                                         key={att.id || aIdx}
                                         size="sm"
