@@ -168,6 +168,7 @@ export default function BrokerCreateListings() {
   const [agentCanPublishDirectly, setAgentCanPublishDirectly] = useState(
     () => user?.role === 'agent' && Boolean(user?.can_create_listings)
   );
+  const agentNeedsApproval = user?.role === 'agent' && (!agentCanPublishDirectly || isEditing);
   const [myProfile, setMyProfile] = useState(null);
   const propertiesBasePath = isAgentPortal ? '/agent/properties' : '/broker/properties';
 
@@ -1308,13 +1309,17 @@ export default function BrokerCreateListings() {
                 type="button"
                 variant="outline"
                 disabled={isSubmitting}
-                onClick={() => executeSubmission('Draft')}
+                onClick={() => executeSubmission(agentNeedsApproval ? 'Pending Approval' : 'Draft')}
                 className="min-h-11 px-4 border-[#E2E8F0] bg-white text-[#1E293B] font-semibold rounded-lg cursor-pointer"
               >
                 <Save className="size-4 mr-2 text-[#0F766E]" />
-                {isSubmitting && activeActionLabel === 'Saving Draft...'
-                  ? 'Saving Draft...'
-                  : 'Save Draft'}
+                {agentNeedsApproval
+                  ? isSubmitting && activeActionLabel === 'Submitting...'
+                    ? 'Submitting...'
+                    : 'Submit Changes'
+                  : isSubmitting && activeActionLabel === 'Saving Draft...'
+                    ? 'Saving Draft...'
+                    : 'Save Draft'}
               </Button>
             </div>
           </div>
@@ -1548,19 +1553,15 @@ export default function BrokerCreateListings() {
                         type="button"
                         disabled={isSubmitting}
                         onClick={() =>
-                          executeSubmission(
-                            user?.role === 'agent' && !agentCanPublishDirectly
-                              ? 'Pending Approval'
-                              : 'Active'
-                          )
+                          executeSubmission(agentNeedsApproval ? 'Pending Approval' : 'Active')
                         }
                         className="min-h-11 px-6 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold rounded-lg cursor-pointer"
                       >
                         <Send className="size-4 mr-2" />
                         {isSubmitting
                           ? activeActionLabel
-                          : user?.role === 'agent' && !agentCanPublishDirectly
-                            ? 'Submit for Review'
+                          : agentNeedsApproval
+                            ? 'Submit Changes'
                             : isEditing
                               ? 'Save Changes'
                               : 'Publish Listing'}
