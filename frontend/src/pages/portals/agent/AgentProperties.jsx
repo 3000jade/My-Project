@@ -1,18 +1,69 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import PageHeader from '../../../components/dashboard/PageHeader';
-import SearchAndFilterBar from '../../../components/dashboard/SearchAndFilterBar';
-import StatusBadge from '../../../components/dashboard/StatusBadge';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Building2, Plus, RotateCw, MapPin, Maximize2, Bed, Bath,
+  Search, X, SlidersHorizontal, AlertCircle,
+  List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3
+} from 'lucide-react';
+import { GooglePropertyMap } from '../../../components/ui/map';
 import DataTable from '../../../components/dashboard/DataTable';
-import EmptyState from '../../../components/dashboard/EmptyState';
-import propertyService, {
-  formatPropertyAddressHeading,
-  formatPropertyDeveloperName,
-} from '../../../services/propertyService';
-import { useAuth } from '../../../context/AuthContext';
-import { Building2, Clock, CheckCircle2, AlertTriangle, XCircle, Check, Inbox, UserCheck } from 'lucide-react';
-import { Button, buttonVariants, Badge } from '../../../components/ui';
+import PropertyFilterToolbar from '../../../components/properties/PropertyFilterToolbar';
 import AgentAssignmentActionModal from '../../../components/dashboard/AgentAssignmentActionModal';
+import propertyService, { formatPropertyDeveloperName } from '../../../services/propertyService';
+import { useAuth } from '../../../context/AuthContext';
+import { cn } from '../../../utils/cn';
+import { Button, buttonVariants } from '../../../components/ui/button';
+import { Card, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from '../../../components/ui/empty';
+import { TableSkeleton, CardGridSkeleton } from '../../../components/dashboard/skeletons';
+import useResponsiveColumns from '../../../hooks/useResponsiveColumns';
+
+function formatPhilippineRelativeTime(dateStr) {
+  if (!dateStr) return 'Not provided';
+  try {
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return 'Unavailable';
+
+    const manilaFmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Manila',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+
+    const [nowY, nowM, nowD] = manilaFmt.format(new Date()).split('-').map(Number);
+    const [itemY, itemM, itemD] = manilaFmt.format(date).split('-').map(Number);
+
+    const diffDays = Math.round(
+      (Date.UTC(nowY, nowM - 1, nowD) - Date.UTC(itemY, itemM - 1, itemD)) / (1000 * 60 * 60 * 24)
+    );
+
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 0) return 'Future date';
+    if (diffDays < 30) return `${diffDays} days ago`;
+    const diffMonths = Math.floor(diffDays / 30);
+    return `${diffMonths} month${diffMonths > 1 ? 's' : ''} ago`;
+  } catch {
+    return 'Unavailable';
+  }
+}
+
+function formatPhilippineCalendarDate(dateStr) {
+  if (!dateStr) return 'Not provided';
+  try {
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return 'Unavailable';
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Manila',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(date);
+  } catch {
+    return 'Unavailable';
+  }
+}
 
 function isPendingConfirmation(item) {
   return (item?.assignment_status || item?.assignmentStatus) === 'PENDING_CONFIRMATION'
@@ -24,17 +75,45 @@ function getAssignedByName(item) {
   return item?.assigned_by_name || item?.assignedByName || '';
 }
 
-function AgentPropertyThumbnail({ src, title }) {
+function getLocationText(item) {
+  if (typeof item?.location === 'string') return item.location;
+  if (item?.location && typeof item.location === 'object') {
+    return item.location.address || item.location.city || '';
+  }
+  return '';
+}
+
+function getThumbnailUrl(row) {
+  return (
+    row.mainImage
+    || (Array.isArray(row.images) && row.images.length > 0 ? row.images[0] : null)
+    || row.thumbnail
+    || row.image
+    || (Array.isArray(row.property_images) && row.property_images[0]
+      ? (row.property_images[0].imageUrl || row.property_images[0].image_url)
+      : null)
+  );
+}
+
+function PropertyThumbnail({ image, title }) {
   const [hasError, setHasError] = useState(false);
-  const showPlaceholder = !src || hasError;
+
+  useEffect(() => {
+    setHasError(false);
+  }, [image]);
+
+  const showPlaceholder = !image || hasError;
 
   return (
-    <div className="w-12 h-12 rounded-lg bg-slate-100 overflow-hidden border border-[#E2E8F0] shrink-0 flex items-center justify-center">
+    <div
+      className="w-16 h-12 rounded-md bg-surface-variant overflow-hidden border border-outline shrink-0 shadow-2xs flex items-center justify-center"
+      aria-label={showPlaceholder ? 'No image available' : (title || 'Property photo')}
+    >
       {showPlaceholder ? (
-        <Building2 className="w-5 h-5 text-slate-400" aria-hidden="true" />
+        <Building2 className="w-6 h-6 text-on-surface-variant" aria-hidden="true" />
       ) : (
         <img
-          src={src}
+          src={image}
           alt={title || 'Property photo'}
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover"
@@ -45,24 +124,145 @@ function AgentPropertyThumbnail({ src, title }) {
   );
 }
 
+const AGENT_STATUS_STYLES = {
+  DRAFT: { label: 'Draft', pill: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
+  PENDING_APPROVAL: { label: 'Pending Approval', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 animate-pulse' },
+  AWAITING_AGENT: { label: 'Pending Confirmation', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 animate-pulse' },
+  AGENT_DECLINED: { label: 'Declined', pill: 'bg-red-50 text-red-700 border-red-200', dot: 'bg-red-500' },
+  PUBLISHED: { label: 'Published', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+  RESERVED: { label: 'Reserved', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
+  UNPUBLISHED: { label: 'Off Market', pill: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
+  CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
+};
+
+function getAgentDisplayStatus(p) {
+  if (isPendingConfirmation(p)) return 'AWAITING_AGENT';
+  const asg = String(p.assignment_status || p.assignmentStatus || '').toUpperCase();
+  const std = String(p.standard_status || p.standardStatus || '').toUpperCase();
+  const s = String(p.status || '').toUpperCase();
+  if (asg === 'REJECTED' || std === 'ACTION REQUIRED' || std === 'ACTION_REQUIRED') return 'AGENT_DECLINED';
+  if (std === 'DRAFT') return 'DRAFT';
+  if (std === 'PENDING APPROVAL' || std === 'PENDING_APPROVAL') return 'PENDING_APPROVAL';
+  if (std === 'CLOSED' || s === 'SOLD') return 'CLOSED';
+  if (
+    s === 'INACTIVE'
+    || std === 'INACTIVE'
+    || std === 'HOLD'
+    || std === 'CANCELED'
+    || std === 'CANCELLED'
+    || std === 'EXPIRED'
+    || p.is_published === false
+    || p.isPublished === false
+  ) {
+    return 'UNPUBLISHED';
+  }
+  if (std === 'ACTIVE UNDER CONTRACT' || std === 'RESERVED' || std === 'PENDING' || s === 'RESERVED') {
+    return 'RESERVED';
+  }
+  return 'PUBLISHED';
+}
+
+function getNumericPrice(p) {
+  if (typeof p.price_raw === 'number' && !isNaN(p.price_raw)) return p.price_raw;
+  if (typeof p.price === 'number' && !isNaN(p.price)) return p.price;
+  if (typeof p.price === 'string') {
+    const parsed = Number(p.price.replace(/[^0-9.]/g, ''));
+    if (!isNaN(parsed)) return parsed;
+  }
+  return 0;
+}
+
+function formatPriceDisplay(row) {
+  const rawPrice = row.price_raw ?? (typeof row.price === 'number' ? row.price : null);
+  const hasValidPrice = rawPrice !== null && rawPrice !== undefined && Number(rawPrice) > 0;
+  if (hasValidPrice) return `₱${Number(rawPrice).toLocaleString()}`;
+  if (typeof row.price === 'string' && row.price.trim()) return row.price;
+  return 'Price not provided';
+}
+
+const AVAILABLE_COLUMNS = [
+  { id: 'property', label: 'Property', isLocked: true, tiers: ['mobile', 'tablet', 'desktop'] },
+  { id: 'location', label: 'Location', tiers: ['tablet', 'desktop'] },
+  { id: 'property_type', label: 'Property Type', tiers: ['tablet', 'desktop'] },
+  { id: 'specs', label: 'Specs', tiers: ['desktop'] },
+  { id: 'price', label: 'Price', tiers: ['mobile', 'tablet', 'desktop'] },
+  { id: 'status', label: 'Status', tiers: ['mobile', 'tablet', 'desktop'] },
+  { id: 'date_added', label: 'Date Added', tiers: ['desktop'] },
+  { id: 'actions', label: 'Actions', isLocked: true, tiers: ['mobile', 'tablet', 'desktop'] },
+];
+
 export default function AgentProperties() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { toast } = useToast();
+
   const [properties, setProperties] = useState([]);
   const [pendingPropertyIds, setPendingPropertyIds] = useState(new Set());
-  const [isLoading, setIsLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [typeFilter, setTypeFilter] = useState('ALL');
-  const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Assignment Modal State
+  // Filters & view state synced with URL query params
+  const [activeTab, setActiveTab] = useState(() => searchParams.get('status') || 'ALL');
+  const [search, setSearch] = useState(() => searchParams.get('q') || '');
+  const [typeFilter, setTypeFilter] = useState(() => searchParams.get('type') || 'ALL');
+  const [locationFilter, setLocationFilter] = useState(() => searchParams.get('location') || 'ALL');
+  const [priceRange, setPriceRange] = useState(() => ({
+    min: searchParams.get('minPrice') || '',
+    max: searchParams.get('maxPrice') || '',
+  }));
+  const [sortBy, setSortBy] = useState(() => searchParams.get('sort') || 'newest');
+  const [viewMode, setViewMode] = useState(() => searchParams.get('view') || 'table');
+
+  const [selectedMapPropertyId, setSelectedMapPropertyId] = useState(null);
+  const [hoveredMapPropertyId, setHoveredMapPropertyId] = useState(null);
+
+  // Assignment confirmation modal state
   const [modalProp, setModalProp] = useState(null);
   const [modalMode, setModalMode] = useState('accept');
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const loadAgentProperties = async () => {
-    setIsLoading(true);
+  const { visibleColumns: visibleColumnKeys } = useResponsiveColumns({
+    availableColumns: AVAILABLE_COLUMNS,
+  });
+
+  const showToast = useCallback((msg, variant) => {
+    const resolvedVariant = variant || (/^(failed|unable)/i.test(String(msg)) ? 'destructive' : 'success');
+    if (typeof toast === 'function') {
+      toast({
+        title: resolvedVariant === 'destructive' ? 'Listing Error' : 'Listing Update',
+        description: msg,
+        variant: resolvedVariant,
+      });
+    }
+  }, [toast]);
+
+  // Sync filters, sort, and view mode to URL
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search.trim()) next.set('q', search.trim());
+    if (activeTab && activeTab !== 'ALL') next.set('status', activeTab);
+    if (typeFilter && typeFilter !== 'ALL') next.set('type', typeFilter);
+    if (locationFilter && locationFilter !== 'ALL') next.set('location', locationFilter);
+    if (priceRange.min) next.set('minPrice', String(priceRange.min));
+    if (priceRange.max) next.set('maxPrice', String(priceRange.max));
+    if (sortBy && sortBy !== 'newest') next.set('sort', sortBy);
+    if (viewMode && viewMode !== 'table') next.set('view', viewMode);
+
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [search, activeTab, typeFilter, locationFilter, priceRange.min, priceRange.max, sortBy, viewMode, searchParams, setSearchParams]);
+
+  const fetchProperties = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) {
+      setIsRefreshing(true);
+    } else {
+      setLoading(true);
+      setError(null);
+    }
+
     try {
       const queryParams = user?.id ? { agentId: user.id, listAgentKey: user.id, limit: 100 } : { limit: 100 };
       const [propsRes, editsRes] = await Promise.allSettled([
@@ -70,252 +270,588 @@ export default function AgentProperties() {
         propertyService.getEditRequests({ status: 'PENDING' }),
       ]);
 
-      if (propsRes.status === 'fulfilled' && propsRes.value?.data) {
-        setProperties(Array.isArray(propsRes.value.data) ? propsRes.value.data : []);
+      if (propsRes.status === 'fulfilled') {
+        const rawList = propsRes.value?.data && Array.isArray(propsRes.value.data)
+          ? propsRes.value.data
+          : Array.isArray(propsRes.value)
+            ? propsRes.value
+            : [];
+        setProperties(rawList);
+        setError(null);
       } else {
-        setProperties([]);
+        throw propsRes.reason || new Error('Unable to load assigned properties.');
       }
 
       if (editsRes.status === 'fulfilled' && editsRes.value?.data) {
-        const rawEdits = Array.isArray(editsRes.value.data) ? editsRes.value.data : editsRes.value.data.requests || [];
-        const ids = new Set(rawEdits.map(e => e.property_id || e.propertyId));
-        setPendingPropertyIds(ids);
+        const rawEdits = Array.isArray(editsRes.value.data)
+          ? editsRes.value.data
+          : editsRes.value.data.requests || [];
+        setPendingPropertyIds(new Set(rawEdits.map((e) => e.property_id || e.propertyId)));
       }
     } catch (err) {
       console.warn('Error loading agent properties:', err);
-      setProperties([]);
+      if (isManualRefresh) {
+        showToast('Refresh failed. Preserving previously loaded property listings.', 'destructive');
+      } else {
+        setError('Unable to load assigned property listings from the database.');
+        setProperties([]);
+      }
     } finally {
-      setIsLoading(false);
+      setLoading(false);
+      setIsRefreshing(false);
     }
-  };
+  }, [user?.id, showToast]);
 
   useEffect(() => {
-    loadAgentProperties();
-  }, [user?.id]);
+    fetchProperties();
+  }, [fetchProperties]);
 
-  // Filtering
-  const pendingAssignments = properties.filter(isPendingConfirmation);
-  const filtered = properties.filter(item => {
-    const title = (item.title || item.name || '').toLowerCase();
-    const loc = (typeof item.location === 'string' ? item.location : item.location?.address || '').toLowerCase();
-    const q = search.toLowerCase();
-    const matchesSearch = title.includes(q) || loc.includes(q);
-    const isPendingConfirm = isPendingConfirmation(item);
-    const matchesStatus = statusFilter === 'ALL'
-      ? true
-      : statusFilter === 'PENDING_CONFIRMATION'
-        ? isPendingConfirm
-        : (item.status || '').toUpperCase() === statusFilter.toUpperCase();
-    const itemType = item.property_type || item.propertyType || item.specs?.propertyType || '';
-    const matchesType = typeFilter === 'ALL' || itemType.toLowerCase() === typeFilter.toLowerCase();
-    return matchesSearch && matchesStatus && matchesType;
-  });
+  const openAssignmentModal = useCallback((prop, mode, e) => {
+    if (e) e.stopPropagation();
+    setModalProp(prop);
+    setModalMode(mode);
+    setIsModalOpen(true);
+  }, []);
 
-  const columns = [
+  const pendingAssignments = useMemo(() => properties.filter(isPendingConfirmation), [properties]);
+
+  const tabCounts = useMemo(() => {
+    const counts = {
+      all: properties.length,
+      draft: 0,
+      pendingApproval: 0,
+      awaitingAgent: 0,
+      agentDeclined: 0,
+      published: 0,
+      reserved: 0,
+      unpublished: 0,
+      closed: 0,
+    };
+
+    properties.forEach((p) => {
+      const bucket = getAgentDisplayStatus(p);
+      if (bucket === 'DRAFT') counts.draft++;
+      else if (bucket === 'PENDING_APPROVAL') counts.pendingApproval++;
+      else if (bucket === 'AWAITING_AGENT') counts.awaitingAgent++;
+      else if (bucket === 'AGENT_DECLINED') counts.agentDeclined++;
+      else if (bucket === 'PUBLISHED') counts.published++;
+      else if (bucket === 'RESERVED') counts.reserved++;
+      else if (bucket === 'UNPUBLISHED') counts.unpublished++;
+      else if (bucket === 'CLOSED') counts.closed++;
+    });
+
+    return counts;
+  }, [properties]);
+
+  const propertyTypeOptions = useMemo(() => {
+    const set = new Set();
+    properties.forEach((p) => {
+      const t = p.property_type || p.propertyType || p.specs?.propertyType;
+      if (t) set.add(t);
+    });
+    return Array.from(set).sort();
+  }, [properties]);
+
+  const locationOptions = useMemo(() => {
+    const set = new Set();
+    properties.forEach((p) => {
+      const loc = p.city || getLocationText(p);
+      if (loc) {
+        const shortLoc = loc.includes(',') ? loc.split(',')[0].trim() : loc.trim();
+        if (shortLoc) set.add(shortLoc);
+      }
+    });
+    return Array.from(set).sort();
+  }, [properties]);
+
+  const filteredProperties = useMemo(() => {
+    const result = properties.filter((p) => {
+      const q = search.toLowerCase().trim();
+      const pTitle = (p.title || p.name || '').toLowerCase();
+      const pLoc = getLocationText(p).toLowerCase();
+      const pAddr = (p.address || '').toLowerCase();
+      const pCity = (p.city || '').toLowerCase();
+      const pSubdiv = (p.subdivisionName || p.subdivision_name || '').toLowerCase();
+      const pAssigner = getAssignedByName(p).toLowerCase();
+      const pKey = (p.listingKey || p.listing_key || '').toLowerCase();
+      const pId = String(p.listingId || p.listing_id || p.id || '').toLowerCase();
+
+      const matchesSearch = !q
+        || pTitle.includes(q)
+        || pLoc.includes(q)
+        || pAddr.includes(q)
+        || pCity.includes(q)
+        || pSubdiv.includes(q)
+        || pAssigner.includes(q)
+        || pKey.includes(q)
+        || pId.includes(q);
+
+      const displayStatus = getAgentDisplayStatus(p);
+      const matchesTab = !activeTab || activeTab === 'ALL' || displayStatus === activeTab.toUpperCase();
+
+      const itemType = p.property_type || p.propertyType || p.specs?.propertyType || '';
+      const matchesType = typeFilter === 'ALL' || itemType.toLowerCase() === typeFilter.toLowerCase();
+
+      const locCandidate = (p.city || getLocationText(p)).toLowerCase();
+      const matchesLocation = locationFilter === 'ALL' || locCandidate.includes(locationFilter.toLowerCase());
+
+      let matchesPrice = true;
+      const minNum = priceRange.min !== '' ? Number(priceRange.min) : null;
+      const maxNum = priceRange.max !== '' ? Number(priceRange.max) : null;
+      const priceValid = !(minNum !== null && maxNum !== null && minNum > maxNum);
+      if (priceValid) {
+        const numericPrice = getNumericPrice(p);
+        if (minNum !== null && !isNaN(minNum)) matchesPrice = matchesPrice && numericPrice >= minNum;
+        if (maxNum !== null && !isNaN(maxNum)) matchesPrice = matchesPrice && numericPrice <= maxNum;
+      }
+
+      return matchesSearch && matchesTab && matchesType && matchesLocation && matchesPrice;
+    });
+
+    if (sortBy === 'newest') {
+      result.sort((a, b) => new Date(b.created_at || b.createdAt || 0) - new Date(a.created_at || a.createdAt || 0));
+    } else if (sortBy === 'oldest') {
+      result.sort((a, b) => new Date(a.created_at || a.createdAt || 0) - new Date(b.created_at || b.createdAt || 0));
+    } else if (sortBy === 'price_desc') {
+      result.sort((a, b) => getNumericPrice(b) - getNumericPrice(a));
+    } else if (sortBy === 'price_asc') {
+      result.sort((a, b) => getNumericPrice(a) - getNumericPrice(b));
+    } else if (sortBy === 'title_asc') {
+      result.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    } else if (sortBy === 'title_desc') {
+      result.sort((a, b) => (b.title || '').localeCompare(a.title || ''));
+    }
+
+    return result;
+  }, [properties, search, activeTab, typeFilter, locationFilter, priceRange, sortBy]);
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setTypeFilter('ALL');
+    setLocationFilter('ALL');
+    setPriceRange({ min: '', max: '' });
+    setSortBy('newest');
+    setActiveTab('ALL');
+    showToast('Filters reset to default');
+  };
+
+  const columns = useMemo(() => [
     {
-      header: "Property",
+      id: 'property',
+      header: 'Property',
+      sortKey: 'title',
+      className: 'min-w-[300px]',
       render: (row) => {
-        const devName = formatPropertyDeveloperName(row, 'Independent Developer');
+        const title = formatPropertyDeveloperName(row, 'Independent Developer');
+        const rawKey = row.listing_key || row.listingKey;
+        const listingCode = row.listing_id || row.listingId || (rawKey ? `ID: ${rawKey}` : (row.id ? `ID: ${row.id}` : 'Not provided'));
+        const assigner = getAssignedByName(row);
         return (
-          <div className="flex items-center gap-3">
-            <AgentPropertyThumbnail
-              src={row.mainImage || (Array.isArray(row.images) && row.images.length > 0 ? row.images[0] : null)}
-              title={devName}
-            />
-            <div>
+          <div className="flex items-center gap-4">
+            <PropertyThumbnail image={getThumbnailUrl(row)} title={title} />
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="font-semibold text-[#1E293B] text-sm">{devName}</p>
+                <span
+                  data-testid="datatable-developer-name"
+                  className="font-semibold text-on-surface block truncate text-sm hover:text-primary transition-colors"
+                  title={title}
+                >
+                  {title}
+                </span>
                 {pendingPropertyIds.has(row.id) && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
                     <Clock className="w-3 h-3 text-amber-600" />
                     Edit Pending
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[#64748B]">{formatPropertyAddressHeading(row, 'Metro Manila')}</p>
-              {getAssignedByName(row) && (
-                <p className="text-[11px] text-[#0F766E] font-medium flex items-center gap-1 mt-0.5">
+              <span
+                className="text-xs text-on-surface-variant font-sans tabular-nums block mt-0.5 truncate"
+                title={listingCode}
+              >
+                {listingCode}
+              </span>
+              {assigner && (
+                <span className="text-xs text-primary font-medium flex items-center gap-1 mt-0.5 truncate">
                   <UserCheck className="w-3 h-3 shrink-0" />
-                  <span>Assigned by {getAssignedByName(row)}</span>
+                  <span>Assigned by {assigner}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'location',
+      header: 'Location',
+      className: 'min-w-[200px]',
+      render: (row) => {
+        const locText = getLocationText(row);
+        const primaryLoc = row.city || row.subdivision_name || row.address || locText || 'Location not provided';
+        const secondaryLoc = row.state_or_province || (row.city && row.address && row.address !== row.city ? row.address : null);
+        return (
+          <div className="flex items-start gap-2">
+            <MapPin className="w-4 h-4 text-on-surface-variant shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm text-on-surface font-medium leading-snug truncate" title={primaryLoc}>
+                {primaryLoc}
+              </p>
+              {secondaryLoc && (
+                <p className="text-xs text-on-surface-variant leading-tight truncate mt-0.5" title={secondaryLoc}>
+                  {secondaryLoc}
                 </p>
               )}
             </div>
           </div>
         );
-      }
+      },
     },
     {
-      header: "Type",
-      render: (row) => (
-        <span className="text-xs text-slate-700 font-medium">
-          {row.property_type || row.propertyType || row.specs?.propertyType || 'Residential'}
-        </span>
-      )
-    },
-    {
-      header: "Price",
-      render: (row) => (
-        <span className="font-mono font-bold text-sm text-[#0F766E]">
-          {row.price || (row.price_raw ? `₱${row.price_raw.toLocaleString()}` : 'Price on Request')}
-        </span>
-      )
-    },
-    {
-      header: "Specs",
+      id: 'property_type',
+      header: 'Property Type',
+      className: 'min-w-[165px]',
       render: (row) => {
-        const beds = row.beds ?? row.bedrooms ?? row.specs?.beds ?? 0;
-        const baths = row.baths ?? row.bathrooms ?? row.specs?.baths ?? 0;
-        const area = row.living_area ?? row.livingArea ?? row.sqm ?? row.specs?.livingArea;
+        const type = row.property_type || row.propertyType || row.specs?.propertyType || 'Type not provided';
+        const subtype = row.property_sub_type || row.propertySubType || null;
         return (
-          <span className="text-xs font-mono text-slate-500">
-            {beds} Beds • {baths} Baths • {area ? `${area} sqm` : '—'}
+          <div className="flex items-start gap-2">
+            <Building2 className="w-4 h-4 text-on-surface-variant shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm text-on-surface font-medium leading-snug truncate" title={type}>
+                {type}
+              </p>
+              {subtype && (
+                <p className="text-xs text-on-surface-variant leading-tight truncate mt-0.5" title={subtype}>
+                  {subtype}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'specs',
+      header: 'Specs',
+      className: 'min-w-[145px] text-sm',
+      render: (row) => {
+        const rawArea = row.livingArea ?? row.living_area ?? row.sqft ?? row.sqm ?? row.specs?.livingArea;
+        const hasArea = rawArea !== null && rawArea !== undefined && rawArea !== '';
+        let unitLabel = 'm²';
+        const units = (row.living_area_units || row.livingAreaUnits || '').toLowerCase();
+        if (units.includes('foot') || units.includes('feet') || units === 'sqft') {
+          unitLabel = 'sq ft';
+        }
+        const areaDisplay = hasArea ? `${rawArea} ${unitLabel}` : 'Not provided';
+
+        const beds = row.bedrooms_total ?? row.bedroomsTotal ?? row.bedrooms ?? row.beds ?? row.specs?.bedroomsTotal ?? row.specs?.beds;
+        const baths = row.bathrooms_total_integer ?? row.bathroomsTotalInteger ?? row.bathrooms ?? row.baths ?? row.specs?.bathroomsTotalInteger ?? row.specs?.baths;
+        const bedsDisplay = beds !== null && beds !== undefined && beds !== '' ? beds : '—';
+        const bathsDisplay = baths !== null && baths !== undefined && baths !== '' ? baths : '—';
+
+        return (
+          <div>
+            <div className="flex items-center gap-2 font-sans tabular-nums text-sm text-on-surface" title={`Floor Area: ${areaDisplay}`}>
+              <Maximize2 className="w-4 h-4 text-on-surface-variant" aria-hidden="true" />
+              <span>{areaDisplay}</span>
+            </div>
+            <div className="flex items-center gap-4 text-xs text-on-surface-variant mt-1 tabular-nums">
+              <span className="flex items-center gap-1" title={`Bedrooms: ${bedsDisplay}`} aria-label={`Bedrooms: ${bedsDisplay}`}>
+                <Bed className="w-3.5 h-3.5 text-on-surface-variant" aria-hidden="true" />
+                <span>{bedsDisplay}</span>
+              </span>
+              <span className="flex items-center gap-1" title={`Bathrooms: ${bathsDisplay}`} aria-label={`Bathrooms: ${bathsDisplay}`}>
+                <Bath className="w-3.5 h-3.5 text-on-surface-variant" aria-hidden="true" />
+                <span>{bathsDisplay}</span>
+              </span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'price',
+      header: 'Price',
+      sortKey: 'price',
+      className: 'min-w-[145px] text-sm',
+      render: (row) => {
+        const formatted = formatPriceDisplay(row);
+        const assocFee = row.association_fee ?? row.associationFee;
+        const hasAssocFee = assocFee !== null && assocFee !== undefined && Number(assocFee) > 0;
+        return (
+          <div>
+            <span className="font-bold text-primary block text-sm font-sans tabular-nums truncate" title={formatted}>
+              {formatted}
+            </span>
+            {hasAssocFee && (
+              <span className="text-xs text-on-surface-variant tabular-nums block truncate mt-0.5" title={`+₱${Number(assocFee).toLocaleString()}/mo HOA`}>
+                +₱{Number(assocFee).toLocaleString()}/mo HOA
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      id: 'status',
+      header: 'Status',
+      className: 'min-w-[155px]',
+      render: (row) => {
+        const displayStatus = getAgentDisplayStatus(row);
+        const cfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+        return (
+          <span className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
+            <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+            {cfg.label}
           </span>
         );
-      }
+      },
     },
     {
-      header: "Status",
+      id: 'date_added',
+      header: 'Date Added',
+      sortKey: 'date',
+      className: 'min-w-[145px]',
       render: (row) => {
-        const isPendingConfirm = (row.assignment_status || row.assignmentStatus) === 'PENDING_CONFIRMATION' || row.standard_status === 'Pending Confirmation';
-        return isPendingConfirm ? (
-          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border bg-amber-500/15 text-amber-700 border-amber-500/30">
-            <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-amber-600 animate-pulse" />
-            Pending Confirmation
-          </span>
-        ) : (
-          <StatusBadge status={row.status} />
-        );
-      }
-    },
-    {
-      header: "Actions",
-      className: "text-right",
-      render: (row) => {
-        const isPendingConfirm = (row.assignment_status || row.assignmentStatus) === 'PENDING_CONFIRMATION' || row.standard_status === 'Pending Confirmation';
+        const rawDate = row.created_at || row.createdAt;
         return (
-          <div className="flex items-center justify-end gap-2">
-            {isPendingConfirm && (
+          <div className="flex flex-col">
+            <span className="text-sm font-medium text-on-surface leading-snug">
+              {formatPhilippineCalendarDate(rawDate)}
+            </span>
+            <span className="text-xs text-on-surface-variant leading-tight">
+              {formatPhilippineRelativeTime(rawDate)}
+            </span>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      className: 'text-right min-w-[140px]',
+      render: (row) => {
+        const pending = isPendingConfirmation(row);
+        return (
+          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+            {pending && (
               <>
-                <button
+                <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setModalProp(row);
-                    setModalMode('accept');
-                    setIsModalOpen(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"
+                  size="sm"
+                  onClick={(e) => openAssignmentModal(row, 'accept', e)}
+                  className="h-8 px-2.5 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1"
                   title="Accept assignment and publish"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Accept</span>
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setModalProp(row);
-                    setModalMode('decline');
-                    setIsModalOpen(true);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1 cursor-pointer"
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => openAssignmentModal(row, 'decline', e)}
+                  className="h-8 px-2.5 rounded-lg border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal gap-1"
                   title="Decline assignment"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>Decline</span>
-                </button>
+                </Button>
               </>
             )}
             <Link
-              to={`/agent/properties/${row.id}`}
-              className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#0F766E] hover:text-white hover:border-[#0F766E] text-xs font-semibold text-[#1E293B] transition-colors shadow-2xs"
+              to={`/agent/properties/${row.id || row.listingKey}/edit`}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                buttonVariants({ variant: 'default', size: 'sm' }),
+                'h-8 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1.5'
+              )}
+              title="Edit listing in studio"
+            >
+              <Edit3 className="w-3 h-3" />
+              <span>Edit</span>
+            </Link>
+            <Link
+              to={`/agent/properties/${row.id || row.listingKey}`}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'sm' }),
+                'h-8 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal'
+              )}
             >
               View Details
             </Link>
           </div>
         );
-      }
-    }
-  ];
+      },
+    },
+  ], [pendingPropertyIds, openAssignmentModal]);
+
+  const displayedColumns = useMemo(() => {
+    return columns.filter((col) => !col.id || visibleColumnKeys.includes(col.id));
+  }, [columns, visibleColumnKeys]);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Assigned Properties"
-        subtitle="Review your exclusive property inventory. To make changes, submit an edit proposal for broker review."
-      />
+    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full">
+      {/* Connection Notice / Error State */}
+      {error && properties.length > 0 && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-amber-800 text-xs font-sans">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{error}</span>
+          </div>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => fetchProperties()}
+            className="h-auto p-0 font-bold underline uppercase tracking-wider text-amber-800 hover:text-amber-900"
+          >
+            Retry Connection
+          </Button>
+        </div>
+      )}
+
+      {/* Action Button Cluster (View Switcher + Refresh) */}
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-2 w-full">
+        <div className="inline-flex items-center p-1 bg-surface-variant rounded-lg border border-outline" role="group" aria-label="View switcher">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewMode('table')}
+            aria-label="Table View"
+            className={cn(
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              viewMode === 'table' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
+            )}
+          >
+            <List className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Table</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewMode('grid')}
+            aria-label="Grid View"
+            className={cn(
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              viewMode === 'grid' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
+            )}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Grid</span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setViewMode('map')}
+            aria-label="Map View"
+            className={cn(
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              viewMode === 'map' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
+            )}
+          >
+            <MapIcon className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Map</span>
+          </Button>
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => fetchProperties(true)}
+          disabled={isRefreshing}
+          className="h-9 sm:h-10 px-4 rounded-lg border-outline bg-surface hover:bg-surface-variant text-xs font-semibold text-on-surface shadow-2xs flex items-center gap-2"
+        >
+          <RotateCw className={cn('w-3.5 h-3.5 text-on-surface-variant', isRefreshing && 'motion-safe:animate-spin')} />
+          <span>Refresh</span>
+        </Button>
+
+        <Link
+          to="/agent/properties/create"
+          className={cn(
+            buttonVariants({ variant: 'default' }),
+            'h-9 sm:h-10 px-4 flex-1 sm:flex-none justify-center flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap normal-case'
+          )}
+          aria-label="Add New Property"
+        >
+          <Plus className="w-4 h-4 stroke-[2.5]" />
+          <span className="font-medium">Add New Property</span>
+        </Link>
+      </div>
 
       {/* New Assigned Properties Inbox */}
       {pendingAssignments.length > 0 && (
         <section
           aria-label="New Assigned Properties Inbox"
-          className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 space-y-3 shadow-xs"
+          className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col gap-4 shadow-xs"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-amber-500 text-white">
+              <span className="inline-flex items-center justify-center size-8 rounded-lg bg-amber-500 text-white shrink-0">
                 <Inbox className="w-4 h-4" />
               </span>
               <div>
-                <h2 className="text-sm font-semibold text-[#1E293B]">
+                <h2 className="text-sm font-semibold text-on-surface">
                   New Assignments ({pendingAssignments.length})
                 </h2>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-on-surface-variant">
                   Review and accept or decline newly assigned property listings.
                 </p>
               </div>
             </div>
-            <button
+            <Button
               type="button"
-              onClick={() => setStatusFilter(statusFilter === 'PENDING_CONFIRMATION' ? 'ALL' : 'PENDING_CONFIRMATION')}
-              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 text-xs font-semibold text-amber-800 transition-colors cursor-pointer"
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveTab(activeTab === 'AWAITING_AGENT' ? 'ALL' : 'AWAITING_AGENT')}
+              className="rounded-lg border-amber-300 bg-surface hover:bg-amber-100/60 text-xs font-semibold text-amber-800 normal-case tracking-normal"
             >
-              {statusFilter === 'PENDING_CONFIRMATION' ? 'Show All Listings' : 'Filter to Pending'}
-            </button>
+              {activeTab === 'AWAITING_AGENT' ? 'Show All Listings' : 'Filter to Pending'}
+            </Button>
           </div>
-          <div className="divide-y divide-amber-200/80 rounded-md border border-amber-200/80 bg-white">
+          <div className="divide-y divide-amber-200/80 rounded-lg border border-amber-200/80 bg-surface">
             {pendingAssignments.map((item) => {
               const assigner = getAssignedByName(item) || 'Brokerage Desk';
               return (
-                <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
+                <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                   <div className="min-w-0">
                     <Link
                       to={`/agent/properties/${item.id}`}
-                      className="text-sm font-semibold text-[#1E293B] hover:text-[#0F766E] transition-colors block truncate"
+                      className="text-sm font-semibold text-on-surface hover:text-primary transition-colors block truncate"
                     >
                       {item.title}
                     </Link>
-                    <p className="text-xs text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-                      <span>{typeof item.location === 'string' ? item.location : item.location?.address || 'Metro Manila'}</span>
+                    <p className="text-xs text-on-surface-variant flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                      <span>{getLocationText(item) || item.city || 'Metro Manila'}</span>
                       <span>•</span>
-                      <span className="font-medium text-[#0F766E]">Assigned by {assigner}</span>
+                      <span className="font-medium text-primary">Assigned by {assigner}</span>
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
+                    <Button
                       type="button"
-                      onClick={() => {
-                        setModalProp(item);
-                        setModalMode('accept');
-                        setIsModalOpen(true);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                      size="sm"
+                      onClick={(e) => openAssignmentModal(item, 'accept', e)}
+                      className="rounded-lg text-xs font-semibold normal-case tracking-normal gap-1"
                     >
                       <Check className="w-3.5 h-3.5" />
                       <span>Accept</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      onClick={() => {
-                        setModalProp(item);
-                        setModalMode('decline');
-                        setIsModalOpen(true);
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => openAssignmentModal(item, 'decline', e)}
+                      className="rounded-lg border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal gap-1"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>Decline</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
               );
@@ -324,191 +860,398 @@ export default function AgentProperties() {
         </section>
       )}
 
-      {/* Filter and View Mode Toolbar */}
-      <SearchAndFilterBar
-        searchValue={search}
+      {/* Property Filter & Search Toolbar */}
+      <PropertyFilterToolbar
+        search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search property by developer or address..."
-        filters={[
-          {
-            value: statusFilter,
-            onChange: setStatusFilter,
-            options: [
-              { label: "All Statuses", value: "ALL" },
-              { label: "Pending Confirmation", value: "PENDING_CONFIRMATION" },
-              { label: "Available", value: "AVAILABLE" },
-              { label: "Reserved", value: "RESERVED" },
-              { label: "Sold", value: "SOLD" },
-              { label: "Inactive", value: "INACTIVE" },
-            ]
-          },
-          {
-            value: typeFilter,
-            onChange: setTypeFilter,
-            options: [
-              { label: "All Types", value: "ALL" },
-              { label: "Estate", value: "Estate" },
-              { label: "Penthouse", value: "Penthouse" },
-              { label: "House & Lot", value: "House & Lot" },
-              { label: "Condominium", value: "Condominium" },
-              { label: "Villa", value: "Villa" },
-            ]
-          }
-        ]}
-        extraActions={
-          <div className="flex items-center h-[46px] bg-white border border-[#CBD5E1] rounded-lg p-1 gap-1 shadow-2xs">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`h-full px-3 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'grid' ? 'bg-[#0F766E] text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              title="Grid View"
-            >
-              <span className="material-symbols-outlined text-[18px]">grid_view</span>
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`h-full px-3 rounded-md flex items-center justify-center transition-colors cursor-pointer ${viewMode === 'table' ? 'bg-[#0F766E] text-white shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
-              title="Table View"
-            >
-              <span className="material-symbols-outlined text-[18px]">table_rows</span>
-            </button>
-          </div>
-        }
+        statusTab={activeTab}
+        onStatusTabChange={setActiveTab}
+        statusCounts={tabCounts}
+        selectedType={typeFilter}
+        onTypeChange={setTypeFilter}
+        propertyTypeOptions={propertyTypeOptions}
+        selectedLocation={locationFilter}
+        onLocationChange={setLocationFilter}
+        locationOptions={locationOptions}
+        priceRange={priceRange}
+        onPriceRangeChange={setPriceRange}
+        sortBy={sortBy}
+        onSortByChange={setSortBy}
+        onResetFilters={handleClearFilters}
+        totalCount={properties.length}
+        filteredCount={filteredProperties.length}
       />
 
-      {/* View Output */}
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon="apartment"
-          title="No properties match your filters"
-          description="Try clearing search keywords or selecting different status criteria."
-          action={
-            <button
-              onClick={() => { setSearch(''); setStatusFilter('ALL'); setTypeFilter('ALL'); }}
-              className="px-4 py-2 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer transition-colors"
-            >
-              Reset Filters
-            </button>
-          }
-        />
-      ) : viewMode === 'table' ? (
-        <DataTable
-          columns={columns}
-          data={filtered}
-          onRowClick={(row) => navigate(`/agent/properties/${row.id}`)}
-        />
-      ) : (
-        /* Grid View */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white rounded-lg border border-[#E2E8F0] shadow-xs hover:shadow-md transition-all flex flex-col group overflow-hidden"
-            >
-              {/* Image & Status Badges */}
-              <div className="relative h-48 sm:h-52 overflow-hidden bg-slate-100">
-                <img
-                  src={item.mainImage || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=600'}
-                  alt={item.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                <div className="absolute top-3 left-3 flex flex-col gap-1.5">
-                  {(item.assignment_status === 'PENDING_CONFIRMATION' || item.assignmentStatus === 'PENDING_CONFIRMATION' || item.standard_status === 'Pending Confirmation') ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-xs">
-                      <Clock className="w-3 h-3 text-white" />
-                      Pending Confirmation
-                    </span>
-                  ) : (
-                    <StatusBadge status={item.status} />
-                  )}
-                  {pendingPropertyIds.has(item.id) && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-xs">
-                      <Clock className="w-3 h-3 text-white" />
-                      Pending Broker Review
-                    </span>
-                  )}
-                </div>
-                <div className="absolute top-3 right-3 bg-slate-900/75 backdrop-blur-xs text-white px-2.5 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider">
-                  {item.property_type || item.propertyType || item.specs?.propertyType || 'Residential'}
-                </div>
-              </div>
-
-              {/* Content */}
-              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                      {item.is_published ? 'Published' : 'Draft / Unlisted'}
-                    </span>
-                    <span className="text-base font-bold font-mono text-[#0F766E]">
-                      {item.price || (item.price_raw ? `₱${item.price_raw.toLocaleString()}` : 'Price on Request')}
-                    </span>
-                  </div>
-                  <h3 className="font-semibold text-base text-[#1E293B] line-clamp-1 group-hover:text-[#0F766E] transition-colors">
-                    {formatPropertyAddressHeading(item, 'Metro Manila')}
-                  </h3>
-                  <p className="text-xs text-[#64748B] flex items-center gap-1 line-clamp-1">
-                    <span className="material-symbols-outlined text-[15px] text-slate-400">domain</span>
-                    {formatPropertyDeveloperName(item, 'Independent Developer')}
-                  </p>
-                  {getAssignedByName(item) && (
-                    <p className="text-[11px] text-[#0F766E] font-medium flex items-center gap-1">
-                      <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                      <span>Assigned by {getAssignedByName(item)}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-xs font-mono text-[#64748B]">
-                  <span>{item.bedrooms ?? item.specs?.beds ?? 0} Beds</span>
-                  <span>•</span>
-                  <span>{item.bathrooms ?? item.specs?.baths ?? 0} Baths</span>
-                  <span>•</span>
-                  <span>{item.sqm || (item.specs?.livingArea ? `${item.specs.livingArea} sqm` : '—')}</span>
-                </div>
-
-                <div className="pt-2 flex items-center gap-2">
-                  {(item.assignment_status === 'PENDING_CONFIRMATION' || item.assignmentStatus === 'PENDING_CONFIRMATION' || item.standard_status === 'Pending Confirmation') ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalProp(item);
-                          setModalMode('accept');
-                          setIsModalOpen(true);
-                        }}
-                        className="flex-1 py-2.5 bg-[#0F766E] hover:bg-[#115E59] text-white text-center rounded-lg text-xs font-semibold transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Accept & Publish
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalProp(item);
-                          setModalMode('decline');
-                          setIsModalOpen(true);
-                        }}
-                        className="px-3 py-2.5 border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-center rounded-lg text-xs font-semibold transition-colors shadow-2xs flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Decline
-                      </button>
-                    </>
-                  ) : (
-                    <Link
-                      to={`/agent/properties/${item.id}`}
-                      className="flex-1 py-2.5 bg-[#0F766E] hover:bg-[#115E59] text-white text-center rounded-lg text-xs font-semibold transition-colors shadow-2xs"
-                    >
-                      View & Propose Edits
-                    </Link>
-                  )}
-                </div>
-              </div>
+      {/* Main Content Area: Loading / Error / Empty / Table / Grid / Map */}
+      {loading ? (
+        viewMode === 'grid' ? (
+          <CardGridSkeleton count={6} />
+        ) : (
+          <TableSkeleton rows={6} />
+        )
+      ) : error && properties.length === 0 ? (
+        <Alert variant="destructive" className="rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <AlertCircle className="size-5" />
+          <div className="flex-1">
+            <AlertTitle className="text-sm font-semibold">Failed to load assigned properties</AlertTitle>
+            <AlertDescription className="text-xs mt-1">{error}</AlertDescription>
+          </div>
+          <Button
+            type="button"
+            onClick={() => fetchProperties()}
+            className="h-10 px-4 rounded-lg normal-case tracking-normal text-xs font-semibold shrink-0"
+          >
+            <RotateCw data-icon="inline-start" />
+            <span>Retry Connection</span>
+          </Button>
+        </Alert>
+      ) : properties.length === 0 ? (
+        <Empty className="bg-surface border border-dashed border-outline-variant rounded-xl p-10 shadow-xs">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Building2 />
+            </EmptyMedia>
+            <EmptyTitle>No assigned properties yet</EmptyTitle>
+            <EmptyDescription>Properties assigned to you or submitted for broker review will appear here.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild variant="coral" className="h-10 px-4 rounded-lg normal-case tracking-normal text-xs font-semibold">
+              <Link to="/agent/properties/create">
+                <Plus data-icon="inline-start" />
+                <span>Add New Listing</span>
+              </Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : filteredProperties.length === 0 ? (
+        <Empty className="bg-surface border border-dashed border-outline-variant rounded-xl p-10 shadow-xs">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Search />
+            </EmptyMedia>
+            <EmptyTitle>No properties match your filter criteria</EmptyTitle>
+            <EmptyDescription>
+              Try removing a strict filter below or reset all filters to see your assigned listings.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {search.trim() !== '' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setSearch('')} className="normal-case tracking-normal">
+                  Clear search &quot;{search.trim()}&quot;
+                  <X data-icon="inline-end" />
+                </Button>
+              )}
+              {activeTab !== 'ALL' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab('ALL')} className="normal-case tracking-normal">
+                  Clear status filter
+                  <X data-icon="inline-end" />
+                </Button>
+              )}
+              {typeFilter !== 'ALL' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setTypeFilter('ALL')} className="normal-case tracking-normal">
+                  Clear type: {typeFilter}
+                  <X data-icon="inline-end" />
+                </Button>
+              )}
+              {locationFilter !== 'ALL' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setLocationFilter('ALL')} className="normal-case tracking-normal">
+                  Clear location: {locationFilter}
+                  <X data-icon="inline-end" />
+                </Button>
+              )}
+              {(priceRange.min || priceRange.max) && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPriceRange({ min: '', max: '' })} className="normal-case tracking-normal">
+                  Clear price range
+                  <X data-icon="inline-end" />
+                </Button>
+              )}
+              <Button
+                type="button"
+                onClick={handleClearFilters}
+                className="h-10 px-4 rounded-lg normal-case tracking-normal text-xs font-semibold"
+              >
+                <SlidersHorizontal data-icon="inline-start" />
+                <span>Reset All Filters</span>
+              </Button>
             </div>
-          ))}
+          </EmptyContent>
+        </Empty>
+      ) : viewMode === 'map' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" data-lenis-prevent="true" data-testid="cadastral-split-view">
+          {/* Left Listing Column */}
+          <div className="lg:col-span-5 flex flex-col gap-4 map-split-list overflow-y-auto pr-1 custom-scrollbar">
+            <div className="flex items-center justify-between text-xs text-on-surface-variant px-1 pb-1">
+              <span className="font-semibold text-on-surface">Showing {filteredProperties.length} Properties</span>
+              <span className="text-xs">Click card or pin to highlight</span>
+            </div>
+            {filteredProperties.map((prop) => {
+              const isSelected = selectedMapPropertyId === prop.id;
+              const isHovered = hoveredMapPropertyId === prop.id;
+              const priceDisplay = formatPriceDisplay(prop);
+              const thumb = getThumbnailUrl(prop);
+              const pending = isPendingConfirmation(prop);
+              const displayStatus = getAgentDisplayStatus(prop);
+              const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+              const beds = prop.bedrooms ?? prop.beds ?? prop.specs?.beds;
+              const baths = prop.bathrooms ?? prop.baths ?? prop.specs?.baths;
+
+              return (
+                <div
+                  key={prop.id}
+                  onClick={() => setSelectedMapPropertyId(prop.id)}
+                  onMouseEnter={() => setHoveredMapPropertyId(prop.id)}
+                  onMouseLeave={() => setHoveredMapPropertyId(null)}
+                  className={cn(
+                    '@container p-4 rounded-xl border bg-surface transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md',
+                    isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-outline hover:border-outline-variant',
+                    isHovered && 'bg-teal-50/20'
+                  )}
+                  data-testid={`map-property-card-${prop.id}`}
+                >
+                  <div className="flex flex-col @xs:flex-row gap-4">
+                    <div className="w-20 h-20 rounded-lg overflow-hidden bg-surface-variant shrink-0 border border-outline">
+                      {thumb ? (
+                        <img src={thumb} alt={prop.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
+                          <Building2 className="w-8 h-8" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans tabular-nums text-primary font-semibold">
+                          {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
+                        </span>
+                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusCfg.pill}`}>
+                          {statusCfg.label}
+                        </span>
+                      </div>
+                      <h4 className="text-xs font-bold text-on-surface truncate leading-snug">
+                        {prop.title}
+                      </h4>
+                      <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-primary shrink-0" />
+                        <span>{prop.city || getLocationText(prop) || 'Metro Manila'}</span>
+                      </p>
+                      <div className="text-sm font-extrabold text-primary font-sans tabular-nums">
+                        {priceDisplay}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-2 border-t border-outline flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-4 text-xs text-on-surface-variant tabular-nums">
+                      {beds != null && (
+                        <span className="flex items-center gap-1">
+                          <Bed className="w-3.5 h-3.5 text-on-surface-variant" />
+                          <span>{beds} beds</span>
+                        </span>
+                      )}
+                      {baths != null && (
+                        <span className="flex items-center gap-1">
+                          <Bath className="w-3.5 h-3.5 text-on-surface-variant" />
+                          <span>{baths} baths</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {pending && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={(e) => openAssignmentModal(prop, 'accept', e)}
+                            className="h-7 px-2 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Accept</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => openAssignmentModal(prop, 'decline', e)}
+                            className="h-7 px-2 rounded-lg border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal"
+                          >
+                            Decline
+                          </Button>
+                        </>
+                      )}
+                      <Link
+                        to={`/agent/properties/${prop.id || prop.listingKey}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className={cn(
+                          buttonVariants({ variant: 'default', size: 'sm' }),
+                          'h-7 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1'
+                        )}
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>View</span>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right Sticky Cadastral Map Viewport */}
+          <div className="lg:col-span-7 lg:sticky lg:top-20 map-split-viewport isolate z-0 w-full rounded-xl overflow-hidden border border-outline shadow-sm bg-surface-variant" data-lenis-prevent="true">
+            <GooglePropertyMap
+              properties={filteredProperties}
+              selectedPropertyId={selectedMapPropertyId}
+              hoveredPropertyId={hoveredMapPropertyId}
+              onSelectProperty={(p) => setSelectedMapPropertyId(p.id)}
+              singlePropertyMode={false}
+              showControls={true}
+              className="w-full h-full"
+            />
+          </div>
         </div>
+      ) : viewMode === 'grid' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="grid-view">
+          {filteredProperties.map((prop) => {
+            const priceDisplay = formatPriceDisplay(prop);
+            const thumb = getThumbnailUrl(prop);
+            const pending = isPendingConfirmation(prop);
+            const displayStatus = getAgentDisplayStatus(prop);
+            const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+            const assigner = getAssignedByName(prop);
+            const beds = prop.bedrooms ?? prop.beds ?? prop.specs?.beds ?? 0;
+            const baths = prop.bathrooms ?? prop.baths ?? prop.specs?.baths ?? 0;
+
+            return (
+              <Card
+                key={prop.id}
+                onClick={() => navigate(`/agent/properties/${prop.id || prop.listingKey}`)}
+                className="@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between"
+                data-testid={`grid-property-card-${prop.id}`}
+              >
+                <div>
+                  <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt={prop.title}
+                        className="w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
+                        <Building2 className="w-12 h-12" />
+                      </div>
+                    )}
+                    <div className="absolute top-3 left-3 flex flex-col gap-1">
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs ${statusCfg.pill}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
+                        {statusCfg.label}
+                      </span>
+                      {pendingPropertyIds.has(prop.id) && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-white shadow-2xs">
+                          <Clock className="w-3 h-3" />
+                          Edit Pending
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="p-4 flex flex-col gap-2">
+                    <div className="text-xs font-sans tabular-nums text-primary font-semibold">
+                      {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
+                    </div>
+                    <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
+                      {prop.title}
+                    </h4>
+                    <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+                      <span>{prop.city || getLocationText(prop) || 'Metro Manila'}</span>
+                    </p>
+                    {assigner && (
+                      <p className="text-xs text-primary font-medium flex items-center gap-1 truncate">
+                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                        <span>Assigned by {assigner}</span>
+                      </p>
+                    )}
+                    <div className="text-base font-extrabold text-primary font-sans tabular-nums pt-1">
+                      {priceDisplay}
+                    </div>
+                  </div>
+                </div>
+                <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+                  <div className="flex items-center gap-2 text-xs tabular-nums">
+                    <span>{beds} beds</span>
+                    <span>•</span>
+                    <span>{baths} baths</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {pending ? (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={(e) => openAssignmentModal(prop, 'accept', e)}
+                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
+                        >
+                          <Check className="size-3" />
+                          <span>Accept</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => openAssignmentModal(prop, 'decline', e)}
+                          className="rounded-full border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal"
+                        >
+                          Decline
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/agent/properties/${prop.id || prop.listingKey}/edit`);
+                          }}
+                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
+                          title="Edit listing in studio"
+                        >
+                          <Edit3 className="size-3" />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/agent/properties/${prop.id || prop.listingKey}`);
+                          }}
+                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
+                        >
+                          <Eye className="size-3" />
+                          <span>View</span>
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <DataTable
+          columns={displayedColumns}
+          data={filteredProperties}
+          keyField="id"
+          size="md"
+          sortBy={sortBy}
+          onSortChange={setSortBy}
+          onRowClick={(row) => navigate(`/agent/properties/${row.id || row.listingKey}`)}
+          emptyMessage="No properties match your filter criteria."
+        />
       )}
 
       {/* Assignment Confirmation / Decline Modal */}
@@ -521,7 +1264,7 @@ export default function AgentProperties() {
         property={modalProp}
         mode={modalMode}
         onSuccess={(propId, newStatus) => {
-          setProperties(prev => prev.map(p => {
+          setProperties((prev) => prev.map((p) => {
             if (p.id === propId) {
               if (newStatus === 'ACCEPTED') {
                 return {
@@ -529,24 +1272,34 @@ export default function AgentProperties() {
                   assignment_status: 'ACCEPTED',
                   assignmentStatus: 'ACCEPTED',
                   standard_status: 'Active',
+                  standardStatus: 'Active',
                   status: 'AVAILABLE',
-                  is_published: true
-                };
-              } else {
-                return {
-                  ...p,
-                  assignment_status: 'REJECTED',
-                  assignmentStatus: 'REJECTED',
-                  standard_status: 'Action Required',
-                  status: 'INACTIVE',
-                  is_published: false
+                  is_published: true,
+                  isPublished: true,
                 };
               }
+              return {
+                ...p,
+                assignment_status: 'REJECTED',
+                assignmentStatus: 'REJECTED',
+                standard_status: 'Action Required',
+                standardStatus: 'Action Required',
+                status: 'INACTIVE',
+                is_published: false,
+                isPublished: false,
+              };
             }
             return p;
           }));
+          showToast(
+            newStatus === 'ACCEPTED'
+              ? 'Assignment accepted and listing published.'
+              : 'Assignment declined.'
+          );
         }}
       />
+
+      <Toaster position="top-right" />
     </div>
   );
 }
