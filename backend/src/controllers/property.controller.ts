@@ -212,10 +212,10 @@ export class PropertyController {
       const userId = req.user?.id;
       const userRole = req.user?.role;
 
-      // Agents are prohibited from creating property listings unless explicitly granted can_create_listings === true by their Broker
+      // Unverified or missing agent profiles cannot create listings; verified agents either publish directly (can_create_listings=true) or submit for broker approval
       if (userRole === 'agent') {
         const agentProfile = userId ? await AgentService.getAgentById(userId) : null;
-        if (!agentProfile || agentProfile.can_create_listings !== true || agentProfile.verification_status !== 'VERIFIED') {
+        if (!agentProfile || agentProfile.verification_status !== 'VERIFIED') {
           res.status(403).json({
             success: false,
             error: 'Forbidden: Agents cannot create property listings (verified or unverified). Creation is restricted to authorized brokers and administrators.',

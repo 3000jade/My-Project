@@ -1159,11 +1159,14 @@ export default function BrokerCreateListings() {
         ...formattedVideos,
       ];
 
+      const agentCanPublishDirectly =
+        user?.role === 'agent' && Boolean(user?.can_create_listings);
       const isSelfHandledBroker =
         user?.role !== 'agent' &&
         Boolean(user?.id) &&
         String(formData.list_agent_key || '') === String(user.id);
       const isConfirmedForPublish =
+        agentCanPublishDirectly ||
         isSelfHandledBroker ||
         (isEditing &&
           String(formData.assignment_status || '').toUpperCase() === 'ACCEPTED' &&
@@ -1171,9 +1174,11 @@ export default function BrokerCreateListings() {
       const effectiveStandardStatus = isDraft
         ? 'Draft'
         : user?.role === 'agent'
-          ? 'Pending Approval'
+          ? (agentCanPublishDirectly ? 'Active' : 'Pending Approval')
           : (isConfirmedForPublish ? targetStandardStatus : 'Pending Confirmation');
-      const effectiveIsPublished = !isDraft && user?.role !== 'agent' && isConfirmedForPublish;
+      const effectiveIsPublished =
+        !isDraft &&
+        (user?.role === 'agent' ? agentCanPublishDirectly : isConfirmedForPublish);
 
       const payload = toApiPayload({
         ...formData,
@@ -1509,7 +1514,9 @@ export default function BrokerCreateListings() {
                         disabled={isSubmitting}
                         onClick={() =>
                           executeSubmission(
-                            user?.role === 'agent' ? 'Pending Approval' : 'Active'
+                            user?.role === 'agent' && !user?.can_create_listings
+                              ? 'Pending Approval'
+                              : 'Active'
                           )
                         }
                         className="min-h-11 px-6 bg-[#0F766E] hover:bg-[#115E59] text-white font-semibold rounded-lg cursor-pointer"
@@ -1517,7 +1524,7 @@ export default function BrokerCreateListings() {
                         <Send className="size-4 mr-2" />
                         {isSubmitting
                           ? activeActionLabel
-                          : user?.role === 'agent'
+                          : user?.role === 'agent' && !user?.can_create_listings
                             ? 'Submit for Review'
                             : isEditing
                               ? 'Save Changes'

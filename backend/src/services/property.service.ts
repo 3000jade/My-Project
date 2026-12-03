@@ -1398,16 +1398,18 @@ export class PropertyService {
     userId?: string,
     userRole?: string
   ): Promise<PropertyItem> {
+    let agentCreatorProfile: any = null;
     if (userRole === 'agent') {
       if (!userId) {
         throw new Error('Forbidden: Agents cannot create property listings without a valid agent account.');
       }
-      const eligibility = await AgentEligibilityService.evaluate(userId, 'create_listing');
-      if (!eligibility.allowed) {
-        throw new Error(`Forbidden: Agent is not permitted to create listings (${eligibility.reason}).`);
+      agentCreatorProfile = await AgentService.getAgentById(userId);
+      if (!agentCreatorProfile || agentCreatorProfile.verification_status !== 'VERIFIED') {
+        throw new Error('Forbidden: Only verified agents can create property listings.');
       }
     }
 
+    const agentCanPublishDirectly = userRole === 'agent' && agentCreatorProfile?.can_create_listings === true;
     const effectiveAgentId = data.agentId || data.agent_id || data.listAgentKey || (data.assignedAgent ? data.assignedAgent.id : undefined) || (userRole === 'agent' ? userId : undefined);
     const hasAgent = Boolean(effectiveAgentId && String(effectiveAgentId).trim() !== '');
 
@@ -1421,15 +1423,17 @@ export class PropertyService {
     const initialStatus = requestedStandardStatus === 'Draft'
       ? 'Draft'
       : userRole === 'agent'
-        ? 'Pending Approval'
+        ? (agentCanPublishDirectly ? 'Active' : 'Pending Approval')
         : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
           ? (requestedStandardStatus || 'Active')
           : (hasAgent ? 'Pending Confirmation' : 'Draft'));
-    const initialIsPublished = requestedStandardStatus === 'Draft' || userRole === 'agent'
+    const initialIsPublished = requestedStandardStatus === 'Draft'
       ? false
-      : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
-        ? Boolean(data.isPublished ?? true)
-        : false);
+      : userRole === 'agent'
+        ? agentCanPublishDirectly
+        : (hasAgent && initialAssignmentStatus === 'ACCEPTED'
+          ? Boolean(data.isPublished ?? true)
+          : false);
 
     let coordinates = data.location?.coordinates;
     let resolvedPostal = data.location?.postalCode || data.location?.postal_code || null;
@@ -1895,8 +1899,30 @@ export class PropertyService {
     }
 
 
-    // Notify assigned agent via In-App Notification and Email if agent is assigned
-    if (hasAgent && (newProperty.listAgentKey || newProperty.agentId)) {
+    // Notify broker when an agent creates a listing (either published directly or pending approval)
+    if (userRole === 'agent' && initialStatus !== 'Draft') {
+      try {
+        const agentName = agentCreatorProfile?.name || 'Agent';
+        const brokerTargetId = agentCreatorProfile?.broker_id || agentCreatorProfile?.created_by || undefined;
+        await NotificationService.createNotification({
+          title: agentCanPublishDirectly
+            ? `Agent Published Listing: ${newProperty.title}`
+            : `Listing Pending Approval: ${newProperty.title}`,
+          message: agentCanPublishDirectly
+            ? `${agentName} created and published "${newProperty.title}". Please review the listing.`
+            : `${agentName} created "${newProperty.title}" and needs your approval to publish.`,
+          type: 'property',
+          role: 'broker',
+          user_id: brokerTargetId,
+          related_record: newProperty.id,
+        });
+      } catch (notifErr: any) {
+        logger.warn(`[PropertyService] Broker notification on agent listing create failed: ${notifErr.message}`);
+      }
+    }
+
+    // Notify assigned agent via In-App Notification and Email if broker assigned an agent
+    if (userRole !== 'agent' && hasAgent && (newProperty.listAgentKey || newProperty.agentId)) {
       try {
         const agentId = newProperty.listAgentKey || newProperty.agentId;
         const agent = agentId ? await AgentService.getAgentById(agentId) : null;
