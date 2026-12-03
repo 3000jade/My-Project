@@ -40,6 +40,7 @@ export class AdminController {
         phone,
         role,
         supervising_broker_id,
+        temporaryPassword: customPassword,
         prc_license_no,
         can_create_listings = false,
         permission_grants,
@@ -69,7 +70,8 @@ export class AdminController {
         return;
       }
 
-      const temporaryPassword = generateTemporaryPassword();
+      const temporaryPassword =
+        typeof customPassword === 'string' && customPassword.trim() ? customPassword.trim() : generateTemporaryPassword();
       const nowIso = new Date().toISOString();
       const verificationStatus = cleanRole === 'agent' ? 'PENDING' : 'VERIFIED';
       const canCreateListings =
