@@ -174,13 +174,29 @@ export default function BrokerAgents() {
   const handleResend = async (agent) => {
     showToast(`Resending onboarding invitation to ${agent.email}...`, 'default');
     try {
-      const inv = invitations.find(i => i.email === agent.email) || agent;
+      const targetEmail = String(agent?.email || '').trim().toLowerCase();
+      const isInvitationRow = Boolean(agent?.expires_at && agent?.id);
+      const inv = isInvitationRow
+        ? agent
+        : invitations.find(
+            (i) =>
+              String(i.email || '').trim().toLowerCase() === targetEmail &&
+              (i.status === 'pending' || i.status === 'expired')
+          );
+
       if (inv && inv.id) {
-        await invitationService.resendInvitation(inv.id);
+        const updated = await invitationService.resendInvitation(inv.id);
         await loadInvitations();
-        showToast(`Fresh 72-hour invitation email sent to ${agent.email}`);
+        if (updated?.delivery_status === 'failed') {
+          showToast(
+            `Invitation refreshed for ${agent.email}, but email delivery failed.`,
+            'destructive'
+          );
+        } else {
+          showToast(`Fresh 72-hour invitation email sent to ${agent.email}`);
+        }
       } else {
-        showToast(`Could not find active invitation for ${agent.email}`, 'destructive');
+        showToast(`Could not find an active or expired invitation for ${agent.email}`, 'destructive');
       }
     } catch (err) {
       showToast(err.message || `Failed to resend invite to ${agent.email}`, 'destructive');

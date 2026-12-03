@@ -1,5 +1,41 @@
 import { z } from 'zod';
 
+export const financingPlanSchema = z.object({
+  type: z.enum(['bank', 'pagibig', 'inhouse']),
+  label: z.string().trim().min(1).max(60),
+  downpaymentPercent: z.coerce.number().min(0).max(100),
+  downpaymentTerm: z.string().trim().max(40).optional().default(''),
+  interestRate: z.coerce.number().min(0).max(30),
+  termYears: z.coerce.number().int().min(1).max(30),
+});
+
+export const nearbyPlaceItemSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
+  category: z.enum([
+    'school',
+    'hospital',
+    'mall_grocery',
+    'transit_highway',
+    'workplace_cbd',
+    'park_lifestyle',
+    'custom',
+  ]),
+  distanceKm: z.coerce.number().min(0).max(200),
+  travelMins: z.coerce.number().int().min(1).max(300),
+  travelMode: z.enum(['drive', 'walk']),
+  lat: z.coerce.number().min(-90).max(90).nullable().optional(),
+  lng: z.coerce.number().min(-180).max(180).nullable().optional(),
+  source: z.enum(['google_places', 'openstreetmap', 'manual']).optional().default('manual'),
+});
+
+const nearbyPlacePinSchema = z.object({
+  category: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(160),
+  lat: z.coerce.number().min(-90).max(90),
+  lng: z.coerce.number().min(-180).max(180),
+});
+
 const basePropertySchema = z.object({
   title: z
     .string()
@@ -98,7 +134,14 @@ const basePropertySchema = z.object({
     expirationDate: z.string().optional(),
   }).optional(),
   publicRemarks: z.string().optional(),
-  customResoAttributes: z.record(z.string(), z.unknown()).optional(),
+  customResoAttributes: z
+    .object({
+      financingPlans: z.array(financingPlanSchema).max(3).optional(),
+      nearbyPlacesItems: z.array(nearbyPlaceItemSchema).max(21).optional(),
+      nearbyPlacesPins: z.array(nearbyPlacePinSchema).max(21).optional(),
+    })
+    .passthrough()
+    .optional(),
   standardStatus: z.enum(['Draft', 'Hold', 'Pending Approval', 'Active', 'Active Under Contract', 'Pending', 'Closed', 'Canceled', 'Expired', 'Pending Confirmation', 'Action Required']).optional(),
   status: z.enum(['available', 'pending', 'sold']).optional().default('available'),
   isFeatured: z.boolean().optional().default(false),

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
@@ -20,6 +20,9 @@ import RegisterProfileStep from '@/components/auth/smart-auth/RegisterProfileSte
 import RegisterSuccessCard from '@/components/auth/smart-auth/RegisterSuccessCard';
 import {
   evaluatePasswordStrength,
+  formatAuthError,
+  resolveAuthRedirect,
+  safeDecodeReturnUrl,
   saveRememberedEmail,
   suggestEmailCorrection,
 } from '@/components/auth/smart-auth/smartAuthHelpers';
@@ -43,10 +46,14 @@ const PRIMARY_BUTTON_CLASS =
 const INPUT_CLASS =
   'h-14 px-4 rounded-lg border-outline bg-surface text-base text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20';
 
+const INPUT_ERROR_CLASS =
+  'border-red-600 focus-visible:border-red-600 focus-visible:ring-2 focus-visible:ring-red-600/20';
+
 export default function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { googleLogin, completeRegistration } = useAuth();
+  const { user, loading, googleLogin, completeRegistration } = useAuth();
+  const verifyInFlightRef = useRef(false);
 
   // Steps: 'email' | 'otp' | 'phone' | 'name' | 'password' | 'success'
   const [step, setStep] = useState('email');
@@ -68,8 +75,19 @@ export default function RegisterPage() {
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [existingAccountEmail, setExistingAccountEmail] = useState('');
+  const [showSignInLink, setShowSignInLink] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+
+  useEffect(() => {
+    if (!loading && user && step !== 'success' && !isSubmitting) {
+      const rawSearch =
+        location.search || (typeof window !== 'undefined' ? window.location.search : '');
+      const searchParams = new URLSearchParams(rawSearch);
+      const returnUrlParam = searchParams.get('returnUrl') || location.state?.from?.pathname;
+      const validReturn = safeDecodeReturnUrl(returnUrlParam, sessionCoordinator.validateReturnTo);
+      navigate(resolveAuthRedirect(user.role, validReturn), { replace: true });
+    }
+  }, [loading, user, step, isSubmitting, location.search, location.state, navigate]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -87,15 +105,17 @@ export default function RegisterPage() {
     }
   };
 
-  const resetToEmailStep = () => {
+  const resetToEmailStep = ({ keepVerification = false } = {}) => {
     setStep('email');
     setOtp('');
-    setVerificationToken('');
+    if (!keepVerification) {
+      setVerificationToken('');
+    }
     setPassword('');
     setShowPassword(false);
     setCapsLockOn(false);
     setAuthError('');
-    setExistingAccountEmail('');
+    setShowSignInLink(false);
     setSuccessMsg('');
   };
 
@@ -104,22 +124,11 @@ export default function RegisterPage() {
       location.search || (typeof window !== 'undefined' ? window.location.search : '');
     const searchParams = new URLSearchParams(rawSearch);
     const returnUrlParam = searchParams.get('returnUrl') || location.state?.from?.pathname;
-    const validReturn = returnUrlParam
-      ? sessionCoordinator.validateReturnTo(decodeURIComponent(returnUrlParam))
-      : null;
-
-    if (validReturn && (role === 'admin' || validReturn.startsWith(`/${role || 'client'}`))) {
-      navigate(validReturn);
-      return;
-    }
-
-    if (role === 'admin') navigate('/admin/cms');
-    else if (role === 'agent') navigate('/agent/dashboard');
-    else if (role === 'broker') navigate('/broker/dashboard');
-    else navigate('/client/dashboard');
+    const validReturn = safeDecodeReturnUrl(returnUrlParam, sessionCoordinator.validateReturnTo);
+    navigate(resolveAuthRedirect(role, validReturn));
   };
 
-  // Step 1: Check email and send 6-digit verification code
+  // Step 1: Send 6-digit verification code (neutral response prevents account enumeration)
   const handleStartRegistration = async (e) => {
     if (e) e.preventDefault();
     const cleaned = String(emailInput || '').trim();
@@ -127,37 +136,33 @@ export default function RegisterPage() {
       setAuthError('Please enter your email.');
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setAuthError('Enter a valid email address (for example, name@example.com).');
+      return;
+    }
 
     setAuthError('');
-    setExistingAccountEmail('');
+    setShowSignInLink(false);
     setSuccessMsg('');
+
+    // If the user stepped back from Phone without changing their already-verified email, resume directly
+    if (verificationToken && resolvedEmail && cleaned.toLowerCase() === resolvedEmail.toLowerCase()) {
+      setStep('phone');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      const result = await authService.identifyEmail(cleaned);
-      const nextEmail = result?.email || cleaned.toLowerCase();
-
-      if (result?.status === 'existing') {
-        setExistingAccountEmail(nextEmail);
-        setAuthError('An account with this email already exists.');
-        return;
-      }
-
-      if (result?.status === 'invited_agent') {
-        setAuthError(
-          'This email has a broker invitation. Please open the invite link sent to your email.'
-        );
-        return;
-      }
-
-      setResolvedEmail(nextEmail);
-      setEmailInput(nextEmail);
-
+      const nextEmail = cleaned.toLowerCase();
       const otpRes = await authService.initiateRegistrationOtp({
         email: nextEmail,
         channel: 'email',
         role: 'client',
       });
+      const finalEmail = otpRes?.email || nextEmail;
+      setResolvedEmail(finalEmail);
+      setEmailInput(finalEmail);
       setCooldown(otpRes?.cooldownSeconds || 60);
       setOtp('');
       setVerificationToken('');
@@ -168,7 +173,7 @@ export default function RegisterPage() {
       }
     } catch (err) {
       setAuthError(
-        err?.message || 'Please enter a valid email (like name@example.com).'
+        formatAuthError(err, 'Please enter a valid email (like name@example.com).')
       );
     } finally {
       setIsSubmitting(false);
@@ -177,13 +182,18 @@ export default function RegisterPage() {
 
   // Step 2: Verify 6-digit Email OTP
   const handleVerifyEmailOtp = async (codeOverride) => {
+    if (verifyInFlightRef.current || isVerifying) return;
     const code = codeOverride || otp;
     if (!code || code.length !== 6) {
+      setSuccessMsg('');
       setAuthError('Please enter all 6 digits.');
       return;
     }
 
+    verifyInFlightRef.current = true;
     setAuthError('');
+    setShowSignInLink(false);
+    setSuccessMsg('');
     setIsVerifying(true);
 
     try {
@@ -193,8 +203,9 @@ export default function RegisterPage() {
       setSuccessMsg('');
       setStep('phone');
     } catch (err) {
-      setAuthError(err?.message || 'That code did not match. Please try again.');
+      setAuthError(formatAuthError(err, 'That code did not match. Please try again.'));
     } finally {
+      verifyInFlightRef.current = false;
       setIsVerifying(false);
     }
   };
@@ -202,6 +213,7 @@ export default function RegisterPage() {
   const handleResendOtp = async () => {
     if (cooldown > 0 || isResending) return;
     setAuthError('');
+    setShowSignInLink(false);
     setIsResending(true);
 
     try {
@@ -215,7 +227,8 @@ export default function RegisterPage() {
         setSuccessMsg('We sent a new code to your email.');
       }
     } catch (err) {
-      setAuthError(err?.message || 'Could not resend the code right now. Please try again.');
+      setSuccessMsg('');
+      setAuthError(formatAuthError(err, 'Could not resend the code right now. Please try again.'));
     } finally {
       setIsResending(false);
     }
@@ -224,9 +237,14 @@ export default function RegisterPage() {
   // Step 3: Phone Number
   const handlePhoneContinue = (e) => {
     if (e) e.preventDefault();
-    const digits = phone.replace(/\D/g, '');
+    const trimmedPhone = phone.trim();
+    const digits = trimmedPhone.replace(/\D/g, '');
     if (digits.length < 7) {
       setAuthError('Please enter a valid phone number.');
+      return;
+    }
+    if (trimmedPhone.length > 30) {
+      setAuthError('Phone number must be 30 characters or fewer.');
       return;
     }
     setAuthError('');
@@ -237,8 +255,13 @@ export default function RegisterPage() {
   // Step 4: Full Name
   const handleNameContinue = (e) => {
     if (e) e.preventDefault();
-    if (fullName.trim().length < 2) {
+    const trimmedName = fullName.trim();
+    if (trimmedName.length < 2) {
       setAuthError('Please enter your full name.');
+      return;
+    }
+    if (trimmedName.length > 120) {
+      setAuthError('Full name must be 120 characters or fewer.');
       return;
     }
     setAuthError('');
@@ -250,6 +273,7 @@ export default function RegisterPage() {
   const handleCompleteRegistration = async (e) => {
     if (e) e.preventDefault();
     setAuthError('');
+    setShowSignInLink(false);
     setSuccessMsg('');
 
     if (!passwordStrength.allMet) {
@@ -281,27 +305,32 @@ export default function RegisterPage() {
       });
       setStep('success');
     } catch (err) {
-      const errorMessage = err?.message || 'We could not create your account. Please try again.';
+      const errorMessage = formatAuthError(
+        err,
+        'We could not create your account. Please try again.'
+      );
       const isExpired =
-        err?.response?.data?.data?.code === 'VERIFICATION_EXPIRED' ||
+        err?.status === 410 ||
+        err?.data?.data?.code === 'VERIFICATION_EXPIRED' ||
         errorMessage.toLowerCase().includes('expired');
 
       if (isExpired) {
+        setOtp('');
+        setVerificationToken('');
+        setStep('otp');
         try {
           const targetEmail = activeEmail.trim().toLowerCase();
           const otpRes = await authService.resendRegistrationOtp(targetEmail, 'email');
           setCooldown(otpRes?.cooldownSeconds || 60);
-          setOtp('');
-          setVerificationToken('');
-          setStep('otp');
           setAuthError('Your code expired. We sent a fresh 6-digit code to continue.');
           if (otpRes?.devOtp) {
             setSuccessMsg(`New test code: ${otpRes.devOtp}`);
           }
         } catch {
-          setAuthError(errorMessage);
+          setAuthError('Your email verification expired. Tap Resend code to get a new 6-digit code.');
         }
       } else {
+        setShowSignInLink(err?.status === 409);
         setAuthError(errorMessage);
       }
     } finally {
@@ -316,20 +345,25 @@ export default function RegisterPage() {
     }
 
     setAuthError('');
+    setShowSignInLink(false);
     setIsSubmitting(true);
     try {
       const authData = await googleLogin(credentialResponse.credential, 'client');
       if (authData?.user?.email) saveRememberedEmail(authData.user.email);
       completeAuthRedirect(authData?.user?.role || 'client');
     } catch (err) {
-      setAuthError(err?.message || 'Google sign-up did not go through. Please try again.');
+      setAuthError(formatAuthError(err, 'Google sign-up did not go through. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleGoogleError = () => {
-    setAuthError('Google sign-up was cancelled. You can try again or use your email.');
+  const handleGoogleError = (customMessage) => {
+    setAuthError(
+      typeof customMessage === 'string' && customMessage
+        ? customMessage
+        : 'Google sign-up was cancelled. You can try again or use your email.'
+    );
   };
 
   const headingByStep = {
@@ -342,10 +376,11 @@ export default function RegisterPage() {
 
   const handleTopBackClick = () => {
     setAuthError('');
-    setExistingAccountEmail('');
+    setShowSignInLink(false);
     setSuccessMsg('');
     if (step === 'password') setStep('name');
     else if (step === 'name') setStep('phone');
+    else if (step === 'phone') resetToEmailStep({ keepVerification: true });
     else if (step !== 'email') resetToEmailStep();
     else navigate('/');
   };
@@ -406,8 +441,12 @@ export default function RegisterPage() {
                   </CardTitle>
                   {step === 'otp' && (
                     <CardDescription className="text-base text-on-surface-variant">
-                      Enter the 6-digit code sent to{' '}
-                      <span className="font-medium text-on-surface">{activeEmail}</span>.
+                      If this email isn&apos;t registered yet, we sent a 6-digit code to{' '}
+                      <span className="font-medium text-on-surface">{activeEmail}</span>. Already have an account?{' '}
+                      <Link to="/login" className="font-semibold text-primary hover:underline">
+                        Sign in
+                      </Link>
+                      .
                     </CardDescription>
                   )}
                 </div>
@@ -437,14 +476,17 @@ export default function RegisterPage() {
                     >
                       <AlertCircle className="size-4 text-red-600" />
                       <AlertDescription className="text-xs leading-relaxed text-red-600">
-                        {authError}{' '}
-                        {existingAccountEmail && (
-                          <Link
-                            to="/login"
-                            className="font-semibold underline underline-offset-2 text-red-700 hover:text-red-800"
-                          >
-                            Sign in instead
-                          </Link>
+                        {authError}
+                        {showSignInLink && (
+                          <>
+                            {' '}
+                            <Link
+                              to="/login"
+                              className="font-semibold underline underline-offset-2 text-red-700 hover:text-red-800"
+                            >
+                              Sign in
+                            </Link>
+                          </>
                         )}
                       </AlertDescription>
                     </Alert>
@@ -455,9 +497,9 @@ export default function RegisterPage() {
               {/* Step 1: Email */}
               {step === 'email' && (
                 <motion.div key="step-email" {...STEP_ANIMATION} className="flex flex-col gap-6">
-                  <form onSubmit={handleStartRegistration} className="flex flex-col gap-6">
+                  <form onSubmit={handleStartRegistration} noValidate className="flex flex-col gap-6">
                     <FieldGroup className="gap-4">
-                      <Field className="gap-2">
+                      <Field className="gap-2" data-invalid={Boolean(authError)}>
                         <FieldLabel
                           htmlFor="register-email"
                           className="text-base font-medium text-on-surface"
@@ -469,14 +511,15 @@ export default function RegisterPage() {
                           type="email"
                           autoComplete="email"
                           autoFocus
+                          aria-invalid={Boolean(authError)}
                           value={emailInput}
                           onChange={(e) => {
                             setEmailInput(e.target.value);
                             if (authError) setAuthError('');
-                            if (existingAccountEmail) setExistingAccountEmail('');
+                            if (showSignInLink) setShowSignInLink(false);
                           }}
                           placeholder="name@example.com"
-                          className={INPUT_CLASS}
+                          className={`${INPUT_CLASS} ${authError ? INPUT_ERROR_CLASS : ''}`}
                           required
                         />
                       </Field>
@@ -628,6 +671,7 @@ export default function RegisterPage() {
                 <motion.div key="step-phone" {...STEP_ANIMATION}>
                   <RegisterPhoneStep
                     phone={phone}
+                    hasError={Boolean(authError)}
                     onChangePhone={(val) => {
                       setPhone(val);
                       if (authError) setAuthError('');
@@ -642,6 +686,7 @@ export default function RegisterPage() {
                 <motion.div key="step-name" {...STEP_ANIMATION}>
                   <RegisterFullNameStep
                     fullName={fullName}
+                    hasError={Boolean(authError)}
                     onChangeFullName={(val) => {
                       setFullName(val);
                       if (authError) setAuthError('');
@@ -656,9 +701,11 @@ export default function RegisterPage() {
                 <motion.div key="step-password" {...STEP_ANIMATION}>
                   <RegisterProfileStep
                     password={password}
+                    hasError={Boolean(authError)}
                     onChangePassword={(val) => {
                       setPassword(val);
                       if (authError) setAuthError('');
+                      if (showSignInLink) setShowSignInLink(false);
                     }}
                     showPassword={showPassword}
                     onToggleShowPassword={() => setShowPassword((prev) => !prev)}

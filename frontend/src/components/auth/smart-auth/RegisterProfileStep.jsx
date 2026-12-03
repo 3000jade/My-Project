@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/button';
@@ -18,8 +19,12 @@ const PRIMARY_BUTTON_CLASS =
 const INPUT_GROUP_CLASS =
   'h-14 rounded-lg border border-outline bg-surface shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-primary has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-primary/20';
 
+const INPUT_GROUP_ERROR_CLASS =
+  'h-14 rounded-lg border border-red-600 bg-surface shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-red-600 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-red-600/20';
+
 export default function RegisterProfileStep({
   password,
+  hasError = false,
   onChangePassword,
   showPassword,
   onToggleShowPassword,
@@ -30,9 +35,9 @@ export default function RegisterProfileStep({
   onSubmit,
 }) {
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-6">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
       <FieldGroup className="gap-4">
-        <Field className="gap-2">
+        <Field className="gap-2" data-invalid={hasError}>
           <div className="flex items-center justify-between">
             <FieldLabel htmlFor="reg-password" className="text-base font-medium text-on-surface">
               Password
@@ -47,12 +52,13 @@ export default function RegisterProfileStep({
             )}
           </div>
 
-          <InputGroup className={INPUT_GROUP_CLASS}>
+          <InputGroup className={hasError ? INPUT_GROUP_ERROR_CLASS : INPUT_GROUP_CLASS}>
             <InputGroupInput
               id="reg-password"
               type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
               autoFocus
+              aria-invalid={hasError}
               value={password}
               onChange={(e) => onChangePassword(e.target.value)}
               onKeyUp={onCapsLockCheck}
@@ -111,8 +117,24 @@ export default function RegisterProfileStep({
 
       <p className="text-sm text-on-surface-variant leading-relaxed">
         By creating an account, you agree to our{' '}
-        <span className="font-medium text-on-surface">Terms</span> and{' '}
-        <span className="font-medium text-on-surface">Privacy Policy</span>.
+        <Link
+          to="/terms"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary hover:underline"
+        >
+          Terms
+        </Link>{' '}
+        and{' '}
+        <Link
+          to="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-primary hover:underline"
+        >
+          Privacy Policy
+        </Link>
+        .
       </p>
 
       <Button type="submit" disabled={isSubmitting} className={PRIMARY_BUTTON_CLASS}>

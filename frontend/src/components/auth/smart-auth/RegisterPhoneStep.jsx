@@ -9,11 +9,14 @@ const PRIMARY_BUTTON_CLASS =
 const INPUT_CLASS =
   'h-14 px-4 rounded-lg border-outline bg-surface text-base text-on-surface placeholder:text-on-surface-variant focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20';
 
-export default function RegisterPhoneStep({ phone, onChangePhone, onSubmit }) {
+const INPUT_ERROR_CLASS =
+  'border-red-600 focus-visible:border-red-600 focus-visible:ring-2 focus-visible:ring-red-600/20';
+
+export default function RegisterPhoneStep({ phone, hasError = false, onChangePhone, onSubmit }) {
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-6">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
       <FieldGroup className="gap-4">
-        <Field className="gap-2">
+        <Field className="gap-2" data-invalid={hasError}>
           <FieldLabel htmlFor="reg-phone" className="text-base font-medium text-on-surface">
             Phone number
           </FieldLabel>
@@ -22,10 +25,11 @@ export default function RegisterPhoneStep({ phone, onChangePhone, onSubmit }) {
             type="tel"
             autoComplete="tel"
             autoFocus
+            aria-invalid={hasError}
             value={phone}
             onChange={(e) => onChangePhone(e.target.value)}
             placeholder="+63 917 000 0000"
-            className={INPUT_CLASS}
+            className={`${INPUT_CLASS} ${hasError ? INPUT_ERROR_CLASS : ''}`}
             required
           />
         </Field>

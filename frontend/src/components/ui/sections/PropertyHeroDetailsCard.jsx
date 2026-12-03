@@ -6,8 +6,10 @@ import {
   Car,
   Maximize2,
   LandPlot,
+  Lock,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 
 /**
  * Property Details Card placed below the Hero Gallery and Navigation Panel.
@@ -20,6 +22,7 @@ export default function PropertyHeroDetailsCard({
   title = 'Untitled Property',
   tagline = '',
   fullAddress = '',
+  addressPrivacyBadge = null,
   isVacantLot = false,
   bedrooms = null,
   bathrooms = null,
@@ -54,10 +57,21 @@ export default function PropertyHeroDetailsCard({
           </p>
         )}
 
-        <p className="flex items-start gap-2 text-sm text-[#64748B]">
-          <MapPin className="size-4 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
-          <span>{fullAddress}</span>
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-[#64748B]">
+          <p className="flex items-start gap-2">
+            <MapPin className="size-4 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{fullAddress}</span>
+          </p>
+          {addressPrivacyBadge && (
+            <Badge
+              variant="outline"
+              className="bg-surface-variant border-outline text-primary font-medium gap-1 normal-case tracking-normal"
+            >
+              <Lock className="size-3" aria-hidden="true" />
+              {addressPrivacyBadge}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {/* Inline Key Specs Row */}

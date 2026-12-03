@@ -103,9 +103,11 @@ export function calculateAmortization({
       downpaymentAmount: 0,
       loanableAmount: 0,
       interestRate: safeRate,
+      monthlyInterestRate: 0,
       termYears: safeYears,
       months,
       monthlyAmortization: 0,
+      totalInterest: 0,
     };
   }
 
@@ -119,9 +121,11 @@ export function calculateAmortization({
       downpaymentAmount,
       loanableAmount,
       interestRate: safeRate,
+      monthlyInterestRate: 0,
       termYears: safeYears,
       months,
       monthlyAmortization: 0,
+      totalInterest: 0,
     };
   }
 
@@ -132,15 +136,20 @@ export function calculateAmortization({
       downpaymentAmount,
       loanableAmount,
       interestRate: 0,
+      monthlyInterestRate: 0,
       termYears: safeYears,
       months,
       monthlyAmortization: Math.round(loanableAmount / months),
+      totalInterest: 0,
     };
   }
 
   const monthlyRate = safeRate / 100 / 12;
   const factor = Math.pow(1 + monthlyRate, months);
-  const monthlyAmortization = Math.round((loanableAmount * monthlyRate * factor) / (factor - 1));
+  const exactMonthly = (loanableAmount * monthlyRate * factor) / (factor - 1);
+  const monthlyAmortization = Math.round(exactMonthly);
+  const totalInterest = Math.max(0, Math.round(exactMonthly * months - loanableAmount));
+  const monthlyInterestRate = Math.round((safeRate / 12) * 100) / 100;
 
   return {
     sellingPrice,
@@ -148,8 +157,10 @@ export function calculateAmortization({
     downpaymentAmount,
     loanableAmount,
     interestRate: safeRate,
+    monthlyInterestRate,
     termYears: safeYears,
     months,
     monthlyAmortization,
+    totalInterest,
   };
 }

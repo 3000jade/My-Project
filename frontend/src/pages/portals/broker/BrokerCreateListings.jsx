@@ -147,9 +147,6 @@ const INITIAL_FORM_DATA = {
     brokerDhsudLicenseNo: '',
     contactNumber: '',
     contactEmail: '',
-    messengerUrl: '',
-    facebookUrl: '',
-    whatsapp: '',
   },
   status: 'AVAILABLE',
   standard_status: 'Active',
@@ -681,19 +678,24 @@ export default function BrokerCreateListings() {
   const handleSuggestNearbyPlaces = async () => {
     const lat = Number(formData.latitude);
     const lng = Number(formData.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
-      toast({
-        title: 'Drop a property pin first',
-        description: 'Pin the property on the map above so nearby landmarks can be found.',
-        variant: 'warning',
-      });
-      return null;
-    }
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+    const hasTextLocation = Boolean(
+      formData.address?.trim() ||
+      formData.barangay?.trim() ||
+      formData.city?.trim() ||
+      formData.location?.trim() ||
+      formData.province?.trim() ||
+      formData.region?.trim()
+    );
+
+    // Always allow AI Auto-Fill: use exact pin if set, else address/city, else current map center
+    const fallbackLat = Number(mapPosition?.[0]) || 14.5995;
+    const fallbackLng = Number(mapPosition?.[1]) || 120.9842;
 
     try {
       const result = await mapsService.suggestNearbyPlaces({
-        latitude: lat,
-        longitude: lng,
+        latitude: hasCoords ? lat : (!hasTextLocation ? fallbackLat : undefined),
+        longitude: hasCoords ? lng : (!hasTextLocation ? fallbackLng : undefined),
         address: formData.address,
         barangay: formData.barangay,
         city: formData.city || formData.location,
@@ -737,26 +739,17 @@ export default function BrokerCreateListings() {
         nearbyPlacesPins: syncNearbyPinsFromItems(merged.items),
       }));
 
-      const isAiFallback = result.source === 'ai_fallback';
-      if (isAiFallback) {
-        toast({
-          title: 'Nearby places added (AI fallback)',
-          description:
-            merged.keptManualCount > 0
-              ? `Google Places had no response — added ${merged.addedCount} AI-suggested places and kept your ${merged.keptManualCount} manual entries. Review or adjust pins if needed.`
-              : `Google Places had no response — added ${merged.addedCount} AI-suggested places across ${merged.categoryCount} categories. Review or adjust pins if needed.`,
-          variant: 'success',
-        });
-      } else if (merged.keptManualCount > 0) {
+      const providerLabel = result.source === 'openstreetmap' ? 'OpenStreetMap' : 'Google Places';
+      if (merged.keptManualCount > 0) {
         toast({
           title: 'Nearby places updated',
-          description: `Added ${merged.addedCount} new places and kept your ${merged.keptManualCount} manual entries.`,
+          description: `Added ${merged.addedCount} verified places from ${providerLabel} and kept your ${merged.keptManualCount} manual entries.`,
           variant: 'success',
         });
       } else {
         toast({
           title: 'Nearby places added',
-          description: `Added ${merged.addedCount} verified places across ${merged.categoryCount} categories from Google Places.`,
+          description: `Added ${merged.addedCount} verified places across ${merged.categoryCount} categories from ${providerLabel}.`,
           variant: 'success',
         });
       }
@@ -1302,10 +1295,6 @@ export default function BrokerCreateListings() {
               })}
             </CardContent>
           </Card>
-
-          <p className="text-xs text-[#64748B] px-1">
-            <span className="text-[#FF8559] font-bold">*</span> Required fields
-          </p>
 
           {/* Validation / Submission Alert */}
           {submissionError && (

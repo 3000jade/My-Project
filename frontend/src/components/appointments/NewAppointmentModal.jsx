@@ -33,6 +33,7 @@ import {
   FALLBACK_MOCK_AGENTS,
   formatPesoShort,
   generateMockApprovalBundle,
+  getInquiryTypeMeta,
   getMockClients,
   MOCK_SCHEDULING_PROPERTIES,
 } from '@/mockData/mockAppointmentScheduling';
@@ -53,6 +54,7 @@ export default function NewAppointmentModal({
   properties = [],
   appointments = [],
   initialDate = '',
+  prefillInquiry = null,
   onCreated,
   onApprovedByOtp,
 }) {
@@ -86,21 +88,37 @@ export default function NewAppointmentModal({
   useEffect(() => {
     if (open) {
       setClients(getMockClients());
-      setStep(1);
-      setClientMode('existing');
-      setSelectedClient(null);
-      setNewClient({ full_name: '', email: '', phone: '' });
-      setNewClientConfirmed(false);
-      setSelectedProperty(null);
-      setSelectedAgent(
-        isBroker
-          ? effectiveAgents[0] || null
-          : effectiveAgents.find((a) => String(a.id) === String(currentUserId)) || null
-      );
+      if (prefillInquiry) {
+        setStep(2);
+        setClientMode('existing');
+        setSelectedClient(prefillInquiry.client || null);
+        setNewClient({ full_name: '', email: '', phone: '' });
+        setNewClientConfirmed(false);
+        setSelectedProperty(prefillInquiry.property || null);
+        setSelectedAgent(
+          prefillInquiry.agent ||
+            (isBroker
+              ? effectiveAgents[0] || null
+              : effectiveAgents.find((a) => String(a.id) === String(currentUserId)) || null)
+        );
+        setNotes(prefillInquiry.notes || '');
+      } else {
+        setStep(1);
+        setClientMode('existing');
+        setSelectedClient(null);
+        setNewClient({ full_name: '', email: '', phone: '' });
+        setNewClientConfirmed(false);
+        setSelectedProperty(null);
+        setSelectedAgent(
+          isBroker
+            ? effectiveAgents[0] || null
+            : effectiveAgents.find((a) => String(a.id) === String(currentUserId)) || null
+        );
+        setNotes('');
+      }
       setDate(initialDate || '');
       setTime('10:00');
       setDuration(60);
-      setNotes('');
       setClientModalOpen(false);
       setPropertyModalOpen(false);
       setAgentModalOpen(false);
@@ -109,7 +127,7 @@ export default function NewAppointmentModal({
       setOtpError('');
       setOtpConfirmed(false);
     }
-  }, [open, initialDate, isBroker, currentUserId]);
+  }, [open, initialDate, isBroker, currentUserId, prefillInquiry]);
 
   const hasValidClient =
     clientMode === 'existing'
@@ -161,7 +179,11 @@ export default function NewAppointmentModal({
       appointment_date: date,
       appointment_time: time,
       duration_minutes: duration,
-      appointment_type: 'Site Visit',
+      appointment_type: prefillInquiry?.inquiry_type
+        ? getInquiryTypeMeta(prefillInquiry.inquiry_type).label
+        : 'Site Visit',
+      inquiry_id: prefillInquiry?.inquiry_id || undefined,
+      inquiry_type: prefillInquiry?.inquiry_type || undefined,
       status: 'PENDING_APPROVAL',
       notes: notes.trim(),
       is_new_client: isNew,
@@ -302,6 +324,14 @@ export default function NewAppointmentModal({
                     {selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue'}
                   </span>
                 </div>
+                {prefillInquiry?.inquiry_type && (
+                  <div>
+                    <span className="text-on-surface-variant block">Inquiry Type</span>
+                    <Badge variant="outline" className="text-xs py-0 h-5 bg-surface font-medium">
+                      {getInquiryTypeMeta(prefillInquiry.inquiry_type).label}
+                    </Badge>
+                  </div>
+                )}
               </div>
 
               <VisualSlotPicker

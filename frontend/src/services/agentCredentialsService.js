@@ -20,7 +20,7 @@ export const agentCredentialsService = {
     }
 
     const response = await apiClient.post('/agent-credentials/upload', formData, { headers });
-    return response.data?.document;
+    return response?.document || response?.data?.document;
   },
 
   /**
@@ -37,7 +37,7 @@ export const agentCredentialsService = {
    */
   async listAgentCredentials(agentId) {
     const response = await apiClient.get(`/agent-credentials/agent/${agentId}`);
-    return response.data?.documents || [];
+    return response?.documents || response?.data?.documents || [];
   },
 };
 

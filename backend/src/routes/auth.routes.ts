@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller';
 import { requireAuth, optionalAuth } from '../middleware/auth.middleware';
-import { authRateLimiter } from '../middleware/rateLimiter.middleware';
+import { authRateLimiter, registrationRateLimiter } from '../middleware/rateLimiter.middleware';
 import { validateBody } from '../middleware/validate.middleware';
 import {
   identifyEmailSchema,
@@ -18,15 +18,15 @@ import {
 
 const router = Router();
 
-router.post('/identify', authRateLimiter, validateBody(identifyEmailSchema), AuthController.identifyEmail);
+router.post('/identify', registrationRateLimiter, validateBody(identifyEmailSchema), AuthController.identifyEmail);
 router.post('/google', authRateLimiter, validateBody(googleAuthSchema), AuthController.googleAuth);
 router.post('/login', authRateLimiter, validateBody(loginSchema), AuthController.login);
-router.post('/register', authRateLimiter, validateBody(registerSchema), AuthController.register);
-router.post('/register-otp/initiate', authRateLimiter, validateBody(registerInitiateSchema), AuthController.initiateRegistrationOtp);
-router.post('/register-otp/verify-email', authRateLimiter, validateBody(registerVerifyEmailSchema), AuthController.verifyRegistrationEmail);
-router.post('/register-otp/complete', authRateLimiter, validateBody(registerCompleteSchema), AuthController.completeRegistration);
-router.post('/register-otp/verify', authRateLimiter, validateBody(registerVerifyOtpSchema), AuthController.verifyRegistrationOtp);
-router.post('/register-otp/resend', authRateLimiter, validateBody(registerResendOtpSchema), AuthController.resendRegistrationOtp);
+router.post('/register', registrationRateLimiter, validateBody(registerSchema), AuthController.register);
+router.post('/register-otp/initiate', registrationRateLimiter, validateBody(registerInitiateSchema), AuthController.initiateRegistrationOtp);
+router.post('/register-otp/verify-email', registrationRateLimiter, validateBody(registerVerifyEmailSchema), AuthController.verifyRegistrationEmail);
+router.post('/register-otp/complete', registrationRateLimiter, validateBody(registerCompleteSchema), AuthController.completeRegistration);
+router.post('/register-otp/verify', registrationRateLimiter, validateBody(registerVerifyOtpSchema), AuthController.verifyRegistrationOtp);
+router.post('/register-otp/resend', registrationRateLimiter, validateBody(registerResendOtpSchema), AuthController.resendRegistrationOtp);
 router.post('/register-agent', authRateLimiter, validateBody(registerAgentSchema), AuthController.registerAgent);
 router.post('/logout', optionalAuth, AuthController.logout);
 router.post('/heartbeat', requireAuth, AuthController.heartbeat);

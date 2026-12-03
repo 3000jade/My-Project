@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { invitationService } from '../../services/invitationService';
 import { agentCredentialsService } from '../../services/agentCredentialsService';
+import { evaluatePasswordStrength } from '@/components/auth/smart-auth/smartAuthHelpers';
+import { cn } from '@/utils/cn';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -178,6 +180,11 @@ export default function AgentRegisterPage() {
     .filter(Boolean)
     .join(' ');
 
+  const passwordStrength = useMemo(
+    () => evaluatePasswordStrength(formData.password),
+    [formData.password]
+  );
+
   const validateStep = (step) => {
     if (step === 1) {
       if (!formData.firstName.trim()) return 'Please enter your first name.';
@@ -187,7 +194,7 @@ export default function AgentRegisterPage() {
       if (!formData.phone.trim()) return 'Please enter your phone number.';
     }
     if (step === 3) {
-      if (formData.password.length < 8) return 'Password must be at least 8 characters long.';
+      if (!passwordStrength.allMet) return 'Please make sure your password meets all 4 rules below.';
       if (formData.password !== formData.confirmPassword) return 'Passwords do not match.';
     }
     if (step === 5) {
@@ -477,6 +484,19 @@ export default function AgentRegisterPage() {
       {verificationState === 'VALID' && !isSuccess && (
         <div className="flex min-h-screen items-center justify-center bg-background px-4 py-6 sm:px-6 lg:px-8">
           <div className="flex w-full max-w-lg flex-col gap-6">
+            <div className="flex items-center justify-start">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => navigate('/')}
+                className="h-11 px-2 text-on-surface-variant hover:text-on-surface normal-case tracking-normal font-medium text-sm gap-2"
+              >
+                <ArrowLeft className="size-4" />
+                <span>Return</span>
+              </Button>
+            </div>
+
             {/* Brand Header */}
             <header className="flex flex-col items-center gap-4 text-center">
               <BrandLogo />
@@ -647,9 +667,16 @@ export default function AgentRegisterPage() {
                       >
                         <FieldGroup className="gap-4">
                           <Field className="gap-2">
-                            <FieldLabel htmlFor="password" className="text-sm font-medium text-on-surface">
-                              Password <span className="text-red-600">*</span>
-                            </FieldLabel>
+                            <div className="flex items-center justify-between gap-2">
+                              <FieldLabel htmlFor="password" className="text-sm font-medium text-on-surface">
+                                Password <span className="text-red-600">*</span>
+                              </FieldLabel>
+                              {formData.password.length > 0 && (
+                                <span className={cn('text-xs font-semibold', passwordStrength.tone)}>
+                                  {passwordStrength.label}
+                                </span>
+                              )}
+                            </div>
                             <div className="relative">
                               <Input
                                 id="password"
@@ -670,6 +697,30 @@ export default function AgentRegisterPage() {
                               >
                                 {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                               </button>
+                            </div>
+                            <div className="flex flex-col gap-2 p-3 rounded-lg bg-surface-variant border border-outline">
+                              <Progress value={passwordStrength.score} className="w-full" />
+                              <div className="grid grid-cols-2 gap-2">
+                                {passwordStrength.rules.map((rule) => (
+                                  <div
+                                    key={rule.id}
+                                    className={cn(
+                                      'flex items-center gap-2 text-xs',
+                                      rule.met ? 'text-emerald-700 font-medium' : 'text-on-surface-variant'
+                                    )}
+                                  >
+                                    <span
+                                      className={cn(
+                                        'size-4 rounded-full flex items-center justify-center shrink-0',
+                                        rule.met ? 'bg-emerald-100 text-emerald-700' : 'bg-outline'
+                                      )}
+                                    >
+                                      {rule.met && <Check className="size-3" />}
+                                    </span>
+                                    <span>{rule.label}</span>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           </Field>
 

@@ -7,6 +7,12 @@ import { GmailService } from '../services/gmail.service';
 import { config } from '../config';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
 import logger from '../utils/logger';
+import {
+  buildGeneralAreaAddress,
+  canViewHiddenAddress,
+  isListingAddressHidden,
+  redactHiddenPropertyAddress,
+} from '../utils/addressPrivacy';
 import type { ApiResponse, PaginatedResponse } from '../types/api';
 
 export class PropertyController {
@@ -52,7 +58,8 @@ export class PropertyController {
       } = req.query;
 
       const isPublicView = req.query.publicView === 'true';
-      const userRole = isPublicView ? 'client' : (req as AuthenticatedRequest).user?.role;
+      const authenticatedRole = (req as AuthenticatedRequest).user?.role;
+      const userRole = isPublicView ? 'client' : authenticatedRole;
       const authenticatedUserId = (req as AuthenticatedRequest).user?.id;
       const effectiveAgentId = isPublicView
         ? (agentId || list_agent_key || listAgentKey) as string | undefined
@@ -95,13 +102,19 @@ export class PropertyController {
         authenticatedUserId
       );
 
-      if (isPublicView) {
+      const safeProperties = Array.isArray(result.properties)
+        ? result.properties.map((item) => redactHiddenPropertyAddress(item, authenticatedRole))
+        : result.properties;
+
+      if (isPublicView && !canViewHiddenAddress(authenticatedRole)) {
         res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      } else if (isPublicView) {
+        res.set('Cache-Control', 'private, no-store');
       }
 
       res.status(200).json({
         success: true,
-        data: result.properties,
+        data: safeProperties,
         page: result.page,
         limit: result.limit,
         total: result.total,
@@ -144,7 +157,8 @@ export class PropertyController {
       const id = String(req.params.id);
       const expand = (req.query.$expand as string) || (req.query.expand as string);
       const isPublicView = req.query.publicView === 'true';
-      const userRole = isPublicView ? 'client' : (req as AuthenticatedRequest).user?.role;
+      const authenticatedRole = (req as AuthenticatedRequest).user?.role;
+      const userRole = isPublicView ? 'client' : authenticatedRole;
       const userId = (req as AuthenticatedRequest).user?.id;
 
       const property = await PropertyService.findPropertyById(id, expand, userRole, userId);
@@ -159,9 +173,11 @@ export class PropertyController {
         return;
       }
 
+      const safeProperty = redactHiddenPropertyAddress(property, authenticatedRole);
+
       res.status(200).json({
         success: true,
-        data: property,
+        data: safeProperty,
         message: 'Property details retrieved.',
         timestamp: new Date().toISOString(),
       });
@@ -821,10 +837,11 @@ export class PropertyController {
       const formattedPrice =
         property.formattedPrice ||
         (typeof rawPrice === 'number' && rawPrice > 0 ? `₱ ${rawPrice.toLocaleString('en-PH')}` : String(rawPrice || 'Price on Request'));
-      const address =
-        [property.address || property.unparsed_address, property.city, property.province || property.state_or_province]
-          .filter(Boolean)
-          .join(', ') || 'Philippines';
+      const address = isListingAddressHidden(property)
+        ? buildGeneralAreaAddress(property)
+        : [property.address || property.unparsed_address, property.city, property.province || property.state_or_province]
+            .filter(Boolean)
+            .join(', ') || 'Philippines';
       const beds = property.bedrooms_total ?? property.beds;
       const baths = property.bathrooms_total_integer ?? property.baths;
       const area = property.living_area ?? property.sqm ?? property.floor_area;

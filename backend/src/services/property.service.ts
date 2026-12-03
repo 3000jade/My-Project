@@ -412,6 +412,106 @@ let localAuditLogsState: any[] = [];
 
 export class PropertyService {
   /**
+   * Resolves agent IDs supervised by a broker (via brokerage_memberships.invited_by/verified_by or profiles.verified_by)
+   */
+  public static async getSupervisedAgentIds(brokerId: string): Promise<string[]> {
+    if (!isSupabaseConfigured || !isValidUuid(brokerId)) return [];
+    try {
+      let [bmRes, profRes] = await Promise.all([
+        supabaseAdmin
+          .from('brokerage_memberships')
+          .select('agent_id')
+          .or(`supervising_broker_id.eq.${brokerId},invited_by.eq.${brokerId},verified_by.eq.${brokerId}`),
+        supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('role', 'agent')
+          .or(`supervising_broker_id.eq.${brokerId},verified_by.eq.${brokerId}`),
+      ]);
+      // Fallback if supervising_broker_id migration has not been applied to DB yet
+      if (bmRes.error) {
+        bmRes = await supabaseAdmin
+          .from('brokerage_memberships')
+          .select('agent_id')
+          .or(`invited_by.eq.${brokerId},verified_by.eq.${brokerId}`);
+      }
+      if (profRes.error) {
+        profRes = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('role', 'agent')
+          .eq('verified_by', brokerId);
+      }
+      const ids = new Set<string>();
+      for (const row of bmRes.data || []) {
+        if (isValidUuid(row.agent_id)) ids.add(row.agent_id);
+      }
+      for (const row of profRes.data || []) {
+        if (isValidUuid(row.id)) ids.add(row.id);
+      }
+      return Array.from(ids);
+    } catch (err: any) {
+      logger.warn('[PropertyService] Failed to resolve supervised agents for broker:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Builds a PostgREST OR filter restricting a broker to their own listings and supervised agents' listings
+   */
+  private static buildBrokerScopeFilter(brokerId: string, supervisedAgentIds: string[]): string {
+    const allowedCreators = Array.from(new Set([brokerId, ...supervisedAgentIds])).filter(isValidUuid);
+    const clauses: string[] = [];
+    if (allowedCreators.length > 0) {
+      clauses.push(`created_by.in.(${allowedCreators.join(',')})`);
+      for (const id of allowedCreators) {
+        clauses.push(`custom_reso_attributes->>created_by.eq.${id}`);
+      }
+    }
+    if (isValidUuid(brokerId)) {
+      clauses.push(`assigned_by.eq.${brokerId}`);
+      clauses.push(`list_agent_key.eq.${brokerId}`);
+    }
+    return clauses.join(',');
+  }
+
+  /**
+   * Checks whether a broker is authorized to view a listing (own listing or supervised agent's listing)
+   */
+  public static canBrokerViewProperty(
+    property: Record<string, any>,
+    brokerId: string,
+    supervisedAgentIds: string[] = []
+  ): boolean {
+    const creatorId =
+      property.createdBy ||
+      property.created_by ||
+      property.customResoAttributes?.created_by ||
+      property.custom_reso_attributes?.created_by ||
+      null;
+    const assignedBy =
+      property.assignedBy ||
+      property.assigned_by ||
+      property.customResoAttributes?.assigned_by ||
+      property.custom_reso_attributes?.assigned_by ||
+      null;
+    const listAgentKey =
+      property.listAgentKey ||
+      property.list_agent_key ||
+      property.agentId ||
+      property.agent_id ||
+      null;
+
+    if (creatorId === brokerId || assignedBy === brokerId || listAgentKey === brokerId) {
+      return true;
+    }
+    if (creatorId && supervisedAgentIds.includes(creatorId)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Redacts sensitive confidential fields for non-privileged callers
    */
   public static redactConfidential<T extends Record<string, any>>(
@@ -419,12 +519,39 @@ export class PropertyService {
     userRole?: string,
     userId?: string
   ): T {
-    // Admin and Broker roles are authorized across brokerage listings
-    if (userRole === 'admin' || userRole === 'broker') return property;
+    if (userRole === 'admin') return property;
+
+    const creatorId =
+      property.createdBy ||
+      property.created_by ||
+      property.customResoAttributes?.created_by ||
+      property.custom_reso_attributes?.created_by;
+    const assignedBy =
+      property.assignedBy ||
+      property.assigned_by ||
+      property.customResoAttributes?.assigned_by ||
+      property.custom_reso_attributes?.assigned_by;
+    const assignedAgentId =
+      property.listAgentKey || property.list_agent_key || property.agentId || property.agent_id;
+
+    if (userRole === 'broker') {
+      if (!userId) return property;
+      const ownerRole = String(
+        property.customResoAttributes?.created_by_role ||
+          property.custom_reso_attributes?.created_by_role ||
+          ''
+      ).toLowerCase();
+      if (
+        creatorId === userId ||
+        assignedBy === userId ||
+        assignedAgentId === userId ||
+        (ownerRole !== 'broker' && (!creatorId || ownerRole === 'agent'))
+      ) {
+        return property;
+      }
+    }
 
     // Assigned agent is authorized for their assigned properties
-    const creatorId = property.createdBy || property.created_by;
-    const assignedAgentId = property.listAgentKey || property.list_agent_key || property.agentId || property.agent_id;
     if (userRole === 'agent' && userId && (assignedAgentId === userId || creatorId === userId)) return property;
 
     const sanitized = { ...property };
@@ -696,6 +823,14 @@ export class PropertyService {
               dbQuery = dbQuery.is('list_agent_key', null);
             }
           }
+          const brokerSupervisedIds =
+            userRole === 'broker' && userId ? await this.getSupervisedAgentIds(userId) : [];
+          if (userRole === 'broker' && userId) {
+            const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
+            if (brokerScope) {
+              dbQuery = dbQuery.or(brokerScope);
+            }
+          }
           if (query.unassigned) {
             dbQuery = dbQuery.is('list_agent_key', null);
           }
@@ -857,7 +992,7 @@ export class PropertyService {
     }
 
     // Local in-memory filter fallback
-    return this.filterLocalProperties(query, userRole, page, limit);
+    return this.filterLocalProperties(query, userRole, page, limit, userId);
   }
 
   /**
@@ -916,6 +1051,9 @@ export class PropertyService {
     }
     if (query.standardStatus) {
       filtered = filtered.filter((p) => p.standardStatus === query.standardStatus);
+    }
+    if (userRole === 'broker' && userId) {
+      filtered = filtered.filter((p) => this.canBrokerViewProperty(p, userId, []));
     }
     const effectiveAgent = query.agentId || query.list_agent_key || query.listAgentKey;
     if (query.unassigned || query.assignmentStatus === 'UNASSIGNED') {
@@ -1029,6 +1167,13 @@ export class PropertyService {
           else if (query.assignmentStatus === 'REJECTED') dbQuery = dbQuery.eq('standard_status', 'Action Required');
           else if (query.assignmentStatus === 'ACCEPTED') dbQuery = dbQuery.eq('standard_status', 'Active');
           else if (query.assignmentStatus === 'UNASSIGNED') dbQuery = dbQuery.is('list_agent_key', null);
+        }
+        if (userRole === 'broker' && userId) {
+          const brokerSupervisedIds = await this.getSupervisedAgentIds(userId);
+          const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
+          if (brokerScope) {
+            dbQuery = dbQuery.or(brokerScope);
+          }
         }
         if (query.unassigned) dbQuery = dbQuery.is('list_agent_key', null);
         const effectiveAgent = query.agentId || query.list_agent_key || query.listAgentKey;
@@ -1216,6 +1361,13 @@ export class PropertyService {
             }
           }
 
+          if (userRole === 'broker' && userId) {
+            const brokerSupervisedIds = await this.getSupervisedAgentIds(userId);
+            if (!this.canBrokerViewProperty(item, userId, brokerSupervisedIds)) {
+              return null;
+            }
+          }
+
           return this.redactConfidential(item, userRole, userId);
         }
       } catch (err: any) {
@@ -1227,6 +1379,13 @@ export class PropertyService {
       (p) => p.id === id || p.listingId === id || p.listingKey === id
     );
     if (!found) return null;
+
+    if (userRole === 'broker' && userId) {
+      const brokerSupervisedIds = await this.getSupervisedAgentIds(userId);
+      if (!this.canBrokerViewProperty(found, userId, brokerSupervisedIds)) {
+        return null;
+      }
+    }
 
     return this.redactConfidential({ ...found }, userRole, userId);
   }

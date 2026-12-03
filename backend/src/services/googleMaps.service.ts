@@ -137,6 +137,33 @@ export class GoogleMapsService {
     }
   }
 
+  private static estimateCommuteFallback(origin: {
+    latitude: number;
+    longitude: number;
+  }): CommuteEstimate[] {
+    // shortcut: straight-line * 1.25 road factor at 22 km/h Metro Manila avg; upgrade to Routes API when enabled in GCP
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    return PRESET_DESTINATIONS.map((dest) => {
+      const dLat = toRad(dest.lat - origin.latitude);
+      const dLng = toRad(dest.lng - origin.longitude);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(origin.latitude)) * Math.cos(toRad(dest.lat)) * Math.sin(dLng / 2) ** 2;
+      const straightKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const roadKm = Math.max(0.5, Math.round(straightKm * 1.25 * 10) / 10);
+      const durationMin = Math.max(3, Math.round((roadKm / 22) * 60));
+      return {
+        destination: dest.address,
+        destinationName: dest.name,
+        distanceText: `${roadKm.toFixed(1)} km`,
+        distanceMeters: Math.round(roadKm * 1000),
+        durationText: `~${durationMin} mins`,
+        durationSeconds: durationMin * 60,
+        mode: 'driving',
+      };
+    });
+  }
+
   /**
    * Calculate drive-time commute matrix to key luxury commercial hubs
    */
@@ -147,19 +174,7 @@ export class GoogleMapsService {
     const { googleMapsApiKey, isMockMode } = config.integrations;
 
     if (isMockMode || !googleMapsApiKey) {
-      return PRESET_DESTINATIONS.map((dest, i) => {
-        const estDistanceKm = (2.5 + i * 2.8).toFixed(1);
-        const estDurationMin = Math.round(8 + i * 9);
-        return {
-          destination: dest.address,
-          destinationName: dest.name,
-          distanceText: `${estDistanceKm} km`,
-          distanceMeters: Math.round(parseFloat(estDistanceKm) * 1000),
-          durationText: `${estDurationMin} mins`,
-          durationSeconds: estDurationMin * 60,
-          mode: 'driving',
-        };
-      });
+      return this.estimateCommuteFallback(origin);
     }
 
     try {
@@ -177,23 +192,34 @@ export class GoogleMapsService {
         },
       });
 
+      if (response.data?.status !== 'OK') {
+        logger.warn(
+          `[GoogleMapsService] Distance Matrix returned ${response.data?.status}: ${response.data?.error_message || 'no details'}. Using coordinate estimate fallback.`
+        );
+        return this.estimateCommuteFallback(origin);
+      }
+
       const elements = response.data?.rows?.[0]?.elements || [];
+      const fallback = this.estimateCommuteFallback(origin);
 
       return PRESET_DESTINATIONS.map((dest, idx) => {
         const elem = elements[idx] || {};
+        if (elem.status !== 'OK' || !elem.duration?.text) {
+          return fallback[idx];
+        }
         return {
           destination: dest.address,
           destinationName: dest.name,
-          distanceText: elem.distance?.text || 'N/A',
-          distanceMeters: elem.distance?.value || 0,
-          durationText: elem.duration_in_traffic?.text || elem.duration?.text || 'N/A',
-          durationSeconds: elem.duration_in_traffic?.value || elem.duration?.value || 0,
+          distanceText: elem.distance?.text || fallback[idx].distanceText,
+          distanceMeters: elem.distance?.value || fallback[idx].distanceMeters,
+          durationText: elem.duration_in_traffic?.text || elem.duration?.text,
+          durationSeconds: elem.duration_in_traffic?.value || elem.duration?.value || fallback[idx].durationSeconds,
           mode: 'driving',
         };
       });
     } catch (err: any) {
-      logger.error('[GoogleMapsService] Distance Matrix error:', err.message);
-      return [];
+      logger.warn('[GoogleMapsService] Distance Matrix error, using coordinate estimate fallback:', err.message);
+      return this.estimateCommuteFallback(origin);
     }
   }
 
@@ -325,19 +351,19 @@ export class GoogleMapsService {
       travelMode: 'drive' | 'walk';
       lat: number;
       lng: number;
-      source: 'google_places' | 'ai_fallback';
+      source: 'google_places' | 'openstreetmap';
     }>;
     nearbyPins: Array<{ category: string; label: string; lat: number; lng: number }>;
     source: string;
     notice?: string;
   }> {
-    const baseLat = Number(context.latitude);
-    const baseLng = Number(context.longitude);
-    const hasCoords = Number.isFinite(baseLat) && Number.isFinite(baseLng) && (baseLat !== 0 || baseLng !== 0);
+    let baseLat = Number(context.latitude);
+    let baseLng = Number(context.longitude);
+    let hasCoords = Number.isFinite(baseLat) && Number.isFinite(baseLng) && (baseLat !== 0 || baseLng !== 0);
     const { googleMapsApiKey, isMockMode } = config.integrations;
-    const cityLabel = [context.barangay, context.city, context.province, context.region]
-      .filter(Boolean)
-      .join(', ') || 'Metro Manila, Philippines';
+    const locationParts = [context.address, context.barangay, context.city, context.province, context.region]
+      .filter((part) => Boolean(part && String(part).trim()));
+    const cityLabel = locationParts.join(', ') || 'Metro Manila, Philippines';
 
     const emptyResponse = (notice: string) => ({
       highway: '',
@@ -351,8 +377,45 @@ export class GoogleMapsService {
       notice,
     });
 
+    // If no map pin was dropped yet, resolve coordinates via Google Geocoding -> OpenStreetMap Nominatim
+    if (!hasCoords && locationParts.length > 0) {
+      try {
+        const geocoded = await this.geocodeAddress(`${cityLabel}, Philippines`);
+        if (Number.isFinite(geocoded.latitude) && Number.isFinite(geocoded.longitude)) {
+          baseLat = geocoded.latitude;
+          baseLng = geocoded.longitude;
+          hasCoords = true;
+        }
+      } catch {
+        // Fall through to free Nominatim geocoding
+      }
+
+      if (!hasCoords) {
+        try {
+          const nomResp = await axios.get('https://nominatim.openstreetmap.org/search', {
+            params: {
+              q: `${cityLabel}, Philippines`,
+              format: 'json',
+              limit: 1,
+              countrycodes: 'ph',
+            },
+            headers: { 'User-Agent': 'HumanShelterRealty/1.0' },
+            timeout: 8000,
+          });
+          const hit = Array.isArray(nomResp.data) ? nomResp.data[0] : null;
+          if (hit && Number.isFinite(Number(hit.lat)) && Number.isFinite(Number(hit.lon))) {
+            baseLat = Number(hit.lat);
+            baseLng = Number(hit.lon);
+            hasCoords = true;
+          }
+        } catch (nomErr: any) {
+          logger.warn('[GoogleMapsService] Nominatim geocode fallback failed:', nomErr.message);
+        }
+      }
+    }
+
     if (!hasCoords) {
-      return emptyResponse('Drop the property pin on the map first so nearby landmarks can be found around the exact location.');
+      return emptyResponse('Could not locate that address on the map. Drop a property pin or enter a specific city/barangay first.');
     }
 
     const calcDistanceKm = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
@@ -366,19 +429,35 @@ export class GoogleMapsService {
       return Math.round(km * 10) / 10;
     };
 
+    const makeItem = (
+      id: string,
+      name: string,
+      category: string,
+      pLat: number,
+      pLng: number,
+      source: 'google_places' | 'openstreetmap'
+    ) => {
+      const distanceKm = calcDistanceKm(baseLat, baseLng, pLat, pLng);
+      const travelMode: 'drive' | 'walk' = distanceKm <= 0.8 ? 'walk' : 'drive';
+      const roadKm = distanceKm * 1.25;
+      const speedKmh = travelMode === 'walk' ? 4.5 : 22;
+      const travelMins = Math.max(2, Math.round((roadKm / speedKmh) * 60));
+      return {
+        id,
+        name: String(name).trim(),
+        category,
+        distanceKm,
+        travelMins,
+        travelMode,
+        lat: pLat,
+        lng: pLng,
+        source,
+      };
+    };
+
     const buildResponse = (
-      items: Array<{
-        id: string;
-        name: string;
-        category: string;
-        distanceKm: number;
-        travelMins: number;
-        travelMode: 'drive' | 'walk';
-        lat: number;
-        lng: number;
-        source: 'google_places' | 'ai_fallback';
-      }>,
-      source: 'google_places' | 'ai_fallback'
+      items: Array<ReturnType<typeof makeItem>>,
+      source: 'google_places' | 'openstreetmap'
     ) => {
       const firstLabel = (cat: string) => {
         const hit = items.find((item) => item.category === cat);
@@ -404,60 +483,56 @@ export class GoogleMapsService {
       };
     };
 
-    const CATEGORY_QUERIES: Array<{
-      category: string;
-      params: Record<string, string | number>;
-    }> = [
-      { category: 'school', params: { type: 'school', rankby: 'distance' } },
-      { category: 'hospital', params: { type: 'hospital', rankby: 'distance' } },
-      { category: 'mall_grocery', params: { keyword: 'mall OR supermarket OR grocery', rankby: 'distance' } },
-      { category: 'transit_highway', params: { keyword: 'station OR terminal OR highway exit', rankby: 'distance' } },
-      { category: 'workplace_cbd', params: { keyword: 'business park OR corporate center OR IT park', radius: 6000 } },
-      { category: 'park_lifestyle', params: { type: 'park', rankby: 'distance' } },
-    ];
-
-    // 1. Primary: Google Places Nearby Search API
+    // 1. Primary: Google Places API (New) — places.googleapis.com/v1/places:searchNearby
     if (!isMockMode && googleMapsApiKey) {
+      const GOOGLE_NEW_QUERIES: Array<{ category: string; includedTypes: string[]; radius: number }> = [
+        { category: 'school', includedTypes: ['school', 'university'], radius: 4000 },
+        { category: 'hospital', includedTypes: ['hospital'], radius: 5000 },
+        { category: 'mall_grocery', includedTypes: ['shopping_mall', 'supermarket'], radius: 4000 },
+        { category: 'transit_highway', includedTypes: ['transit_station', 'train_station', 'bus_station'], radius: 4000 },
+        { category: 'workplace_cbd', includedTypes: ['corporate_office', 'bank'], radius: 5000 },
+        { category: 'park_lifestyle', includedTypes: ['park'], radius: 4000 },
+      ];
+
       try {
         const results = await Promise.all(
-          CATEGORY_QUERIES.map(async ({ category, params }) => {
-            const response = await axios.get('https://maps.googleapis.com/maps/api/place/nearbysearch/json', {
-              params: {
-                location: `${baseLat},${baseLng}`,
-                ...params,
-                key: googleMapsApiKey,
+          GOOGLE_NEW_QUERIES.map(async ({ category, includedTypes, radius }) => {
+            const response = await axios.post(
+              'https://places.googleapis.com/v1/places:searchNearby',
+              {
+                includedTypes,
+                maxResultCount: 3,
+                rankPreference: 'DISTANCE',
+                locationRestriction: {
+                  circle: {
+                    center: { latitude: baseLat, longitude: baseLng },
+                    radius,
+                  },
+                },
               },
-              timeout: 8000,
-            });
-            const status = response.data?.status;
-            if (status && status !== 'OK' && status !== 'ZERO_RESULTS') {
-              logger.warn(`[GoogleMapsService] Places nearbysearch (${category}) status: ${status}`);
-              return [];
-            }
-            const rawList = Array.isArray(response.data?.results) ? response.data.results : [];
+              {
+                headers: {
+                  'Content-Type': 'application/json',
+                  'X-Goog-Api-Key': googleMapsApiKey,
+                  'X-Goog-FieldMask': 'places.id,places.displayName,places.location',
+                },
+                timeout: 8000,
+              }
+            );
+            const rawList = Array.isArray(response.data?.places) ? response.data.places : [];
             return rawList
-              .filter((place: any) => place?.name && place?.geometry?.location)
+              .filter((p: any) => p?.displayName?.text && p?.location)
               .slice(0, 3)
-              .map((place: any, idx: number) => {
-                const pLat = Number(place.geometry.location.lat);
-                const pLng = Number(place.geometry.location.lng);
-                const distanceKm = calcDistanceKm(baseLat, baseLng, pLat, pLng);
-                const travelMode: 'drive' | 'walk' = distanceKm <= 0.8 ? 'walk' : 'drive';
-                const roadKm = distanceKm * 1.25;
-                const speedKmh = travelMode === 'walk' ? 4.5 : 22;
-                const travelMins = Math.max(2, Math.round((roadKm / speedKmh) * 60));
-                return {
-                  id: place.place_id || `${category}-${idx}-${Date.now()}`,
-                  name: String(place.name).trim(),
+              .map((p: any, idx: number) =>
+                makeItem(
+                  p.id || `gp-${category}-${idx}`,
+                  p.displayName.text,
                   category,
-                  distanceKm,
-                  travelMins,
-                  travelMode,
-                  lat: pLat,
-                  lng: pLng,
-                  source: 'google_places' as const,
-                };
-              });
+                  Number(p.location.latitude),
+                  Number(p.location.longitude),
+                  'google_places'
+                )
+              );
           })
         );
 
@@ -466,84 +541,93 @@ export class GoogleMapsService {
           return buildResponse(googleItems, 'google_places');
         }
       } catch (err: any) {
-        logger.warn('[GoogleMapsService] Google Places nearby lookup failed, trying AI fallback:', err.message);
+        logger.warn('[GoogleMapsService] Google Places (New) unavailable, falling back to OpenStreetMap:', err.message);
       }
     }
 
-    // 2. Fallback: Use AI model when Google Places API has no key or no response
-    const groqKey = config.groqApiKey || (config.xaiApiKey?.startsWith('gsk_') ? config.xaiApiKey : '');
-    if (groqKey) {
+    // 2. Free Verified Fallback: OpenStreetMap Overpass API (real GPS coordinates within 3.5 km)
+    const radiusMeters = 3500;
+    const overpassQuery = `[out:json][timeout:12];
+(
+  nwr["amenity"~"^(school|college|university|hospital|clinic|bus_station)$"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+  nwr["shop"~"^(mall|supermarket|department_store)$"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+  nwr["railway"~"^(station|halt|subway_entrance)$"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+  nwr["highway"="motorway_junction"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+  nwr["office"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+  nwr["leisure"~"^(park|garden|playground)$"]["name"](around:${radiusMeters},${baseLat},${baseLng});
+);
+out center 120;`;
+
+    const classifyOsmElement = (tags: Record<string, string>): string | null => {
+      if (['school', 'college', 'university'].includes(tags.amenity)) return 'school';
+      if (['hospital', 'clinic'].includes(tags.amenity)) return 'hospital';
+      if (['mall', 'supermarket', 'department_store'].includes(tags.shop)) return 'mall_grocery';
+      if (
+        tags.amenity === 'bus_station' ||
+        ['station', 'halt', 'subway_entrance'].includes(tags.railway) ||
+        tags.highway === 'motorway_junction'
+      ) {
+        return 'transit_highway';
+      }
+      if (tags.office) return 'workplace_cbd';
+      if (['park', 'garden', 'playground'].includes(tags.leisure)) return 'park_lifestyle';
+      return null;
+    };
+
+    const overpassEndpoints = [
+      'https://overpass-api.de/api/interpreter',
+      'https://overpass.kumi.systems/api/interpreter',
+    ];
+
+    for (const endpoint of overpassEndpoints) {
       try {
-        const prompt = `Given this Philippine property location: "${context.address || ''} ${cityLabel}" (lat: ${baseLat}, lng: ${baseLng}), find real nearby landmarks from public map knowledge across these categories: "school", "hospital", "mall_grocery", "transit_highway", "workplace_cbd", "park_lifestyle".
-Return strictly valid JSON with a single key "items": an array of up to 2 real places per category, each object having:
-{ "name": string, "category": "school"|"hospital"|"mall_grocery"|"transit_highway"|"workplace_cbd"|"park_lifestyle", "lat": number, "lng": number }.
-Use accurate coordinates near (${baseLat}, ${baseLng}).`;
-
-        const aiResp = await axios.post(
-          'https://api.groq.com/openai/v1/chat/completions',
-          {
-            model: config.aiModel || 'openai/gpt-oss-120b',
-            temperature: 0.2,
-            response_format: { type: 'json_object' },
-            messages: [
-              { role: 'system', content: 'You are a Philippine real estate location assistant. Return only valid JSON.' },
-              { role: 'user', content: prompt },
-            ],
+        const resp = await axios.post(endpoint, `data=${encodeURIComponent(overpassQuery)}`, {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'HumanShelterRealty/1.0',
           },
-          {
-            headers: {
-              Authorization: `Bearer ${groqKey}`,
-              'Content-Type': 'application/json',
-            },
-            timeout: 10000,
-          }
-        );
+          timeout: 12000,
+        });
 
-        const rawJson = aiResp.data?.choices?.[0]?.message?.content;
-        if (rawJson) {
-          const parsed = JSON.parse(rawJson);
-          const validCategories = new Set([
-            'school',
-            'hospital',
-            'mall_grocery',
-            'transit_highway',
-            'workplace_cbd',
-            'park_lifestyle',
-          ]);
-          const aiList = Array.isArray(parsed?.items) ? parsed.items : [];
-          const aiItems = aiList
-            .filter((p: any) => p?.name && validCategories.has(p.category) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)))
-            .map((p: any, idx: number) => {
-              const pLat = Number(p.lat);
-              const pLng = Number(p.lng);
-              const distanceKm = calcDistanceKm(baseLat, baseLng, pLat, pLng);
-              const travelMode: 'drive' | 'walk' = distanceKm <= 0.8 ? 'walk' : 'drive';
-              const roadKm = distanceKm * 1.25;
-              const speedKmh = travelMode === 'walk' ? 4.5 : 22;
-              const travelMins = Math.max(2, Math.round((roadKm / speedKmh) * 60));
-              return {
-                id: `ai-${p.category}-${idx}-${Date.now()}`,
-                name: String(p.name).trim(),
-                category: String(p.category),
-                distanceKm,
-                travelMins,
-                travelMode,
-                lat: pLat,
-                lng: pLng,
-                source: 'ai_fallback' as const,
-              };
-            });
+        const elements = Array.isArray(resp.data?.elements) ? resp.data.elements : [];
+        const byCategory = new Map<string, Array<ReturnType<typeof makeItem>>>();
+        const seenNames = new Set<string>();
 
-          if (aiItems.length > 0) {
-            return buildResponse(aiItems, 'ai_fallback');
-          }
+        for (const el of elements) {
+          const tags = el?.tags || {};
+          const name = String(tags.name || '').trim();
+          if (!name) continue;
+          const category = classifyOsmElement(tags);
+          if (!category) continue;
+          const pLat = Number(el.lat ?? el.center?.lat);
+          const pLng = Number(el.lon ?? el.center?.lon);
+          if (!Number.isFinite(pLat) || !Number.isFinite(pLng)) continue;
+
+          const dedupeKey = `${category}::${name.toLowerCase()}`;
+          if (seenNames.has(dedupeKey)) continue;
+          seenNames.add(dedupeKey);
+
+          const item = makeItem(`osm-${el.type}-${el.id}`, name, category, pLat, pLng, 'openstreetmap');
+          const list = byCategory.get(category) || [];
+          list.push(item);
+          byCategory.set(category, list);
         }
-      } catch (aiErr: any) {
-        logger.warn('[GoogleMapsService] AI nearby fallback failed:', aiErr.message);
+
+        const osmItems: Array<ReturnType<typeof makeItem>> = [];
+        for (const list of byCategory.values()) {
+          list.sort((a, b) => a.distanceKm - b.distanceKm);
+          osmItems.push(...list.slice(0, 3));
+        }
+
+        if (osmItems.length > 0) {
+          return buildResponse(osmItems, 'openstreetmap');
+        }
+      } catch (osmErr: any) {
+        logger.warn(`[GoogleMapsService] Overpass lookup failed on ${endpoint}:`, osmErr.message);
       }
     }
 
-    return emptyResponse('Google Places and AI lookup are unavailable right now. Add nearby places manually with the pin picker.');
+    return emptyResponse('No verified nearby landmarks were found in this area. Use Add Place to drop custom pins.');
   }
 }
 

@@ -12,8 +12,8 @@ import type { ApiResponse } from '../types/api';
 export class AuthController {
   /**
    * POST /api/auth/identify
-   * Smart email-first lookup: determines whether an email belongs to an existing account,
-   * a pending broker agent invitation, or a brand-new user.
+   * Neutral email normalization check (does not reveal whether an email is already registered or invited
+   * to prevent account and invitation enumeration).
    */
   public static async identifyEmail(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
@@ -28,49 +28,9 @@ export class AuthController {
         return;
       }
 
-      // 1. Check existing account in Supabase profiles (or known dev demo accounts)
-      if (isSupabaseConfigured) {
-        const { data: existingProfile } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .ilike('email', normalizedEmail)
-          .maybeSingle();
-
-        if (existingProfile) {
-          res.status(200).json({
-            success: true,
-            data: { status: 'existing', email: normalizedEmail },
-            timestamp: new Date().toISOString(),
-          });
-          return;
-        }
-      } else {
-        const devExistingEmails = ['agent@pt.com', 'broker@pt.com', 'admin@pt.com', 'client@pt.com'];
-        if (devExistingEmails.includes(normalizedEmail)) {
-          res.status(200).json({
-            success: true,
-            data: { status: 'existing', email: normalizedEmail },
-            timestamp: new Date().toISOString(),
-          });
-          return;
-        }
-      }
-
-      // 2. Check for an active pending broker invitation for this email (never expose raw token)
-      const activeInvite = await InvitationService.findActiveByEmail(normalizedEmail);
-      if (activeInvite) {
-        res.status(200).json({
-          success: true,
-          data: { status: 'invited_agent', email: normalizedEmail },
-          timestamp: new Date().toISOString(),
-        });
-        return;
-      }
-
-      // 3. Brand-new client email
       res.status(200).json({
         success: true,
-        data: { status: 'new', email: normalizedEmail },
+        data: { status: 'ok', email: normalizedEmail },
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
@@ -118,7 +78,8 @@ export class AuthController {
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(401).json({
+      const isSuspended = String(err?.message || '').toLowerCase().includes('suspended');
+      res.status(isSuspended ? 403 : 401).json({
         success: false,
         error: err.message || 'Google authentication failed.',
         timestamp: new Date().toISOString(),
@@ -154,7 +115,8 @@ export class AuthController {
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(401).json({
+      const isSuspended = String(err?.message || '').toLowerCase().includes('suspended');
+      res.status(isSuspended ? 403 : 401).json({
         success: false,
         error: err.message || 'Invalid credentials.',
         timestamp: new Date().toISOString(),
@@ -235,18 +197,29 @@ export class AuthController {
         return;
       }
 
-      // Check for existing profile if Supabase is active
+      const normalizedEmail = email.trim().toLowerCase();
+
+      // Return a neutral 200 response for existing accounts or pending broker invitations
+      // so this endpoint cannot be used to enumerate registered emails.
       if (isSupabaseConfigured) {
         const { data: existing } = await supabaseAdmin
           .from('profiles')
           .select('id, email')
-          .eq('email', email.trim().toLowerCase())
+          .ilike('email', normalizedEmail)
           .maybeSingle();
 
-        if (existing) {
-          res.status(409).json({
-            success: false,
-            error: 'An account with this email address already exists. Please sign in.',
+        const activeInvite = existing ? null : await InvitationService.findActiveByEmail(normalizedEmail);
+
+        if (existing || activeInvite) {
+          res.status(200).json({
+            success: true,
+            data: {
+              email: normalizedEmail,
+              phone: phone ? String(phone).trim() : undefined,
+              channel: channel === 'phone' ? 'phone' : 'email',
+              cooldownSeconds: 60,
+            },
+            message: 'If this email is eligible for a new account, we sent a 6-digit verification code.',
             timestamp: new Date().toISOString(),
           });
           return;
@@ -285,6 +258,139 @@ export class AuthController {
   }
 
   /**
+   * Shared helper: creates or finalizes a verified client account in Supabase + profiles
+   * without ever overwriting an existing user's password or demoting a non-client role.
+   */
+  private static async provisionVerifiedClientAccount(params: {
+    email: string;
+    password: string;
+    fullName: string;
+    phone?: string;
+    avatarDataUrl?: string;
+    supabaseUserId?: string;
+    req: Request;
+  }): Promise<any> {
+    const normalizedEmail = params.email.trim().toLowerCase();
+    const { password, fullName, phone, avatarDataUrl, supabaseUserId, req } = params;
+
+    let authData: any = null;
+    if (isSupabaseConfigured) {
+      // Never overwrite an already-registered account or demote an existing staff role
+      const { data: existingProfile } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, phone, verification_status')
+        .ilike('email', normalizedEmail)
+        .maybeSingle();
+
+      if (existingProfile) {
+        const isExistingDifferentUser = !supabaseUserId || existingProfile.id !== supabaseUserId;
+        const isStaffRole = existingProfile.role && existingProfile.role !== 'client';
+        const isAlreadyCompletedClient =
+          Boolean(existingProfile.phone) &&
+          String(existingProfile.verification_status || '').toUpperCase() === 'VERIFIED';
+
+        if (isExistingDifferentUser || isStaffRole || isAlreadyCompletedClient) {
+          const conflictErr: any = new Error(
+            'An account with this email address already exists. Please sign in.'
+          );
+          conflictErr.statusCode = 409;
+          throw conflictErr;
+        }
+      }
+
+      let userId: string | null = supabaseUserId || null;
+      if (userId) {
+        const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+          password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: fullName,
+            role: 'client',
+            ...(avatarDataUrl ? { avatar_url: avatarDataUrl } : {}),
+          },
+        });
+        if (updateErr) {
+          throw new Error(updateErr.message || 'Unable to finalize account.');
+        }
+      } else {
+        const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+          email: normalizedEmail,
+          password,
+          email_confirm: true,
+          user_metadata: {
+            full_name: fullName,
+            role: 'client',
+            ...(avatarDataUrl ? { avatar_url: avatarDataUrl } : {}),
+          },
+        });
+        if (createData?.user) {
+          userId = createData.user.id;
+        } else if (createErr) {
+          const msg = String(createErr.message || '').toLowerCase();
+          if (msg.includes('already') || msg.includes('registered') || msg.includes('exists')) {
+            const conflictErr: any = new Error(
+              'An account with this email address already exists. Please sign in.'
+            );
+            conflictErr.statusCode = 409;
+            throw conflictErr;
+          }
+          throw createErr;
+        }
+      }
+
+      if (userId) {
+        const profilePayload: Record<string, any> = {
+          id: userId,
+          email: normalizedEmail,
+          full_name: fullName,
+          role: 'client',
+          verification_status: 'VERIFIED',
+          updated_at: new Date().toISOString(),
+        };
+        if (phone) profilePayload.phone = phone;
+        if (avatarDataUrl) profilePayload.avatar_url = avatarDataUrl;
+
+        const { error: upsertErr } = await supabaseAdmin.from('profiles').upsert(profilePayload);
+        if (upsertErr) {
+          throw new Error(upsertErr.message || 'Unable to save user profile.');
+        }
+
+        authData = await AuthService.signIn(normalizedEmail, password, {
+          userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
+          ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
+        });
+      }
+    } else {
+      authData = await AuthService.signUp(normalizedEmail, password, {
+        fullName,
+        role: 'client',
+      });
+    }
+
+    if (authData?.user) {
+      authData.user = {
+        ...authData.user,
+        fullName: authData.user.fullName || fullName,
+        ...(phone ? { phone: authData.user.phone || phone } : {}),
+        ...(avatarDataUrl ? { avatarUrl: avatarDataUrl } : {}),
+      };
+    }
+
+    if (authData?.token && authData?.user?.id) {
+      SessionService.createSession({
+        sessionId: authData.token,
+        token: authData.token,
+        userId: authData.user.id,
+        role: authData.user.role || 'client',
+        userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
+        ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
+      });
+    }
+
+    return authData;
+  }
+
+  /**
    * POST /api/auth/register-otp/verify
    * Verifies the 6-digit OTP, creates the account, and returns authenticated tokens.
    */
@@ -315,97 +421,14 @@ export class AuthController {
         return;
       }
 
-      // Complete user registration with verified email flag
-      let authData: any = null;
-      if (isSupabaseConfigured) {
-        let userId: string | null = verifyResult.supabaseUserId || null;
-        try {
-          if (userId) {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-              password: finalPassword,
-              email_confirm: true,
-              user_metadata: {
-                full_name: finalFullName,
-                role: 'client',
-              },
-            });
-          } else {
-            const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-              email,
-              password: finalPassword,
-              email_confirm: true,
-              user_metadata: {
-                full_name: finalFullName,
-                role: 'client',
-              },
-            });
-            if (createData?.user) {
-              userId = createData.user.id;
-            } else if (createErr) {
-              // If already exists in auth, look up id via indexed profiles table
-              const { data: foundProfile } = await supabaseAdmin
-                .from('profiles')
-                .select('id')
-                .ilike('email', email)
-                .maybeSingle();
-              if (foundProfile?.id) {
-                userId = foundProfile.id;
-                await supabaseAdmin.auth.admin.updateUserById(foundProfile.id, {
-                  password: finalPassword,
-                  email_confirm: true,
-                });
-              } else {
-                throw createErr;
-              }
-            }
-          }
-        } catch {
-          // Fall back to standard sign up
-          authData = await AuthService.signUp(email, finalPassword, {
-            fullName: finalFullName,
-            role: 'client',
-          });
-          userId = authData?.user?.id;
-        }
-
-        // Upsert verified profile in PostgreSQL profiles table
-        if (userId) {
-          const profilePayload: Record<string, any> = {
-            id: userId,
-            email,
-            full_name: finalFullName,
-            role: 'client',
-            verification_status: 'VERIFIED',
-            updated_at: new Date().toISOString(),
-          };
-          if (finalPhone) profilePayload.phone = finalPhone;
-
-          await supabaseAdmin.from('profiles').upsert(profilePayload);
-
-          // Authenticate and obtain live JWT session
-          authData = await AuthService.signIn(email, finalPassword, {
-            userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
-            ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
-          });
-        }
-      } else {
-        authData = await AuthService.signUp(email, finalPassword, {
-          fullName: finalFullName,
-          role: 'client',
-        });
-      }
-
-      // Create active session in SessionService (deduplicates if signIn already created it)
-      if (authData?.token && authData?.user?.id) {
-        SessionService.createSession({
-          sessionId: authData.token,
-          token: authData.token,
-          userId: authData.user.id,
-          role: authData.user.role || 'client',
-          userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
-          ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
-        });
-      }
+      const authData = await AuthController.provisionVerifiedClientAccount({
+        email,
+        password: finalPassword,
+        fullName: finalFullName,
+        phone: finalPhone,
+        supabaseUserId: verifyResult.supabaseUserId,
+        req,
+      });
 
       res.status(201).json({
         success: true,
@@ -414,7 +437,7 @@ export class AuthController {
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(400).json({
+      res.status(err?.statusCode || 400).json({
         success: false,
         error: err.message || 'OTP verification failed.',
         timestamp: new Date().toISOString(),
@@ -461,16 +484,16 @@ export class AuthController {
 
   /**
    * POST /api/auth/register-otp/complete
-   * Consumes the verified-email ticket, creates the client account, and returns live tokens.
+   * Validates the verified-email ticket, creates the client account, clears the ticket on success, and returns live tokens.
    */
   public static async completeRegistration(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
       const { email, verificationToken, phone, fullName, password, avatarDataUrl } = req.body;
       const normalizedEmail = String(email || '').trim().toLowerCase();
 
-      const ticketCheck = OtpService.consumeVerificationTicket(normalizedEmail, verificationToken);
+      const ticketCheck = OtpService.validateVerificationTicket(normalizedEmail, verificationToken);
       if (!ticketCheck.valid) {
-        res.status(ticketCheck.expired ? 401 : 400).json({
+        res.status(ticketCheck.expired ? 410 : 400).json({
           success: false,
           error: ticketCheck.reason || 'Email verification expired. Please request a new code.',
           data: ticketCheck.expired ? { code: 'VERIFICATION_EXPIRED' } : undefined,
@@ -479,106 +502,17 @@ export class AuthController {
         return;
       }
 
-      const finalFullName = String(fullName || '').trim();
-      const finalPhone = String(phone || '').trim();
+      const authData = await AuthController.provisionVerifiedClientAccount({
+        email: normalizedEmail,
+        password,
+        fullName: String(fullName || '').trim(),
+        phone: String(phone || '').trim(),
+        avatarDataUrl,
+        supabaseUserId: ticketCheck.supabaseUserId,
+        req,
+      });
 
-      let authData: any = null;
-      if (isSupabaseConfigured) {
-        let userId: string | null = ticketCheck.supabaseUserId || null;
-        try {
-          if (userId) {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-              password,
-              email_confirm: true,
-              user_metadata: {
-                full_name: finalFullName,
-                role: 'client',
-                ...(avatarDataUrl ? { avatar_url: avatarDataUrl } : {}),
-              },
-            });
-          } else {
-            const { data: createData, error: createErr } = await supabaseAdmin.auth.admin.createUser({
-              email: normalizedEmail,
-              password,
-              email_confirm: true,
-              user_metadata: {
-                full_name: finalFullName,
-                role: 'client',
-                ...(avatarDataUrl ? { avatar_url: avatarDataUrl } : {}),
-              },
-            });
-            if (createData?.user) {
-              userId = createData.user.id;
-            } else if (createErr) {
-              const { data: foundProfile } = await supabaseAdmin
-                .from('profiles')
-                .select('id')
-                .ilike('email', normalizedEmail)
-                .maybeSingle();
-              if (foundProfile?.id) {
-                userId = foundProfile.id;
-                await supabaseAdmin.auth.admin.updateUserById(foundProfile.id, {
-                  password,
-                  email_confirm: true,
-                });
-              } else {
-                throw createErr;
-              }
-            }
-          }
-        } catch {
-          authData = await AuthService.signUp(normalizedEmail, password, {
-            fullName: finalFullName,
-            role: 'client',
-          });
-          userId = authData?.user?.id;
-        }
-
-        if (userId) {
-          const profilePayload: Record<string, any> = {
-            id: userId,
-            email: normalizedEmail,
-            full_name: finalFullName,
-            role: 'client',
-            verification_status: 'VERIFIED',
-            updated_at: new Date().toISOString(),
-          };
-          if (finalPhone) profilePayload.phone = finalPhone;
-          if (avatarDataUrl) profilePayload.avatar_url = avatarDataUrl;
-
-          await supabaseAdmin.from('profiles').upsert(profilePayload);
-
-          authData = await AuthService.signIn(normalizedEmail, password, {
-            userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
-            ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
-          });
-        }
-      } else {
-        authData = await AuthService.signUp(normalizedEmail, password, {
-          fullName: finalFullName,
-          role: 'client',
-        });
-      }
-
-      if (authData?.user) {
-        authData.user = {
-          ...authData.user,
-          fullName: authData.user.fullName || finalFullName,
-          phone: authData.user.phone || finalPhone,
-          ...(avatarDataUrl ? { avatarUrl: avatarDataUrl } : {}),
-        };
-      }
-
-      if (authData?.token && authData?.user?.id) {
-        SessionService.createSession({
-          sessionId: authData.token,
-          token: authData.token,
-          userId: authData.user.id,
-          role: authData.user.role || 'client',
-          userAgent: (req.headers['user-agent'] as string) || 'Unknown Device',
-          ipAddress: req.ip || (req.headers['x-forwarded-for'] as string) || 'Unavailable',
-        });
-      }
+      OtpService.clearVerificationTicket(normalizedEmail);
 
       res.status(201).json({
         success: true,
@@ -587,7 +521,7 @@ export class AuthController {
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(400).json({
+      res.status(err?.statusCode || 400).json({
         success: false,
         error: err.message || 'Unable to create your account right now. Please try again.',
         timestamp: new Date().toISOString(),

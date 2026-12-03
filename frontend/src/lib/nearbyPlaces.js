@@ -1,13 +1,62 @@
 export const MAX_PLACES_PER_CATEGORY = 3;
 
 export const NEARBY_CATEGORIES = [
-  { value: 'school', label: 'School', groupLabel: 'Schools' },
-  { value: 'hospital', label: 'Hospital', groupLabel: 'Hospitals' },
-  { value: 'mall_grocery', label: 'Mall & Grocery', groupLabel: 'Malls & Groceries' },
-  { value: 'transit_highway', label: 'Transit & Highway', groupLabel: 'Transit & Highways' },
-  { value: 'workplace_cbd', label: 'Workplace & CBD', groupLabel: 'Workplaces & CBDs' },
-  { value: 'park_lifestyle', label: 'Park & Lifestyle', groupLabel: 'Parks & Lifestyle' },
-  { value: 'custom', label: 'Custom', groupLabel: 'Other Landmarks' },
+  {
+    value: 'school',
+    label: 'School',
+    groupLabel: 'Schools',
+    pinColor: '#1D4ED8',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    example: 'e.g. De La Salle Santiago Zobel',
+  },
+  {
+    value: 'hospital',
+    label: 'Hospital',
+    groupLabel: 'Hospitals',
+    pinColor: '#DC2626',
+    badgeClass: 'bg-red-50 text-red-600 border-red-200',
+    example: 'e.g. Asian Hospital and Medical Center',
+  },
+  {
+    value: 'mall_grocery',
+    label: 'Mall & Grocery',
+    groupLabel: 'Malls & Groceries',
+    pinColor: '#D97706',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    example: 'e.g. Alabang Town Center',
+  },
+  {
+    value: 'transit_highway',
+    label: 'Transit & Highway',
+    groupLabel: 'Transit & Highways',
+    pinColor: '#0F766E',
+    badgeClass: 'bg-teal-50 text-teal-700 border-teal-200',
+    example: 'e.g. SLEX Alabang Exit / MRT Ayala',
+  },
+  {
+    value: 'workplace_cbd',
+    label: 'Workplace & CBD',
+    groupLabel: 'Workplaces & CBDs',
+    pinColor: '#475569',
+    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+    example: 'e.g. Filinvest Corporate City / BGC',
+  },
+  {
+    value: 'park_lifestyle',
+    label: 'Park & Lifestyle',
+    groupLabel: 'Parks & Lifestyle',
+    pinColor: '#15803D',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    example: 'e.g. Ayala Triangle Gardens',
+  },
+  {
+    value: 'custom',
+    label: 'Custom',
+    groupLabel: 'Other Landmarks',
+    pinColor: '#FF8559',
+    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+    example: 'e.g. St. James Parish / Village Gate',
+  },
 ];
 
 export function getNearbyCategoryMeta(category) {
@@ -84,7 +133,7 @@ export function normalizeNearbyPlaceItems(rawItems) {
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,
       source:
-        item.source === 'google_places' || item.source === 'ai_fallback'
+        item.source === 'google_places' || item.source === 'openstreetmap'
           ? item.source
           : 'manual',
     });

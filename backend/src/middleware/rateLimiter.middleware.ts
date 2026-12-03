@@ -22,6 +22,27 @@ export const authRateLimiter = rateLimit({
 });
 
 /**
+ * Rate Limiter for Multi-Step Registration & Email Identify Endpoints
+ * Gives enough room for the 4-step sign-up flow and shared Wi-Fi networks
+ * without loosening brute-force protection on /login or /forgot-password.
+ */
+export const registrationRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: process.env.NODE_ENV === 'production' ? 30 : 1000,
+  skip: (req) => process.env.NODE_ENV !== 'production' && (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1'),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    const payload: ApiResponse = {
+      success: false,
+      error: 'Too many registration requests. Please try again after 15 minutes.',
+      timestamp: new Date().toISOString(),
+    };
+    res.status(429).json(payload);
+  },
+});
+
+/**
  * Strict Rate Limiter for File and Document Upload Endpoints
  * Prevents storage exhaustion and DoS via unbounded multipart uploads.
  */

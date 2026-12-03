@@ -12,11 +12,11 @@ import {
   Compass,
   Sparkles,
   Loader2,
-  Route,
+  TrainFront,
   GraduationCap,
-  Cross,
+  Hospital,
   ShoppingBag,
-  Briefcase,
+  Building2,
   Trees,
   Plus,
   Pencil,
@@ -51,10 +51,10 @@ import { isStrataFamily } from './propertyTypeConfig';
 
 const CATEGORY_ICONS = {
   school: GraduationCap,
-  hospital: Cross,
+  hospital: Hospital,
   mall_grocery: ShoppingBag,
-  transit_highway: Route,
-  workplace_cbd: Briefcase,
+  transit_highway: TrainFront,
+  workplace_cbd: Building2,
   park_lifestyle: Trees,
   custom: MapPin,
 };
@@ -69,7 +69,7 @@ const SHOW_ON_MAP_OPTIONS = [
   {
     value: 'General Area Only',
     label: 'Neighborhood Only (Hide Street)',
-    effect: 'Hides the street address on the public listing and shows only the barangay, city, and approximate area.',
+    effect: 'Hides the actual street address from buyers and guests (visible only to brokers and agents); public visitors see only the barangay, city, and approximate area.',
   },
 ];
 
@@ -573,8 +573,15 @@ export default function ListingStepLocation({
                 return (
                   <div key={group.value} className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                        <GroupIcon className="size-3.5 text-primary" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        <span
+                          className={cn(
+                            'size-6 rounded-md border inline-flex items-center justify-center shrink-0',
+                            group.badgeClass
+                          )}
+                        >
+                          <GroupIcon className="size-3.5" aria-hidden="true" />
+                        </span>
                         {group.groupLabel}
                       </span>
                       <span className="text-xs text-on-surface-variant tabular-nums">

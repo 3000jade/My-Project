@@ -51,16 +51,20 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  const applyAuthenticatedUser = (authData) => {
+    if (user && authData?.user && user.id !== authData.user.id) {
+      sessionCoordinator.broadcastSessionEvent('ACCOUNT_SWITCH', { user: authData.user });
+    }
+    setUser(authData?.user || null);
+    setIdleWarning(false);
+    return authData;
+  };
+
   const loginWithCredentials = async (email, password, rememberMe) => {
     setError(null);
     try {
       const authData = await authService.loginWithCredentials(email, password, rememberMe);
-      if (user && authData.user && user.id !== authData.user.id) {
-        sessionCoordinator.broadcastSessionEvent('ACCOUNT_SWITCH', { user: authData.user });
-      }
-      setUser(authData.user);
-      setIdleWarning(false);
-      return authData;
+      return applyAuthenticatedUser(authData);
     } catch (err) {
       setError(err?.message || 'Sign-in failed');
       throw err;
@@ -70,8 +74,7 @@ export function AuthProvider({ children }) {
   const registerUser = async (payload) => {
     setError(null);
     const authData = await authService.registerUser(payload);
-    setUser(authData.user);
-    return authData;
+    return applyAuthenticatedUser(authData);
   };
 
   const logout = async () => {
@@ -106,23 +109,18 @@ export function AuthProvider({ children }) {
   const verifyRegistrationOtp = async (payload) => {
     setError(null);
     const authData = await authService.verifyRegistrationOtp(payload);
-    setUser(authData.user);
-    setIdleWarning(false);
-    return authData;
+    return applyAuthenticatedUser(authData);
   };
   const completeRegistration = async (payload) => {
     setError(null);
     const authData = await authService.completeRegistration(payload);
-    setUser(authData.user);
-    setIdleWarning(false);
-    return authData;
+    return applyAuthenticatedUser(authData);
   };
   const googleLogin = async (idToken, role = 'client') => {
     setError(null);
     try {
       const authData = await authService.googleLogin(idToken, role);
-      setUser(authData.user);
-      return authData;
+      return applyAuthenticatedUser(authData);
     } catch (err) {
       setError(err?.message || 'Google sign-in failed');
       throw err;

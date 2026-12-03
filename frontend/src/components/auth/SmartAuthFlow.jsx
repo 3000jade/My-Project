@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
@@ -18,7 +18,10 @@ import GoogleAuthButton from './smart-auth/GoogleAuthButton';
 import {
   classifyLoginError,
   clearRememberedEmail,
+  formatAuthError,
   getRememberedEmail,
+  resolveAuthRedirect,
+  safeDecodeReturnUrl,
   saveRememberedEmail,
   suggestEmailCorrection,
 } from './smart-auth/smartAuthHelpers';
@@ -69,7 +72,7 @@ const INPUT_GROUP_ERROR_CLASS =
 export default function SmartAuthFlow() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, googleLogin } = useAuth();
+  const { user, loading, login, googleLogin } = useAuth();
 
   const [emailInput, setEmailInput] = useState(() => getRememberedEmail());
   const [password, setPassword] = useState('');
@@ -87,14 +90,7 @@ export default function SmartAuthFlow() {
     const searchParams = new URLSearchParams(rawSearch);
     const reason = searchParams.get('reason') || location.state?.reason;
     const returnUrlParam = searchParams.get('returnUrl') || location.state?.from?.pathname;
-    const validated = returnUrlParam
-      ? sessionCoordinator.validateReturnTo(decodeURIComponent(returnUrlParam))
-      : null;
-
-    const safeReturn =
-      validated && validated !== '/' && validated !== '/login' && validated !== '/register'
-        ? validated
-        : null;
+    const safeReturn = safeDecodeReturnUrl(returnUrlParam, sessionCoordinator.validateReturnTo);
 
     return { authReason: reason, validReturn: safeReturn };
   }, [location.search, location.state]);
@@ -124,31 +120,14 @@ export default function SmartAuthFlow() {
   };
 
   const completeAuthRedirect = (role) => {
-    const userRole = role || 'client';
-
-    if (validReturn) {
-      const isRoleAllowed =
-        userRole === 'admin' ||
-        (userRole === 'agent' && validReturn.startsWith('/agent')) ||
-        (userRole === 'broker' && validReturn.startsWith('/broker')) ||
-        (userRole === 'client' && validReturn.startsWith('/client'));
-
-      if (isRoleAllowed) {
-        navigate(validReturn);
-        return;
-      }
-    }
-
-    if (userRole === 'admin') {
-      navigate('/admin/cms');
-    } else if (userRole === 'agent') {
-      navigate('/agent/dashboard');
-    } else if (userRole === 'broker') {
-      navigate('/broker/dashboard');
-    } else {
-      navigate('/client/dashboard');
-    }
+    navigate(resolveAuthRedirect(role, validReturn));
   };
+
+  useEffect(() => {
+    if (!loading && user && !loginSuccess) {
+      navigate(resolveAuthRedirect(user.role, validReturn), { replace: true });
+    }
+  }, [loading, user, loginSuccess, validReturn, navigate]);
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
@@ -240,11 +219,15 @@ export default function SmartAuthFlow() {
       }
       completeAuthRedirect(authData?.user?.role);
     } catch (err) {
+      const classified = classifyLoginError(err);
+      const isSpecific = ['network', 'rate_limit', 'suspended', 'server'].includes(classified.kind);
       setAuthFeedback({
         kind: 'error',
         variant: 'destructive',
-        title: 'Google sign-in failed',
-        message: err?.message || 'Google sign-in did not go through. Please try again.',
+        title: isSpecific ? classified.title : 'Google sign-in failed',
+        message: isSpecific
+          ? classified.message
+          : formatAuthError(err, 'Google sign-in did not go through. Please try again.'),
       });
     } finally {
       setIsSubmitting(false);
@@ -390,13 +373,14 @@ export default function SmartAuthFlow() {
                           autoFocus
                           disabled={isSubmitting || loginSuccess}
                           aria-invalid={Boolean(fieldErrors.email)}
+                          aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                           value={emailInput}
                           onChange={(e) => {
                             setEmailInput(e.target.value);
                             if (fieldErrors.email) {
                               setFieldErrors((prev) => ({ ...prev, email: '' }));
                             }
-                            if (authFeedback && authFeedback.kind !== 'locked') {
+                            if (authFeedback) {
                               setAuthFeedback(null);
                             }
                           }}
@@ -404,6 +388,11 @@ export default function SmartAuthFlow() {
                           className={`${INPUT_CLASS} ${fieldErrors.email ? INPUT_ERROR_CLASS : ''}`}
                           required
                         />
+                        {fieldErrors.email && (
+                          <p id="login-email-error" className="text-xs font-medium text-red-600">
+                            {fieldErrors.email}
+                          </p>
+                        )}
 
                         <AnimatePresence>
                           {emailSuggestion && (
@@ -477,13 +466,14 @@ export default function SmartAuthFlow() {
                             autoComplete="current-password"
                             disabled={isSubmitting || loginSuccess}
                             aria-invalid={Boolean(fieldErrors.password)}
+                            aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                             value={password}
                             onChange={(e) => {
                               setPassword(e.target.value);
                               if (fieldErrors.password) {
                                 setFieldErrors((prev) => ({ ...prev, password: '' }));
                               }
-                              if (authFeedback && authFeedback.kind !== 'locked') {
+                              if (authFeedback) {
                                 setAuthFeedback(null);
                               }
                             }}
@@ -507,6 +497,11 @@ export default function SmartAuthFlow() {
                             </InputGroupButton>
                           </InputGroupAddon>
                         </InputGroup>
+                        {fieldErrors.password && (
+                          <p id="login-password-error" className="text-xs font-medium text-red-600">
+                            {fieldErrors.password}
+                          </p>
+                        )}
                       </Field>
                     </FieldGroup>
 
@@ -565,7 +560,14 @@ export default function SmartAuthFlow() {
                     onFallbackClick={
                       import.meta.env.DEV
                         ? () => handleGoogleSuccess({ credential: 'mock-google-token-client' })
-                        : undefined
+                        : () =>
+                            setAuthFeedback({
+                              kind: 'error',
+                              variant: 'destructive',
+                              title: 'Google sign-in unavailable',
+                              message:
+                                'Google Sign-In is currently unavailable. Please sign in with your email.',
+                            })
                     }
                   />
 

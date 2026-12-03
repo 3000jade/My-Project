@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
 import sessionCoordinator from '../../services/sessionCoordinator';
@@ -13,6 +14,8 @@ import SessionTimeoutModal from './SessionTimeoutModal';
  */
 export default function SessionWatcher() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(120);
@@ -127,10 +130,23 @@ export default function SessionWatcher() {
       const remainingSeconds = maxIdleSeconds - elapsedSeconds;
 
       if (remainingSeconds <= 0) {
-        // Inactivity ceiling reached - log out immediately
+        // Inactivity ceiling reached - log out immediately and show session_expired banner on login
         isLoggingOutRef.current = true;
         setIsModalOpen(false);
-        logout();
+        const currentPath = location.pathname + location.search;
+        const isProtectedPath =
+          location.pathname.startsWith('/agent') ||
+          location.pathname.startsWith('/broker') ||
+          location.pathname.startsWith('/client') ||
+          location.pathname.startsWith('/admin');
+        Promise.resolve(logout()).finally(() => {
+          if (isProtectedPath) {
+            navigate(
+              `/login?reason=session_expired&returnUrl=${encodeURIComponent(currentPath)}`,
+              { replace: true }
+            );
+          }
+        });
       } else if (remainingSeconds <= warningWindowSeconds) {
         // Warning threshold reached
         setIsModalOpen(true);
@@ -171,7 +187,7 @@ export default function SessionWatcher() {
       document.removeEventListener('visibilitychange', handleVisibility);
       unsubscribe();
     };
-  }, [user, maxIdleSeconds, isModalOpen, logout]);
+  }, [user, maxIdleSeconds, isModalOpen, logout, location.pathname, location.search, navigate]);
 
   if (!user) return null;
 

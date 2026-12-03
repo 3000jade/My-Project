@@ -47,6 +47,7 @@
   /* Modern SaaS System Typography */
   --font-sans: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, Cambria, "Times New Roman", Times, serif;
   --font-mono: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-label: "Figtree Variable", "Inter", sans-serif;
   --text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);

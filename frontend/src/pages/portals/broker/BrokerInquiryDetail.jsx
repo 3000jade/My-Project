@@ -7,6 +7,7 @@ import InquiryConversationPanel from '../../../components/inquiries/InquiryConve
 import InquiryAiSummaryCard from '../../../components/inquiries/InquiryAiSummaryCard';
 import InquiryFollowUpTasksCard from '../../../components/inquiries/InquiryFollowUpTasksCard';
 import InquiryInternalNotesCard from '../../../components/inquiries/InquiryInternalNotesCard';
+import InquiryPipelineActionBar from '../../../components/inquiries/InquiryPipelineActionBar';
 import {
   Dialog,
   DialogContent,
@@ -253,7 +254,13 @@ export default function BrokerInquiryDetail() {
         }
       >
         {inquiry && (
-          <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full flex flex-col gap-6">
+          <div className="flex flex-col gap-6 w-full">
+            <InquiryPipelineActionBar
+              inquiry={inquiry}
+              role="broker"
+              agents={agents}
+            />
+            <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full flex flex-col gap-6">
             <TabsList className="bg-surface border border-outline p-1 h-auto flex-wrap w-fit">
               <TabsTrigger value="conversation" className="min-h-10 text-xs font-semibold px-4 py-2">
                 Conversation
@@ -374,7 +381,8 @@ export default function BrokerInquiryDetail() {
                 </CardContent>
               </Card>
             </TabsContent>
-          </Tabs>
+            </Tabs>
+          </div>
         )}
       </InquiryDetailShell>
 

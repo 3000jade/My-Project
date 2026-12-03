@@ -92,7 +92,7 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
     setInviteSuccess('');
 
     try {
-      await invitationService.createInvitation({
+      const created = await invitationService.createInvitation({
         email: inviteEmail,
         brokerAgency: inviteAgency,
         message: inviteMessage,
@@ -100,6 +100,16 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
       });
 
       const sentEmail = inviteEmail;
+      if (created?.delivery_status === 'failed') {
+        setInviteError(
+          `Invitation created for ${sentEmail}, but email delivery failed. Please check email settings or try Resend.`
+        );
+        if (onInviteSuccess) {
+          await onInviteSuccess({ email: sentEmail });
+        }
+        return;
+      }
+
       setInviteSuccess(`Invitation dispatched to ${sentEmail}.`);
       setInviteEmail('');
       setInviteMessage('');

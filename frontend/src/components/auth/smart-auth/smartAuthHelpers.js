@@ -19,21 +19,45 @@ const COMMON_DOMAIN_TYPOS = {
 };
 
 /**
- * Extracts an invitation token from either a pasted URL or a raw token string.
+ * Safely decodes and validates a returnUrl query parameter without throwing on malformed percent-encoding.
  */
-export function extractInviteToken(rawInput) {
-  const trimmed = String(rawInput || '').trim();
-  if (!trimmed) return '';
+export function safeDecodeReturnUrl(rawUrl, validateReturnTo) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let decoded = rawUrl;
   try {
-    if (trimmed.includes('token=')) {
-      const url = new URL(trimmed.startsWith('http') ? trimmed : `https://example.com/${trimmed}`);
-      return url.searchParams.get('token')?.trim() || '';
-    }
+    decoded = decodeURIComponent(rawUrl);
   } catch {
-    const match = trimmed.match(/token=([^&\s]+)/i);
-    if (match?.[1]) return match[1].trim();
+    return null;
   }
-  return trimmed;
+  const validated = validateReturnTo ? validateReturnTo(decoded) : decoded;
+  if (!validated || validated === '/' || validated === '/login' || validated === '/register') {
+    return null;
+  }
+  return validated;
+}
+
+/**
+ * Resolves the safe post-authentication redirect path for a user role.
+ */
+export function resolveAuthRedirect(role, validReturn) {
+  const userRole = role || 'client';
+
+  if (validReturn) {
+    const isRoleAllowed =
+      userRole === 'admin' ||
+      (userRole === 'agent' && validReturn.startsWith('/agent')) ||
+      (userRole === 'broker' && validReturn.startsWith('/broker')) ||
+      (userRole === 'client' && validReturn.startsWith('/client'));
+
+    if (isRoleAllowed) {
+      return validReturn;
+    }
+  }
+
+  if (userRole === 'admin') return '/admin/cms';
+  if (userRole === 'agent') return '/agent/dashboard';
+  if (userRole === 'broker') return '/broker/dashboard';
+  return '/client/dashboard';
 }
 
 /**
@@ -129,6 +153,47 @@ export function clearRememberedEmail() {
 }
 
 /**
+ * Strips raw Zod field prefixes (e.g. "phone: Please enter...") and translates
+ * technical network/timeout/server errors into plain English for end users.
+ */
+export function formatAuthError(err, fallback = 'Something went wrong. Please try again.') {
+  const status = err?.status;
+  const rawMessage = String(err?.message || '').trim();
+  const lower = rawMessage.toLowerCase();
+
+  if (
+    !status &&
+    (lower.includes('network') ||
+      lower.includes('timeout') ||
+      lower.includes('failed to fetch') ||
+      lower.includes('econnrefused'))
+  ) {
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    return isOffline
+      ? 'You appear to be offline. Check your internet connection and try again.'
+      : "Our server isn't responding right now. Please try again in a moment.";
+  }
+
+  if (status === 429 || lower.includes('too many')) {
+    return 'Too many requests right now. Please wait a moment and try again.';
+  }
+
+  if (status >= 500) {
+    return 'Our server ran into a problem. Please try again in a moment.';
+  }
+
+  if (!rawMessage) return fallback;
+
+  // Strip raw Zod "field: message" prefixes and take the first issue cleanly
+  const firstPart = rawMessage.split(' | ')[0];
+  const cleaned = firstPart.replace(/^[a-zA-Z0-9_.]+\s*:\s*/, '').trim();
+  if (!cleaned || /^too (big|small):/i.test(cleaned)) {
+    return fallback;
+  }
+  return cleaned;
+}
+
+/**
  * Classifies login errors into plain-English user context and lockout eligibility.
  */
 export function classifyLoginError(err) {
@@ -166,6 +231,24 @@ export function classifyLoginError(err) {
       kind: 'unverified',
       title: 'Email not verified yet',
       message: 'Check your inbox for a verification link, or contact support.',
+      countsTowardLockout: false,
+    };
+  }
+
+  if (status === 403 || rawMessage.includes('suspended') || rawMessage.includes('disabled')) {
+    return {
+      kind: 'suspended',
+      title: 'Account suspended',
+      message: formatAuthError(err, 'Your account has been suspended. Please contact support.'),
+      countsTowardLockout: false,
+    };
+  }
+
+  if (status === 400 && err?.message) {
+    return {
+      kind: 'validation',
+      title: 'Check your details',
+      message: formatAuthError(err, 'Please check your email and password and try again.'),
       countsTowardLockout: false,
     };
   }

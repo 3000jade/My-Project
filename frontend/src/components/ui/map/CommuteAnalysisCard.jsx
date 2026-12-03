@@ -53,14 +53,14 @@ export default function CommuteAnalysisCard({
             Lifestyle & Commercial Connectivity
           </h3>
         </div>
-        <span className="text-[11px] text-[#64748B]">
+        <span className="text-xs text-[#64748B]">
           {hasValidCoords ? 'Driving Durations' : 'Estimated from Central District'}
         </span>
       </div>
 
       {isLoading ? (
         <div className="py-6 flex items-center justify-center gap-2 text-xs text-[#64748B]">
-          <span className="w-4 h-4 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+          <span className="w-4 h-4 border-2 border-teal-500 border-t-transparent rounded-full motion-safe:animate-spin" />
           <span>Calculating commute times to luxury hubs...</span>
         </div>
       ) : commutes.length === 0 ? (
@@ -78,9 +78,9 @@ export default function CommuteAnalysisCard({
                 <p className="text-xs font-semibold text-[#1E293B] line-clamp-1">
                   {item.destinationName}
                 </p>
-                {item.distanceKm && (
-                  <p className="text-[11px] text-[#64748B]">
-                    {item.distanceKm} km
+                {(item.distanceText || item.distanceKm) && (
+                  <p className="text-xs text-[#64748B]">
+                    {item.distanceText || `${item.distanceKm} km`}
                   </p>
                 )}
               </div>

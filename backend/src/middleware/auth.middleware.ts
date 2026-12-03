@@ -10,7 +10,35 @@ export interface AuthenticatedRequest extends Request {
 }
 
 const AUTH_CACHE_TTL_MS = 30 * 1000; // 30-second short TTL cache to avoid 2 Supabase HTTP calls per request
+const AUTH_CACHE_MAX_ENTRIES = 5000;
+const AUTH_CACHE_PRUNE_INTERVAL_MS = 5 * 60 * 1000;
 const authUserCache = new Map<string, { user: any; expiresAt: number }>();
+
+const pruneTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of authUserCache.entries()) {
+    if (now >= entry.expiresAt) {
+      authUserCache.delete(key);
+    }
+  }
+}, AUTH_CACHE_PRUNE_INTERVAL_MS);
+if (typeof pruneTimer.unref === 'function') {
+  pruneTimer.unref();
+}
+
+function setAuthCacheEntry(tokenHash: string, user: any): void {
+  if (authUserCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+    const now = Date.now();
+    for (const [key, entry] of authUserCache.entries()) {
+      if (now >= entry.expiresAt) authUserCache.delete(key);
+    }
+    if (authUserCache.size >= AUTH_CACHE_MAX_ENTRIES) {
+      const oldestKey = authUserCache.keys().next().value;
+      if (oldestKey) authUserCache.delete(oldestKey);
+    }
+  }
+  authUserCache.set(tokenHash, { user: { ...user }, expiresAt: Date.now() + AUTH_CACHE_TTL_MS });
+}
 
 export function invalidateAuthCache(userId?: string): void {
   if (!userId) {
@@ -94,7 +122,7 @@ export const requireAuth = async (
     }
 
     if (!isSupabaseConfigured && process.env.NODE_ENV !== 'production' && token.startsWith('dev-mock-jwt-token-')) {
-      const role = existingSession.role || token.replace('dev-mock-jwt-token-', '') || 'agent';
+      const role = existingSession.role || token.replace('dev-mock-jwt-token-', '') || 'client';
       req.user = {
         id: existingSession.userId,
         email: `${role}@pt.com`,
@@ -162,7 +190,7 @@ export const requireAuth = async (
     userObj.profile = profile;
     userObj.fullName = profile.full_name || data.user.user_metadata?.full_name || profile.email?.split('@')[0] || 'User';
     userObj.verification_status = profile.verification_status;
-    authUserCache.set(tokenHash, { user: { ...userObj }, expiresAt: Date.now() + AUTH_CACHE_TTL_MS });
+    setAuthCacheEntry(tokenHash, userObj);
     req.user = userObj;
     next();
   } catch (err: any) {

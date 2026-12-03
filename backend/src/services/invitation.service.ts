@@ -234,10 +234,19 @@ export class InvitationService {
 
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let { data, error } = await supabaseAdmin
           .from('agent_invitations')
-          .select('id, email, status, expires_at, invited_by, full_name, phone, role, broker_agency, message, created_at, updated_at')
+          .select('id, email, status, delivery_status, expires_at, invited_by, full_name, phone, role, broker_agency, message, created_at, updated_at')
           .order('created_at', { ascending: false });
+
+        if (error && (error.message?.includes('delivery_status') || error.code === '42703')) {
+          const fallback = await supabaseAdmin
+            .from('agent_invitations')
+            .select('id, email, status, expires_at, invited_by, full_name, phone, role, broker_agency, message, created_at, updated_at')
+            .order('created_at', { ascending: false });
+          data = fallback.data as any;
+          error = fallback.error;
+        }
 
         if (error) {
           logger.error('[InvitationService] Supabase listInvitations error:', error.message);
@@ -706,9 +715,15 @@ export class InvitationService {
    * Private check for active invitation
    */
   public static async findActiveByEmail(email: string): Promise<AgentInvitation | null> {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) return null;
+
     const now = Date.now();
     const activeLocal = localInvitationsState.find(
-      (i) => i.email === email && i.status === 'pending' && new Date(i.expires_at).getTime() > now
+      (i) =>
+        String(i.email || '').trim().toLowerCase() === normalizedEmail &&
+        i.status === 'pending' &&
+        new Date(i.expires_at).getTime() > now
     );
     if (activeLocal) return activeLocal;
 
@@ -717,12 +732,13 @@ export class InvitationService {
         const { data } = await supabaseAdmin
           .from('agent_invitations')
           .select('*')
-          .eq('email', email)
+          .ilike('email', normalizedEmail)
           .eq('status', 'pending')
           .gt('expires_at', new Date().toISOString())
-          .maybeSingle();
+          .order('created_at', { ascending: false })
+          .limit(1);
 
-        if (data) return data;
+        if (Array.isArray(data) && data.length > 0) return data[0];
       } catch {
         // Fallback to local
       }

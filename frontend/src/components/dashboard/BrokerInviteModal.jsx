@@ -23,7 +23,7 @@ export default function BrokerInviteModal({ isOpen, onClose, onSuccess }) {
     setInviteSuccess('');
 
     try {
-      await invitationService.createInvitation({
+      const created = await invitationService.createInvitation({
         email: inviteEmail,
         brokerAgency: inviteAgency,
         message: inviteMessage,
@@ -31,6 +31,16 @@ export default function BrokerInviteModal({ isOpen, onClose, onSuccess }) {
       });
 
       const sentEmail = inviteEmail;
+      if (created?.delivery_status === 'failed') {
+        setInviteError(
+          `Invitation created for ${sentEmail}, but email delivery failed. Please check email settings or try Resend.`
+        );
+        if (onSuccess) {
+          await onSuccess({ email: sentEmail });
+        }
+        return;
+      }
+
       setInviteSuccess(`Invitation dispatched to ${sentEmail}.`);
       setInviteEmail('');
       setInviteMessage('');

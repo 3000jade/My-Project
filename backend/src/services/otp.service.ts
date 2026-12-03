@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import logger from '../utils/logger';
-import { supabase, isSupabaseConfigured } from '../config/supabase';
+import { supabase, supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
+import { GmailService } from './gmail.service';
 
 export type OtpChannel = 'email' | 'phone';
 
@@ -8,7 +9,8 @@ export interface OtpChallenge {
   email: string;
   otp: string;
   channel: OtpChannel;
-  provider: 'supabase' | 'local';
+  provider: 'nodemailer' | 'supabase' | 'local';
+  supabaseUserId?: string;
   createdAt: number;
   expiresAt: number;
   lastSentAt: number;
@@ -78,6 +80,40 @@ export class OtpService {
     const channel: OtpChannel = payload?.channel || existing?.channel || 'email';
     const mergedPayload = payload || existing?.payload;
 
+    // 1. Preferred: Send 6-digit OTP via Nodemailer (Google Cloud OAuth2) to avoid Supabase's 2-email/hr limit
+    if (channel === 'email' && GmailService.isConfigured()) {
+      const otp = crypto.randomInt(100000, 1000000).toString();
+      const delivery = await GmailService.sendRegistrationOtpEmail(normalizedEmail, otp);
+
+      if (!delivery.success) {
+        logger.error(
+          `[OtpService] Nodemailer OTP delivery failed for ${normalizedEmail}: ${delivery.error || 'Unknown error'}`
+        );
+        throw new Error('Unable to send verification email right now. Please try again shortly.');
+      }
+
+      this.challenges.set(normalizedEmail, {
+        email: normalizedEmail,
+        otp,
+        channel,
+        provider: 'nodemailer',
+        createdAt: now,
+        expiresAt: now + this.OTP_TTL_MS,
+        lastSentAt: now,
+        attempts: 0,
+        payload: mergedPayload,
+      });
+
+      logger.info(`[OtpService] Nodemailer email OTP dispatched to ${normalizedEmail}`);
+
+      return {
+        cooldownSeconds: 60,
+        channel,
+        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+      };
+    }
+
+    // 2. Fallback: Supabase built-in email OTP (subject to Supabase's built-in SMTP rate limits)
     if (channel === 'email' && isSupabaseConfigured) {
       const { error } = await supabase.auth.signInWithOtp({
         email: normalizedEmail,
@@ -91,11 +127,25 @@ export class OtpService {
         throw new Error(error.message || 'Unable to send verification email right now. Please try again shortly.');
       }
 
+      // Capture the newly created Supabase user ID (from auth trigger profile) so dev bypass and finalization both match the exact stub user
+      let createdUserId: string | undefined;
+      try {
+        const { data: stubProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .ilike('email', normalizedEmail)
+          .maybeSingle();
+        if (stubProfile?.id) createdUserId = stubProfile.id;
+      } catch {
+        // Non-fatal; verifyOtp will also return data.user.id in production
+      }
+
       this.challenges.set(normalizedEmail, {
         email: normalizedEmail,
         otp: '',
         channel,
         provider: 'supabase',
+        supabaseUserId: createdUserId,
         createdAt: now,
         expiresAt: now + this.OTP_TTL_MS,
         lastSentAt: now,
@@ -156,7 +206,7 @@ export class OtpService {
     // Universal dev bypass code allowed in non-production
     const isDevMock = process.env.NODE_ENV !== 'production' && enteredOtp === '123456';
 
-    if ((challenge?.provider === 'supabase' || (!challenge && isSupabaseConfigured)) && !isDevMock) {
+    if (challenge?.provider === 'supabase' && !isDevMock) {
       if (challenge && challenge.attempts >= this.MAX_ATTEMPTS) {
         this.challenges.delete(normalizedEmail);
         return {
@@ -229,10 +279,12 @@ export class OtpService {
 
     if (challenge.otp === enteredOtp || isDevMock) {
       const payload = challenge.payload;
+      const supabaseUserId = challenge.supabaseUserId;
       this.challenges.delete(normalizedEmail);
       return {
         valid: true,
         payload,
+        supabaseUserId,
       };
     }
 
@@ -293,9 +345,10 @@ export class OtpService {
   }
 
   /**
-   * Validates and consumes a single-use verified-email ticket.
+   * Validates a verified-email ticket without deleting it, so callers can clear it
+   * only after account creation succeeds.
    */
-  public static consumeVerificationTicket(
+  public static validateVerificationTicket(
     email: string,
     token: string
   ): { valid: boolean; expired?: boolean; reason?: string; supabaseUserId?: string } {
@@ -327,8 +380,21 @@ export class OtpService {
       };
     }
 
-    this.verifiedTickets.delete(normalizedEmail);
     return { valid: true, supabaseUserId: ticket.supabaseUserId };
+  }
+
+  /**
+   * Validates and consumes a single-use verified-email ticket.
+   */
+  public static consumeVerificationTicket(
+    email: string,
+    token: string
+  ): { valid: boolean; expired?: boolean; reason?: string; supabaseUserId?: string } {
+    const result = this.validateVerificationTicket(email, token);
+    if (result.valid) {
+      this.verifiedTickets.delete(email.trim().toLowerCase());
+    }
+    return result;
   }
 
   /**
@@ -346,10 +412,11 @@ export class OtpService {
   }
 
   /**
-   * Resets all challenges (primarily for automated testing suites).
+   * Resets all challenges and tickets (primarily for automated testing suites).
    */
   public static resetForTesting(): void {
     this.challenges.clear();
+    this.verifiedTickets.clear();
   }
 }
 

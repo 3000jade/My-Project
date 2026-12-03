@@ -17,16 +17,39 @@ export const axiosInstance = axios.create({
   },
 });
 
+function readStoredToken(key) {
+  try {
+    return sessionStorage.getItem(key) || localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(key, value, persist = true) {
+  try {
+    if (!value) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+      return;
+    }
+    if (persist) {
+      localStorage.setItem(key, value);
+      sessionStorage.removeItem(key);
+    } else {
+      sessionStorage.setItem(key, value);
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Non-browser or storage restricted environment
+  }
+}
+
 // Request Interceptor: Automatically inject Bearer token
 axiosInstance.interceptors.request.use(
   (config) => {
-    try {
-      const token = localStorage.getItem('cp_auth_token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    } catch {
-      // Non-browser or storage restricted environment
+    const token = readStoredToken('cp_auth_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
@@ -45,12 +68,20 @@ axiosInstance.interceptors.response.use(
     const isAuthBypassRoute =
       url.includes('/auth/login') ||
       url.includes('/auth/refresh') ||
-      url.includes('/auth/logout');
+      url.includes('/auth/logout') ||
+      url.includes('/auth/register-otp/');
 
     if (error.response?.status === 401) {
       let storedRefreshToken = null;
+      let isSessionOnly = false;
       try {
-        storedRefreshToken = localStorage.getItem('cp_refresh_token');
+        const sessionRefresh = sessionStorage.getItem('cp_refresh_token');
+        if (sessionRefresh) {
+          storedRefreshToken = sessionRefresh;
+          isSessionOnly = true;
+        } else {
+          storedRefreshToken = localStorage.getItem('cp_refresh_token');
+        }
       } catch {
         // Non-browser environment
       }
@@ -65,9 +96,9 @@ axiosInstance.interceptors.response.use(
             return res?.data || res;
           });
           if (refreshed?.token) {
-            localStorage.setItem('cp_auth_token', refreshed.token);
+            writeStoredToken('cp_auth_token', refreshed.token, !isSessionOnly);
             if (refreshed.refreshToken) {
-              localStorage.setItem('cp_refresh_token', refreshed.refreshToken);
+              writeStoredToken('cp_refresh_token', refreshed.refreshToken, !isSessionOnly);
             }
             originalConfig.headers = originalConfig.headers || {};
             originalConfig.headers.Authorization = `Bearer ${refreshed.token}`;
@@ -78,10 +109,8 @@ axiosInstance.interceptors.response.use(
         }
       }
 
-      try {
-        localStorage.removeItem('cp_auth_token');
-      } catch {
-        // Non-browser or storage restricted environment
+      if (!isAuthBypassRoute) {
+        writeStoredToken('cp_auth_token', null);
       }
     }
     const message =
@@ -100,27 +129,15 @@ export const apiClient = {
   defaults: axiosInstance.defaults,
 
   getToken() {
-    try {
-      return localStorage.getItem('cp_auth_token');
-    } catch {
-      return null;
-    }
+    return readStoredToken('cp_auth_token');
   },
 
-  setToken(token) {
-    try {
-      if (token) {
-        localStorage.setItem('cp_auth_token', token);
-      } else {
-        localStorage.removeItem('cp_auth_token');
-      }
-    } catch {
-      // Non-browser or storage restricted environment
-    }
+  setToken(token, persist = true) {
+    writeStoredToken('cp_auth_token', token, persist);
   },
 
   clearToken() {
-    this.setToken(null);
+    writeStoredToken('cp_auth_token', null);
   },
 
   async get(endpoint, config = {}) {

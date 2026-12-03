@@ -14,6 +14,7 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import mapsService from '@/services/mapsService';
 import {
   NEARBY_CATEGORIES,
+  getNearbyCategoryMeta,
   estimateTravelMetrics,
 } from '@/lib/nearbyPlaces';
 import FormSelect from './FormSelect';
@@ -94,7 +95,7 @@ export default function NearbyPlacePinModal({
     setIsSearching(true);
     setSearchError('');
     try {
-      const res = await mapsService.geocodeAddress(query);
+      const res = await mapsService.geocode(query);
       const lat = Number(res?.latitude ?? res?.lat);
       const lng = Number(res?.longitude ?? res?.lng);
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
@@ -187,7 +188,7 @@ export default function NearbyPlacePinModal({
                 id="nearby-place-name"
                 type="text"
                 maxLength={100}
-                placeholder="e.g. Asian Hospital and Medical Center"
+                placeholder={getNearbyCategoryMeta(category).example}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="h-11 bg-surface border-outline rounded-lg text-sm"

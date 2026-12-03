@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Calculator, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
@@ -94,7 +94,7 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
           />
           <div className="flex items-center justify-between text-xs text-on-surface-variant tabular-nums">
             <span>0%</span>
-            {plan.downpaymentTerm && <span>Term: {plan.downpaymentTerm}</span>}
+            {plan.downpaymentTerm && <span>Downpayment: {plan.downpaymentTerm}</span>}
             <span>80%</span>
           </div>
         </div>
@@ -103,7 +103,7 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
           <div className="flex items-center justify-between gap-2 text-sm">
             <span className="font-semibold text-on-surface">Loan Term</span>
             <span className="font-semibold text-primary tabular-nums">
-              {termYears} {termYears === 1 ? 'Year' : 'Years'} ({result.months} mos)
+              {termYears} {termYears === 1 ? 'Year' : 'Years'} ({result.months} {result.months === 1 ? 'month' : 'months'})
             </span>
           </div>
           <Slider
@@ -118,8 +118,8 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
             }}
           />
           <div className="flex items-center justify-between text-xs text-on-surface-variant tabular-nums">
-            <span>1 yr</span>
-            <span>{preset.maxTermYears} yrs</span>
+            <span>1 year</span>
+            <span>{preset.maxTermYears} years</span>
           </div>
         </div>
       </div>
@@ -144,10 +144,10 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
         </div>
         <div className="rounded-lg border border-outline bg-surface p-4">
           <span className="text-xs font-medium text-on-surface-variant block">
-            Interest Rate
+            Est. Total Interest ({result.monthlyInterestRate}% / mo)
           </span>
           <span className="text-sm font-semibold text-on-surface tabular-nums">
-            {plan.interestRate}% / yr
+            {result.totalInterest > 0 ? formatPhp(result.totalInterest) : '₱0'}
           </span>
         </div>
       </div>
@@ -159,22 +159,45 @@ function PlanCalculatorBody({ plan, sellingPrice }) {
   );
 }
 
-export default function PropertyAmortizationPanel({ financingPlans = [], sellingPrice = 0 }) {
+export default function PropertyAmortizationPanel({
+  financingPlans = [],
+  sellingPrice = 0,
+  activePlanType = null,
+  onActivePlanChange,
+}) {
   const plans = useMemo(() => normalizeFinancingPlans(financingPlans), [financingPlans]);
+  const [internalTab, setInternalTab] = useState(null);
+
+  const planDefaults = useMemo(() => {
+    const map = {};
+    for (const plan of plans) {
+      map[plan.type] = calculateAmortization({
+        price: sellingPrice,
+        downpaymentPercent: plan.downpaymentPercent,
+        interestRate: plan.interestRate,
+        termYears: plan.termYears,
+      }).monthlyAmortization;
+    }
+    return map;
+  }, [plans, sellingPrice]);
 
   if (plans.length === 0 || Number(sellingPrice) <= 0) {
     return null;
   }
 
-  return (
-    <div className="flex flex-col gap-4 pt-2" data-testid="property-amortization-panel">
-      <div className="flex items-center gap-2">
-        <Calculator className="size-4 text-primary shrink-0" aria-hidden="true" />
-        <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-          Financing &amp; Amortization Estimator
-        </span>
-      </div>
+  const validTypes = new Set(plans.map((p) => p.type));
+  const resolvedTab =
+    (activePlanType && validTypes.has(activePlanType) ? activePlanType : null) ||
+    (internalTab && validTypes.has(internalTab) ? internalTab : null) ||
+    plans[0].type;
 
+  const handleTabChange = (nextType) => {
+    setInternalTab(nextType);
+    onActivePlanChange?.(nextType);
+  };
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="property-amortization-panel">
       {plans.length === 1 ? (
         <PlanCalculatorBody
           key={`${plans[0].type}-${plans[0].downpaymentPercent}-${plans[0].termYears}-${plans[0].interestRate}`}
@@ -182,13 +205,21 @@ export default function PropertyAmortizationPanel({ financingPlans = [], selling
           sellingPrice={sellingPrice}
         />
       ) : (
-        <Tabs defaultValue={plans[0].type} className="w-full">
+        <Tabs value={resolvedTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full sm:w-auto flex flex-wrap h-auto gap-1">
-            {plans.map((plan) => (
-              <TabsTrigger key={plan.type} value={plan.type} className="min-h-9">
-                {plan.label}
-              </TabsTrigger>
-            ))}
+            {plans.map((plan) => {
+              const monthly = planDefaults[plan.type];
+              return (
+                <TabsTrigger key={plan.type} value={plan.type} className="min-h-9 gap-2">
+                  <span>{plan.label}</span>
+                  {monthly > 0 && (
+                    <span className="text-xs font-normal text-on-surface-variant tabular-nums">
+                      · {formatPhp(monthly)}/mo
+                    </span>
+                  )}
+                </TabsTrigger>
+              );
+            })}
           </TabsList>
 
           {plans.map((plan) => (

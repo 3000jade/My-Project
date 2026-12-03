@@ -4,8 +4,6 @@ import {
   Phone,
   Mail,
   ArrowUpRight,
-  MessageCircle,
-  Globe,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -66,7 +64,7 @@ export default function PropertyAgentCard({
           </div>
         </div>
 
-        {(agent.phone || agent.email || agent.messengerUrl || agent.facebookUrl || agent.whatsapp) && (
+        {(agent.phone || agent.email) && (
           <div className="flex flex-col gap-2 py-2 border-y border-[#E2E8F0] text-xs">
             {agent.phone && (
               <div className="flex items-center justify-between gap-2">
@@ -90,47 +88,6 @@ export default function PropertyAgentCard({
                   <Mail className="size-3.5 text-[#0F766E] shrink-0" aria-hidden="true" />
                   <span className="truncate">{agent.email}</span>
                 </a>
-              </div>
-            )}
-            {(agent.messengerUrl || agent.facebookUrl || agent.whatsapp) && (
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
-                {agent.messengerUrl && (
-                  <a
-                    href={agent.messengerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B] hover:border-[#0F766E] hover:text-[#0F766E] font-medium transition-colors"
-                  >
-                    <MessageCircle className="size-3 text-[#0F766E]" aria-hidden="true" />
-                    Messenger
-                  </a>
-                )}
-                {agent.facebookUrl && (
-                  <a
-                    href={agent.facebookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B] hover:border-[#0F766E] hover:text-[#0F766E] font-medium transition-colors"
-                  >
-                    <Globe className="size-3 text-[#0F766E]" aria-hidden="true" />
-                    Facebook
-                  </a>
-                )}
-                {agent.whatsapp && (
-                  <a
-                    href={
-                      /^https?:\/\//i.test(agent.whatsapp)
-                        ? agent.whatsapp
-                        : `https://wa.me/${String(agent.whatsapp).replace(/\D/g, '')}`
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B] hover:border-[#0F766E] hover:text-[#0F766E] font-medium transition-colors"
-                  >
-                    <Phone className="size-3 text-[#0F766E]" aria-hidden="true" />
-                    WhatsApp
-                  </a>
-                )}
               </div>
             )}
           </div>

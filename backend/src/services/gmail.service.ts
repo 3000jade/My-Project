@@ -26,23 +26,53 @@ import {
 
 export class GmailService {
   /**
-   * Primary Email Transporter (Google App Password SMTP - Recommended)
+   * Returns true if Google Cloud OAuth2 or App Password email sending is configured.
+   */
+  public static isConfigured(): boolean {
+    const { gmailUserEmail, gmailAppPassword, gmailRefreshToken, googleClientId, googleClientSecret } =
+      config.integrations;
+    const hasOAuth2 = Boolean(gmailUserEmail && gmailRefreshToken && googleClientId && googleClientSecret);
+    const hasAppPassword = Boolean(gmailUserEmail && gmailAppPassword);
+    return hasOAuth2 || hasAppPassword;
+  }
+
+  /**
+   * Primary Email Transporter via Nodemailer (Google Cloud OAuth2 or App Password SMTP)
    */
   private static getSmtpTransporter() {
-    const user = config.integrations.gmailUserEmail;
-    const pass = config.integrations.gmailAppPassword;
+    const { gmailUserEmail, gmailAppPassword, gmailRefreshToken, googleClientId, googleClientSecret } =
+      config.integrations;
 
-    if (!user || !pass) {
-      return null;
+    if (gmailUserEmail && gmailRefreshToken && googleClientId && googleClientSecret) {
+      return nodemailer.createTransport({
+        service: 'gmail',
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
+        auth: {
+          type: 'OAuth2',
+          user: gmailUserEmail,
+          clientId: googleClientId,
+          clientSecret: googleClientSecret,
+          refreshToken: gmailRefreshToken,
+        },
+      });
     }
 
-    return nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user,
-        pass,
-      },
-    });
+    if (gmailUserEmail && gmailAppPassword) {
+      return nodemailer.createTransport({
+        service: 'gmail',
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 8000,
+        auth: {
+          user: gmailUserEmail,
+          pass: gmailAppPassword,
+        },
+      });
+    }
+
+    return null;
   }
 
   /**
@@ -204,7 +234,7 @@ export class GmailService {
     const fromHeader = fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
     let lastError: string | undefined;
 
-    // 1. Google Mail API (OAuth2 or Service Account)
+    // 1. Primary: Google Mail API over HTTPS (fast, never blocked by SMTP port firewalls, uses Google Cloud OAuth2)
     const gmail = this.getGmailClient();
     if (gmail) {
       try {
@@ -221,12 +251,12 @@ export class GmailService {
       }
     }
 
-    // 2. Google SMTP (App Password)
+    // 2. Fallback: Nodemailer SMTP (Google Cloud OAuth2 or App Password, with short timeouts)
     const smtp = this.getSmtpTransporter();
     if (smtp) {
       try {
         const info = await smtp.sendMail({
-          from: `"${fromName}" <${fromEmail}>`,
+          from: fromHeader,
           to,
           subject,
           html,
@@ -241,11 +271,11 @@ export class GmailService {
               ]
             : undefined,
         });
-        logger.info(`[GmailService] Email delivered to ${to} via Gmail SMTP (ID: ${info.messageId})`);
+        logger.info(`[GmailService] Email delivered to ${to} via Nodemailer (ID: ${info.messageId})`);
         return { success: true, messageId: info.messageId };
       } catch (err: any) {
         lastError = err.message;
-        logger.error('[GmailService] Gmail SMTP delivery failed:', err.message);
+        logger.error('[GmailService] Nodemailer delivery failed:', err.message);
       }
     }
 
@@ -254,6 +284,35 @@ export class GmailService {
     );
 
     return { success: false, error: lastError };
+  }
+
+  /**
+   * Send 6-digit registration verification OTP email via Nodemailer (Google Cloud OAuth2)
+   */
+  public static async sendRegistrationOtpEmail(
+    to: string,
+    otp: string
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const safeOtp = String(otp).replace(/[^0-9]/g, '');
+    const subject = `${safeOtp} is your Human Shelter Realty verification code`;
+    const fromName = 'Human Shelter Realty';
+    const fromEmail = config.integrations.gmailUserEmail || 'noreply@humanshelterrealty.com';
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; color: #1E293B; background: #FFFFFF;">
+        <h2 style="margin: 0 0 12px; font-size: 22px; color: #0F766E;">Verify your email</h2>
+        <p style="margin: 0 0 24px; font-size: 15px; line-height: 1.5; color: #475569;">
+          Enter this 6-digit code to finish creating your Human Shelter Realty account:
+        </p>
+        <div style="font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center; padding: 20px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; color: #0F172A; margin-bottom: 24px;">
+          ${safeOtp}
+        </div>
+        <p style="margin: 0; font-size: 13px; color: #64748B; line-height: 1.5;">
+          This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.
+        </p>
+      </div>
+    `;
+
+    return this.dispatchEmail(to, fromEmail, fromName, subject, html);
   }
 
   /**

@@ -24,14 +24,17 @@ export class AuthService {
     meta?: { userAgent?: string; ipAddress?: string }
   ): Promise<AuthResult> {
     if (!isSupabaseConfigured) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Authentication service is not configured.');
+      }
       logger.warn('[AuthService] Supabase not configured. Returning local development mock session.');
       const role = email.includes('admin')
         ? 'admin'
         : email.includes('broker')
         ? 'broker'
-        : email.includes('client')
-        ? 'client'
-        : 'agent';
+        : email.includes('agent')
+        ? 'agent'
+        : 'client';
       const result: AuthResult = {
         user: {
           id: `dev-mock-uid-${role}`,
@@ -62,13 +65,13 @@ export class AuthService {
       throw new Error(error?.message || 'Invalid credentials.');
     }
 
-    // Attempt to fetch profile for role
-    let role = data.user.user_metadata?.role || 'agent';
+    // Attempt to fetch profile for role and account status
+    let role = data.user.user_metadata?.role || 'client';
     let profileData: any = null;
     try {
       const { data: profile } = await supabaseAdmin
         .from('profiles')
-        .select('role, full_name')
+        .select('role, full_name, verification_status')
         .eq('id', data.user.id)
         .single();
 
@@ -80,6 +83,10 @@ export class AuthService {
       }
     } catch {
       // Fall back to user_metadata
+    }
+
+    if (String(profileData?.verification_status || '').toUpperCase() === 'SUSPENDED') {
+      throw new Error('Account is suspended. Please contact support.');
     }
 
     const result: AuthResult = {
@@ -117,6 +124,9 @@ export class AuthService {
     const assignedRole = 'client';
 
     if (!isSupabaseConfigured) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Authentication service is not configured.');
+      }
       logger.warn('[AuthService] Supabase not configured. Returning local development mock registration.');
       return {
         user: {
@@ -179,6 +189,9 @@ export class AuthService {
     }
 
     if (!isSupabaseConfigured) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Authentication service is not configured.');
+      }
       logger.warn('[AuthService] Supabase not configured. Returning local development refreshed token.');
       return {
         user: {
@@ -371,8 +384,8 @@ export class AuthService {
       return {
         id: userId,
         email: 'dev@pt.com',
-        role: 'agent',
-        fullName: 'Development Agent',
+        role: 'client',
+        fullName: 'Development User',
       };
     }
 

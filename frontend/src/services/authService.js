@@ -1,12 +1,22 @@
 import apiClient from './apiClient';
 
-function persistAuthTokens(data) {
+function persistAuthTokens(data, persist = true) {
   if (data?.token) {
-    apiClient.setToken(data.token);
+    if (persist) {
+      apiClient.setToken(data.token);
+    } else {
+      apiClient.setToken(data.token, false);
+    }
   }
   if (data?.refreshToken && typeof window !== 'undefined') {
     try {
-      localStorage.setItem('cp_refresh_token', data.refreshToken);
+      if (persist) {
+        localStorage.setItem('cp_refresh_token', data.refreshToken);
+        sessionStorage.removeItem('cp_refresh_token');
+      } else {
+        sessionStorage.setItem('cp_refresh_token', data.refreshToken);
+        localStorage.removeItem('cp_refresh_token');
+      }
     } catch (err) {
       console.warn('[authService] Failed storing refresh token:', err);
     }
@@ -55,10 +65,13 @@ export const authService = {
    */
   async loginWithCredentials(email, password, rememberMe) {
     if (!password) throw new Error('Password is required');
+    const persist = rememberMe !== false;
     const payload = { email, password };
-    if (rememberMe) payload.rememberMe = rememberMe;
+    if (typeof rememberMe === 'boolean') {
+      payload.rememberMe = rememberMe;
+    }
     const response = await apiClient.post('/auth/login', payload);
-    return persistAuthTokens(response.data);
+    return persistAuthTokens(response.data, persist);
   },
 
   // Backward compatible alias
@@ -103,17 +116,7 @@ export const authService = {
    */
   async completeRegistration(payload) {
     const response = await apiClient.post('/auth/register-otp/complete', payload);
-    if (response?.data?.token) {
-      apiClient.setToken(response.data.token);
-    }
-    if (response?.data?.refreshToken && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('cp_refresh_token', response.data.refreshToken);
-      } catch (err) {
-        console.warn('[authService] Failed storing refresh token:', err);
-      }
-    }
-    return response.data;
+    return persistAuthTokens(response.data);
   },
 
   /**
@@ -121,17 +124,7 @@ export const authService = {
    */
   async verifyRegistrationOtp(payload) {
     const response = await apiClient.post('/auth/register-otp/verify', payload);
-    if (response?.data?.token) {
-      apiClient.setToken(response.data.token);
-    }
-    if (response?.data?.refreshToken && typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('cp_refresh_token', response.data.refreshToken);
-      } catch (err) {
-        console.warn('[authService] Failed storing refresh token:', err);
-      }
-    }
-    return response.data;
+    return persistAuthTokens(response.data);
   },
 
   /**
@@ -197,12 +190,12 @@ export const authService = {
   },
 
   /**
-   * Retrieve the stored refresh token from local storage
+   * Retrieve the stored refresh token from session or local storage
    */
   getStoredRefreshToken() {
     if (typeof window === 'undefined') return null;
     try {
-      return localStorage.getItem('cp_refresh_token');
+      return sessionStorage.getItem('cp_refresh_token') || localStorage.getItem('cp_refresh_token');
     } catch {
       return null;
     }
@@ -216,18 +209,16 @@ export const authService = {
     if (!tokenToUse) {
       throw new Error('No refresh token available');
     }
-    const response = await apiClient.post('/auth/refresh', { refreshToken: tokenToUse });
-    if (response?.data?.token) {
-      apiClient.setToken(response.data.token);
-    }
-    if (response?.data?.refreshToken && typeof window !== 'undefined') {
+    let persist = true;
+    if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('cp_refresh_token', response.data.refreshToken);
-      } catch (err) {
-        console.warn('[authService] Failed updating refresh token:', err);
+        if (sessionStorage.getItem('cp_refresh_token')) persist = false;
+      } catch {
+        // ignore
       }
     }
-    return response.data;
+    const response = await apiClient.post('/auth/refresh', { refreshToken: tokenToUse });
+    return persistAuthTokens(response.data, persist);
   },
 
   /**
@@ -300,6 +291,7 @@ export const authService = {
       if (typeof window !== 'undefined') {
         try {
           localStorage.removeItem('cp_refresh_token');
+          sessionStorage.removeItem('cp_refresh_token');
         } catch {
           // ignore
         }

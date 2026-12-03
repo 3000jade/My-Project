@@ -451,51 +451,6 @@ export default function ListingStepCredentialsReview({
                 className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
               />
             </Field>
-
-            <Field>
-              <FieldLabel htmlFor="contact-messenger" className="text-sm font-semibold text-[#1E293B]">
-                Messenger Link
-              </FieldLabel>
-              <Input
-                id="contact-messenger"
-                type="url"
-                maxLength={200}
-                placeholder="e.g. https://m.me/yourpage"
-                value={credentials.messengerUrl || ''}
-                onChange={(e) => updateCredentials({ messengerUrl: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="contact-facebook" className="text-sm font-semibold text-[#1E293B]">
-                Facebook Link
-              </FieldLabel>
-              <Input
-                id="contact-facebook"
-                type="url"
-                maxLength={200}
-                placeholder="e.g. https://facebook.com/yourpage"
-                value={credentials.facebookUrl || ''}
-                onChange={(e) => updateCredentials({ facebookUrl: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
-            </Field>
-
-            <Field className="md:col-span-2">
-              <FieldLabel htmlFor="contact-whatsapp" className="text-sm font-semibold text-[#1E293B]">
-                WhatsApp
-              </FieldLabel>
-              <Input
-                id="contact-whatsapp"
-                type="text"
-                maxLength={200}
-                placeholder="e.g. +63 917 123 4567 or https://wa.me/639171234567"
-                value={credentials.whatsapp || ''}
-                onChange={(e) => updateCredentials({ whatsapp: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
-            </Field>
           </div>
         </CardContent>
       </Card>

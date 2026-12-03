@@ -15,8 +15,9 @@ import {
   TrainFront,
   GraduationCap,
   Cross,
+  Hospital,
   ShoppingBag,
-  Briefcase,
+  Building2,
   Trees,
   Car,
   Footprints,
@@ -43,10 +44,10 @@ import InspectionScheduleModal from '../../components/ui/modals/InspectionSchedu
 import PublicAgentProfileModal from '../../components/ui/modals/PublicAgentProfileModal';
 import ShareListingModal from '../../components/ui/modals/ShareListingModal';
 import PropertyAmortizationPanel from '../../components/ui/sections/PropertyAmortizationPanel';
-import { normalizeFinancingPlans } from '../../lib/amortization';
+import LocationPinMap from '../portals/broker/components/property-form/LocationPinMap';
+import { calculateAmortization, normalizeFinancingPlans } from '../../lib/amortization';
 import { groupNearbyPlaceItems } from '../../lib/nearbyPlaces';
 import {
-  GooglePropertyMap,
   CommuteAnalysisCard,
   EnlargedMapModal,
   PropertyBrochureGallery,
@@ -110,6 +111,7 @@ export default function PropertyListingView() {
   const [loadError, setLoadError] = useState(null);
   const [isEnlargedMapOpen, setIsEnlargedMapOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('sec-details');
+  const [selectedFinancingPlanType, setSelectedFinancingPlanType] = useState(null);
   const lenis = useLenis();
   const isManualScrollingRef = useRef(false);
   const manualScrollTimeoutRef = useRef(null);
@@ -348,12 +350,20 @@ export default function PropertyListingView() {
     return parts.length > 0 ? parts.join(', ') : locationHeader;
   }, [property, postalCode, locationHeader]);
 
-  const rawMapPrivacy = custom.mapPinPrivacy || 'Exact Location';
+  const canViewExactAddress = ['broker', 'agent', 'admin'].includes(
+    String(user?.role || '').trim().toLowerCase()
+  );
+  const rawMapPrivacy =
+    property?.mapPinPrivacy ||
+    property?.map_pin_privacy ||
+    custom.mapPinPrivacy ||
+    'Exact Location';
   const isGeneralAreaOnly =
     rawMapPrivacy === 'General Area Only' || rawMapPrivacy === 'Approximate Area (250m)';
+  const shouldHideAddressFromViewer = isGeneralAreaOnly && !canViewExactAddress;
 
   const displayAddress = useMemo(() => {
-    if (!isGeneralAreaOnly) return fullAddress;
+    if (!shouldHideAddressFromViewer) return fullAddress;
     if (!property) return 'Metro Manila, Philippines';
     const rawParts = [
       property.barangay || property.location?.barangay
@@ -373,7 +383,7 @@ export default function PropertyListingView() {
       }
     }
     return parts.length > 0 ? parts.join(', ') : locationHeader;
-  }, [isGeneralAreaOnly, fullAddress, property, city, province, locationHeader]);
+  }, [shouldHideAddressFromViewer, fullAddress, property, city, province, locationHeader]);
 
   const [geocodedCoords, setGeocodedCoords] = useState(null);
   const baseCoords = useMemo(
@@ -389,9 +399,9 @@ export default function PropertyListingView() {
     const rawLng = Number(property?.longitude || property?.location?.coordinates?.lng);
     const hasRawGps = !isNaN(rawLat) && !isNaN(rawLng) && isWithinPhilippineBounds(rawLat, rawLng);
 
-    if (!hasRawGps && fullAddress && !fullAddress.includes('Address pending')) {
+    if (!hasRawGps && displayAddress && !displayAddress.includes('Address pending')) {
       mapsService
-        .geocode(fullAddress)
+        .geocode(displayAddress)
         .then((res) => {
           if (isMounted && res && res.latitude && res.longitude) {
             const lat = Number(res.latitude);
@@ -406,7 +416,7 @@ export default function PropertyListingView() {
     return () => {
       isMounted = false;
     };
-  }, [property?.id, fullAddress]);
+  }, [property?.id, displayAddress]);
 
   // Specs & Features (Step 3)
   const bedrooms =
@@ -705,9 +715,6 @@ export default function PropertyListingView() {
         baseAgent.email ||
         property?.agent_email ||
         'agent@humanshelter.ph',
-      messengerUrl: credentials.messengerUrl || '',
-      facebookUrl: credentials.facebookUrl || '',
-      whatsapp: credentials.whatsapp || '',
       license: credentials.prcLicenseNo || baseAgent.license || 'PRC #0023419',
       avatar: baseAgent.avatar || baseAgent.profile_image_url || '',
     };
@@ -724,6 +731,23 @@ export default function PropertyListingView() {
     rawPrice > 0
   );
 
+  const lowestMonthlyPlan = useMemo(() => {
+    if (financingPlans.length === 0 || rawPrice <= 0) return null;
+    let best = null;
+    for (const plan of financingPlans) {
+      const amount = calculateAmortization({
+        price: rawPrice,
+        downpaymentPercent: plan.downpaymentPercent,
+        interestRate: plan.interestRate,
+        termYears: plan.termYears,
+      }).monthlyAmortization;
+      if (amount > 0 && (!best || amount < best.amount)) {
+        best = { amount, plan };
+      }
+    }
+    return best;
+  }, [financingPlans, rawPrice]);
+
   const navItems = useMemo(() => {
     const items = [
       { id: 'sec-details', label: 'Property Details' },
@@ -733,6 +757,7 @@ export default function PropertyListingView() {
     if (floorPlanItems.length > 0) items.push({ id: 'sec-floorplan', label: 'Floor Plan' });
     if (featureSections.length > 0) items.push({ id: 'sec-features', label: 'Features' });
     items.push({ id: 'sec-location', label: 'Location & Map' });
+    if (financingPlans.length > 0 && rawPrice > 0) items.push({ id: 'sec-amortization', label: 'Amortization' });
     items.push({ id: 'sec-agent', label: 'Agent' });
     if (hasPaymentContent) items.push({ id: 'sec-payment', label: 'Pricing & Banks' });
     if (credentialRows.length > 0 || cleanDeveloperDescription) items.push({ id: 'sec-credentials', label: 'Legal Details' });
@@ -741,6 +766,8 @@ export default function PropertyListingView() {
     roomGalleryAreas.length,
     floorPlanItems.length,
     featureSections.length,
+    financingPlans.length,
+    rawPrice,
     hasPaymentContent,
     credentialRows.length,
     cleanDeveloperDescription,
@@ -967,14 +994,6 @@ export default function PropertyListingView() {
               <ArrowLeft className="size-4" />
               <span>Back to Properties</span>
             </Link>
-
-            <Badge
-              variant="outline"
-              data-testid="reso-listing-id"
-              className="text-xs text-[#64748B] bg-white border-[#E2E8F0] px-3 py-1 rounded-full"
-            >
-              Ref No. {listingRef}
-            </Badge>
           </div>
 
           <PropertyBrochureGallery
@@ -1059,6 +1078,11 @@ export default function PropertyListingView() {
                   title={propertyTitle}
                   tagline={propertyTagline}
                   fullAddress={displayAddress}
+                  addressPrivacyBadge={
+                    isGeneralAreaOnly && canViewExactAddress
+                      ? 'Actual Address (Broker & Agent Only)'
+                      : null
+                  }
                   isVacantLot={isVacantLot}
                   bedrooms={bedrooms}
                   bathrooms={bathrooms}
@@ -1202,20 +1226,24 @@ export default function PropertyListingView() {
                             group.value === 'school'
                               ? GraduationCap
                               : group.value === 'hospital'
-                                ? Cross
+                                ? Hospital
                                 : group.value === 'mall_grocery'
                                   ? ShoppingBag
                                   : group.value === 'transit_highway'
-                                    ? Route
+                                    ? TrainFront
                                     : group.value === 'workplace_cbd'
-                                      ? Briefcase
+                                      ? Building2
                                       : group.value === 'park_lifestyle'
                                         ? Trees
                                         : MapPin;
                           return (
                             <div key={group.value} className="flex flex-col gap-2">
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                                <GroupIcon className="size-3.5 text-primary" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                                <span
+                                  className={`size-6 rounded-md border inline-flex items-center justify-center shrink-0 ${group.badgeClass}`}
+                                >
+                                  <GroupIcon className="size-3.5" aria-hidden="true" />
+                                </span>
                                 {group.groupLabel}
                               </span>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1292,32 +1320,52 @@ export default function PropertyListingView() {
                     )}
 
                     <div
-                      className="relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border border-[#E2E8F0] bg-[#F8FAFC]"
+                      className="relative isolate z-0 w-full h-80 rounded-lg overflow-hidden border border-outline bg-surface-variant"
                       data-lenis-prevent="true"
                     >
-                      <GooglePropertyMap
-                        properties={
-                          property
-                            ? [{ ...property, latitude: propertyCoords.lat, longitude: propertyCoords.lng }]
-                            : []
-                        }
-                        selectedPropertyId={property?.id}
-                        singlePropertyMode={true}
-                        showControls={false}
-                        initialZoom={isGeneralAreaOnly ? 14 : 16}
-                        lockZoom={isGeneralAreaOnly}
-                        generalAreaOnly={isGeneralAreaOnly}
+                      <LocationPinMap
+                        position={[propertyCoords.lat, propertyCoords.lng]}
+                        zoom={isGeneralAreaOnly ? 14 : 16}
+                        price={rawPrice}
+                        title={propertyTitle}
+                        interactive={false}
+                        showApproximateCircle={isGeneralAreaOnly}
+                        extraPins={nearbyPins}
+                        className="h-80 w-full"
                       />
                     </div>
 
-                    <CommuteAnalysisCard
-                      latitude={propertyCoords.lat}
-                      longitude={propertyCoords.lng}
-                      propertyName={propertyTitle}
-                    />
+                    {groupedNearbyPlaces.length === 0 && (
+                      <CommuteAnalysisCard
+                        latitude={propertyCoords.lat}
+                        longitude={propertyCoords.lng}
+                        propertyName={propertyTitle}
+                      />
+                    )}
                   </CardContent>
                 </Card>
               </section>
+
+              {financingPlans.length > 0 && rawPrice > 0 && (
+                <section id="sec-amortization" className="scroll-mt-44">
+                  <Card className="bg-surface border-outline rounded-xl shadow-xs">
+                    <CardHeader className="p-6 pb-4">
+                      <SectionHeading
+                        eyebrow="Monthly Payment Estimator"
+                        title="Financing & Amortization"
+                      />
+                    </CardHeader>
+                    <CardContent className="p-6 pt-4 border-t border-outline">
+                      <PropertyAmortizationPanel
+                        financingPlans={financingPlans}
+                        sellingPrice={rawPrice}
+                        activePlanType={selectedFinancingPlanType}
+                        onActivePlanChange={setSelectedFinancingPlanType}
+                      />
+                    </CardContent>
+                  </Card>
+                </section>
+              )}
             </div>
 
             {/* Right Rail (4 Cols): Separate Agent Card, Payment Breakdown & Legal Details */}
@@ -1399,11 +1447,32 @@ export default function PropertyListingView() {
                         )}
                       </div>
 
-                      {financingPlans.length > 0 && (
-                        <PropertyAmortizationPanel
-                          financingPlans={financingPlans}
-                          sellingPrice={rawPrice}
-                        />
+                      {lowestMonthlyPlan && (
+                        <div className="rounded-lg bg-surface-variant border border-outline p-4 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-xs font-medium text-on-surface-variant block">
+                              Est. Monthly (from)
+                            </span>
+                            <span className="text-base font-bold text-primary tabular-nums block">
+                              {`₱${lowestMonthlyPlan.amount.toLocaleString('en-PH')} / mo`}
+                            </span>
+                            <span className="text-xs text-on-surface-variant block mt-0.5">
+                              {`${lowestMonthlyPlan.plan.label} · ${lowestMonthlyPlan.plan.downpaymentPercent}% downpayment · ${lowestMonthlyPlan.plan.termYears} ${lowestMonthlyPlan.plan.termYears === 1 ? 'year' : 'years'}`}
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setSelectedFinancingPlanType(lowestMonthlyPlan.plan.type);
+                              scrollToSection('sec-amortization');
+                            }}
+                            className="min-h-9 shrink-0 rounded-lg border-outline bg-surface text-on-surface cursor-pointer"
+                          >
+                            Estimate
+                          </Button>
+                        </div>
                       )}
 
                       {partneredBanks.length > 0 && (
@@ -1412,22 +1481,27 @@ export default function PropertyListingView() {
                             Partnered Banks
                           </span>
                           <div className="flex flex-wrap gap-2">
-                            {partneredBanks.map((bank) => (
-                              <Badge
-                                key={bank.bankName}
-                                variant="outline"
-                                className="rounded-full bg-[#F8FAFC] border-[#E2E8F0] text-[#1E293B] px-3 py-1 normal-case tracking-normal"
-                              >
-                                {bank.logoUrl && (
-                                  <img
-                                    src={bank.logoUrl}
-                                    alt={bank.bankName}
-                                    className="size-4 object-contain rounded-sm"
-                                  />
-                                )}
-                                <span>{bank.bankName}</span>
-                              </Badge>
-                            ))}
+                            {partneredBanks.map((entry, idx) => {
+                              const bank = typeof entry === 'string' ? { bankName: entry } : entry;
+                              const label = bank?.bankName || bank?.name || '';
+                              if (!label) return null;
+                              return (
+                                <Badge
+                                  key={`${label}-${idx}`}
+                                  variant="outline"
+                                  className="rounded-full bg-[#F8FAFC] border-[#E2E8F0] text-[#1E293B] px-3 py-1 normal-case tracking-normal"
+                                >
+                                  {bank.logoUrl && (
+                                    <img
+                                      src={bank.logoUrl}
+                                      alt={label}
+                                      className="size-4 object-contain rounded-sm"
+                                    />
+                                  )}
+                                  <span>{label}</span>
+                                </Badge>
+                              );
+                            })}
                           </div>
                         </div>
                       )}

@@ -9,9 +9,33 @@ import {
   formatPriceBadge,
 } from '@/components/ui/map/googleMapMarkers';
 import { parseNumericAmount } from '@/lib/amortization';
+import { getNearbyCategoryMeta } from '@/lib/nearbyPlaces';
 
 // Street-level zoom switches from price pill to exact teardrop pin for pinpoint placement
 const EXACT_PIN_MIN_ZOOM = 17;
+
+// Clean white 24x24 Lucide-style inner glyphs scaled into 28x28 circular category dots
+const CATEGORY_DOT_PATHS = {
+  school: '<path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>',
+  hospital: '<path d="M12 6v4m-2-2h4"/><path d="M14 21v-3a2 2 0 0 0-4 0v3"/><path d="M18 11h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 21V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16"/>',
+  mall_grocery: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  transit_highway: '<rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><circle cx="8" cy="15" r="1"/><circle cx="16" cy="15" r="1"/>',
+  workplace_cbd: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/>',
+  park_lifestyle: '<path d="m17 14 3 3.3a1 1 0 0 1-.7 1.7H4.7a1 1 0 0 1-.7-1.7L7 14h-.3a1 1 0 0 1-.7-1.7L9 9h-.2A1 1 0 0 1 8 7.3L12 3l4 4.3a1 1 0 0 1-.8 1.7H15l3 3.3a1 1 0 0 1-.7 1.7H17Z"/><path d="M12 22v-3"/>',
+  property: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  custom: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+};
+
+function buildCategoryDotSvg(category) {
+  const fill = category === 'property' ? '#0F766E' : getNearbyCategoryMeta(category).pinColor;
+  const glyph = CATEGORY_DOT_PATHS[category] || CATEGORY_DOT_PATHS.custom;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+    <circle cx="14" cy="14" r="12.5" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>
+    <g transform="translate(7 7) scale(0.5833)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      ${glyph}
+    </g>
+  </svg>`;
+}
 
 function buildGooglePinIcon(google, { showPricePin, priceLabel }) {
   if (showPricePin) {
@@ -140,10 +164,13 @@ export default function LocationPinMap({
           });
           mapInstanceRef.current = map;
 
+          const hideCenterPin = showApproximateCircle && !interactive;
           const marker = new google.maps.Marker({
             position: { lat, lng },
             map,
             draggable: interactive,
+            visible: !hideCenterPin,
+            opacity: showApproximateCircle ? 0.55 : 1,
             title: title || 'Property Location',
             icon: buildGooglePinIcon(google, { showPricePin, priceLabel }),
           });
@@ -187,8 +214,10 @@ export default function LocationPinMap({
         maxZoom: 20,
       }).addTo(map);
 
+      const hideCenterPin = showApproximateCircle && !interactive;
       const marker = L.marker([lat, lng], {
         draggable: interactive,
+        opacity: hideCenterPin ? 0 : showApproximateCircle ? 0.55 : 1,
         icon: buildLeafletPinIcon({ showPricePin, numericPrice, title }),
       }).addTo(map);
       markerRef.current = marker;
@@ -265,12 +294,17 @@ export default function LocationPinMap({
     }
 
     if (!showApproximateCircle) {
-      if (marker && marker.setOpacity) marker.setOpacity(1);
+      if (marker?.setVisible) marker.setVisible(true);
+      if (marker?.setOpacity) marker.setOpacity(1);
       return;
     }
 
-    if (marker && marker.setOpacity) {
-      marker.setOpacity(0.55);
+    if (!interactive) {
+      if (marker?.setVisible) marker.setVisible(false);
+      if (marker?.setOpacity) marker.setOpacity(0);
+    } else {
+      if (marker?.setVisible) marker.setVisible(true);
+      if (marker?.setOpacity) marker.setOpacity(0.55);
     }
 
     if (modeRef.current === 'google' && window.google?.maps) {
@@ -296,7 +330,7 @@ export default function LocationPinMap({
         interactive: false,
       }).addTo(map);
     }
-  }, [lat, lng, showApproximateCircle]);
+  }, [lat, lng, showApproximateCircle, interactive]);
 
   // Render optional secondary pins (Nearby Places)
   useEffect(() => {
@@ -312,32 +346,30 @@ export default function LocationPinMap({
 
     if (modeRef.current === 'google' && window.google?.maps) {
       validPins.forEach((pin) => {
+        const svg = buildCategoryDotSvg(pin.category);
         const gm = new window.google.maps.Marker({
           position: { lat: Number(pin.lat), lng: Number(pin.lng) },
           map,
           title: pin.label || pin.category,
           icon: {
-            path: window.google.maps.SymbolPath.CIRCLE,
-            scale: 7,
-            fillColor: '#0F766E',
-            fillOpacity: 1,
-            strokeColor: '#FFFFFF',
-            strokeWeight: 2,
+            url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,
+            scaledSize: new window.google.maps.Size(28, 28),
+            anchor: new window.google.maps.Point(14, 14),
           },
         });
         extraMarkersRef.current.push(gm);
       });
     } else if (modeRef.current === 'leaflet') {
       validPins.forEach((pin) => {
-        const cm = L.circleMarker([Number(pin.lat), Number(pin.lng)], {
-          radius: 7,
-          fillColor: '#0F766E',
-          color: '#FFFFFF',
-          weight: 2,
-          opacity: 1,
-          fillOpacity: 0.95,
-        })
-          .bindTooltip(pin.label || pin.category, { direction: 'top' })
+        const svg = buildCategoryDotSvg(pin.category);
+        const icon = L.divIcon({
+          html: `<div class="size-7 flex items-center justify-center drop-shadow-sm transition-transform duration-150 hover:scale-110">${svg}</div>`,
+          className: 'location-pin-category-dot',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+        const cm = L.marker([Number(pin.lat), Number(pin.lng)], { icon })
+          .bindTooltip(pin.label || pin.category, { direction: 'top', offset: [0, -10] })
           .addTo(map);
         extraMarkersRef.current.push(cm);
       });
@@ -359,7 +391,11 @@ export default function LocationPinMap({
         <span>Zoom {Math.round(currentZoom)}</span>
         <span className="text-on-surface-variant" aria-hidden="true">•</span>
         <span className="text-primary font-semibold">
-          {showPricePin ? `Price Pin (${priceLabel})` : 'Exact Pin'}
+          {showApproximateCircle && !interactive
+            ? 'Approximate Area (250m)'
+            : showPricePin
+              ? `Price Pin (${priceLabel})`
+              : 'Exact Pin'}
         </span>
       </div>
     </div>

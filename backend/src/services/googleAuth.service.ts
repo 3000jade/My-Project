@@ -81,6 +81,10 @@ export class GoogleAuthService {
     let finalAvatarUrl: string = picture || '';
 
     if (existingProfile) {
+      if (String(existingProfile.verification_status || '').toUpperCase() === 'SUSPENDED') {
+        throw new Error('Account is suspended. Please contact support.');
+      }
+
       userId = existingProfile.id;
       // Preserve existing database role to prevent privilege escalation or accidental demotion
       finalRole = existingProfile.role;

@@ -7,9 +7,6 @@ const STEP_META = {
   name: { label: 'Step 4 of 5', caption: 'Full name', value: 80 },
   password: { label: 'Step 5 of 5', caption: 'Password', value: 95 },
   success: { label: 'Complete', caption: 'Done', value: 100 },
-  loginEmail: { label: 'Step 1 of 2', caption: 'Sign in', value: 50 },
-  login: { label: 'Step 2 of 2', caption: 'Password', value: 100 },
-  invite: { label: 'Step 2 of 2', caption: 'Broker invitation', value: 100 },
 };
 
 export default function AuthStepProgress({ step }) {
