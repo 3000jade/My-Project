@@ -47,16 +47,38 @@ export class InvitationController {
         return;
       }
 
+      const requestedRole = String(role || 'agent').trim().toLowerCase();
+      if (!['agent', 'broker', 'admin'].includes(requestedRole)) {
+        res.status(400).json({
+          success: false,
+          error: 'Role must be agent, broker, or admin.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (requestedRole !== 'agent' && req.user?.role !== 'admin') {
+        res.status(403).json({
+          success: false,
+          error: 'Only administrators can invite brokers or administrators.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
       const invitedBy = req.user?.id;
       const invitation = await InvitationService.createInvitation(
-        { email, fullName, phone, role, brokerAgency, message, allowReissue },
+        { email, fullName, phone, role: requestedRole, brokerAgency, message, allowReissue },
         invitedBy
       );
+
+      const roleLabel =
+        requestedRole === 'admin' ? 'Administrator' : requestedRole === 'broker' ? 'Broker' : 'Agent';
 
       const responseMessage =
         invitation.delivery_status === 'failed'
           ? `Invitation created for ${email}, but email delivery failed. You may copy the invite link manually.`
-          : `Agent onboarding invitation sent to ${email}.`;
+          : `${roleLabel} onboarding invitation sent to ${email}.`;
 
       res.status(201).json({
         success: true,

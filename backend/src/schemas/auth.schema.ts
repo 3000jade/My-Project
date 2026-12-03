@@ -60,10 +60,10 @@ export const registerAgentSchema = z.object({
     .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character.'),
   fullName: z.string().min(2, 'Full name is required.').max(100).trim(),
   phone: z.string().min(7, 'Valid contact number is required.').max(20).trim(),
-  prcLicenseNo: z.string().min(5, 'PRC license number is required.').trim(),
-  prcValidity: z.string().min(4, 'PRC validity date is required.'),
-  dhsudAccreditationNo: z.string().min(5, 'DHSUD accreditation number is required.').trim(),
-  dhsudValidity: z.string().min(4, 'DHSUD validity date is required.'),
+  prcLicenseNo: z.string().trim().optional().default(''),
+  prcValidity: z.string().optional().default(''),
+  dhsudAccreditationNo: z.string().trim().optional().default(''),
+  dhsudValidity: z.string().optional().default(''),
   documents: z
     .array(
       z.object({

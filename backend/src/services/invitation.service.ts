@@ -203,6 +203,7 @@ export class InvitationService {
         inviteUrl,
         expiresInHours: 72,
         candidateName: fullName,
+        role,
         brokerAgency: brokerAgency,
         customMessage: message,
       });
@@ -477,6 +478,7 @@ export class InvitationService {
         inviteUrl,
         expiresInHours: 72,
         candidateName: inv.full_name,
+        role: inv.role || 'agent',
         brokerAgency: inv.broker_agency,
         customMessage: inv.message,
         isResend: true,

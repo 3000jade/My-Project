@@ -20,10 +20,10 @@ export interface RegisterInvitedAgentPayload {
   password: string;
   fullName: string;
   phone: string;
-  prcLicenseNo: string;
-  prcValidity: string;
-  dhsudAccreditationNo: string;
-  dhsudValidity: string;
+  prcLicenseNo?: string;
+  prcValidity?: string;
+  dhsudAccreditationNo?: string;
+  dhsudValidity?: string;
   documents?: DocumentAttachment[];
 }
 
@@ -132,6 +132,23 @@ export class AgentRegistrationService {
     }
 
     const email = validation.email.trim().toLowerCase();
+    const resolvedValidationRole = String(validation.role || 'agent').trim().toLowerCase();
+
+    // Enforce PRC/DHSUD credentials only when the invited role is 'agent'
+    if (resolvedValidationRole === 'agent') {
+      if (!prcLicenseNo || prcLicenseNo.trim().length < 5) {
+        throw new Error('PRC license number is required for agent registration.');
+      }
+      if (!prcValidity || prcValidity.trim().length < 4) {
+        throw new Error('PRC validity date is required for agent registration.');
+      }
+      if (!dhsudAccreditationNo || dhsudAccreditationNo.trim().length < 5) {
+        throw new Error('DHSUD accreditation number is required for agent registration.');
+      }
+      if (!dhsudValidity || dhsudValidity.trim().length < 4) {
+        throw new Error('DHSUD validity date is required for agent registration.');
+      }
+    }
 
     // 2. Reject existing accounts with active brokerage membership with 409 Conflict
     const alreadyExists = await this.checkExistingUser(email);
@@ -146,6 +163,14 @@ export class AgentRegistrationService {
       throw new Error(`Invitation registration is already claimed or in progress (409 Conflict).`);
     }
 
+    const invitedRoleRaw = String(claim.invitation?.role || validation.role || 'agent')
+      .trim()
+      .toLowerCase();
+    const invitedRole: 'agent' | 'broker' | 'admin' =
+      invitedRoleRaw === 'admin' || invitedRoleRaw === 'broker' ? invitedRoleRaw : 'agent';
+    const isAgentRole = invitedRole === 'agent';
+    const verificationStatus = isAgentRole ? 'PENDING' : 'VERIFIED';
+
     const targetBrokerageId =
       claim.invitation?.brokerage_id ||
       validation.brokerage_id ||
@@ -155,7 +180,7 @@ export class AgentRegistrationService {
       claim.invitation?.can_create_listings ?? validation.can_create_listings ?? false
     );
 
-    let userId = `agent-registered-${Date.now()}`;
+    let userId = `${invitedRole}-registered-${Date.now()}`;
 
     // 4. Provision Auth User in Supabase if configured
     if (isSupabaseConfigured) {
@@ -166,7 +191,7 @@ export class AgentRegistrationService {
           email_confirm: true,
           user_metadata: {
             full_name: fullName,
-            role: 'agent',
+            role: invitedRole,
           },
         });
 
@@ -219,19 +244,19 @@ export class AgentRegistrationService {
       access_tier: canCreateListings ? 'senior_agent' : 'standard_agent',
     };
 
-    // 5. Upsert Profile with PENDING status and credential attachments
-    const profileRecord = {
+    // 5. Upsert Profile with role-appropriate verification status and credential attachments
+    const profileRecord: Record<string, any> = {
       id: userId,
       email,
       full_name: fullName,
       phone,
-      role: 'agent',
-      prc_license_no: prcLicenseNo,
-      prc_validity: prcValidity,
-      dhsud_accreditation_no: dhsudAccreditationNo,
-      dhsud_validity: dhsudValidity,
-      verification_status: 'PENDING',
-      supporting_documents: [...sanitizedDocs, v2MetaEnvelope],
+      role: invitedRole,
+      prc_license_no: isAgentRole || invitedRole === 'broker' ? prcLicenseNo?.trim() || null : null,
+      prc_validity: isAgentRole || invitedRole === 'broker' ? prcValidity?.trim() || null : null,
+      dhsud_accreditation_no: isAgentRole ? dhsudAccreditationNo?.trim() || null : null,
+      dhsud_validity: isAgentRole ? dhsudValidity?.trim() || null : null,
+      verification_status: verificationStatus,
+      supporting_documents: isAgentRole ? [...sanitizedDocs, v2MetaEnvelope] : sanitizedDocs,
       updated_at: new Date().toISOString(),
     };
 
@@ -249,49 +274,58 @@ export class AgentRegistrationService {
       }
     }
 
-    // Also register agent into AgentService local cache if needed
-    try {
-      AgentService.addAgent({
-        id: userId,
-        name: fullName,
-        email,
-        phone,
-        avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80',
-        prc_license_no: prcLicenseNo,
-        prc_validity: prcValidity,
-        dhsud_accreditation_no: dhsudAccreditationNo,
-        dhsud_validity: dhsudValidity,
-        verification_status: 'PENDING',
-        membership_status: 'active',
-        onboarding_status: 'pending_review',
-        routing_availability: 'paused',
-        brokerage_id: targetBrokerageId,
-        team_id: targetTeamId,
-        can_create_listings: canCreateListings,
-        supporting_documents: sanitizedDocs,
-        experience_years: 1,
-        bio: 'Newly registered consultant pending supervisory broker credential verification.',
-        assigned_properties_count: 0,
-        active_inquiries_count: 0,
-        upcoming_appointments_count: 0,
-        recorded_sales_count: 0,
-        total_sales_value: 0,
-      });
-    } catch {
-      // Ignored
+    // Also register agent into AgentService local cache only for agent accounts
+    if (isAgentRole) {
+      try {
+        AgentService.addAgent({
+          id: userId,
+          name: fullName,
+          email,
+          phone,
+          avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80',
+          prc_license_no: prcLicenseNo,
+          prc_validity: prcValidity,
+          dhsud_accreditation_no: dhsudAccreditationNo,
+          dhsud_validity: dhsudValidity,
+          verification_status: 'PENDING',
+          membership_status: 'active',
+          onboarding_status: 'pending_review',
+          routing_availability: 'paused',
+          brokerage_id: targetBrokerageId,
+          team_id: targetTeamId,
+          can_create_listings: canCreateListings,
+          supporting_documents: sanitizedDocs,
+          experience_years: 1,
+          bio: 'Newly registered consultant pending supervisory broker credential verification.',
+          assigned_properties_count: 0,
+          active_inquiries_count: 0,
+          upcoming_appointments_count: 0,
+          recorded_sales_count: 0,
+          total_sales_value: 0,
+        });
+      } catch {
+        // Ignored
+      }
     }
 
     // 6. Mark invitation as permanently finalized/used
     await InvitationService.finalizeInvitation(attemptId, token);
 
+    const successMessage = isAgentRole
+      ? 'Consultant registration successfully submitted. Account is pending principal broker verification.'
+      : invitedRole === 'broker'
+        ? 'Broker account created successfully. You can now sign in to your portal.'
+        : 'Administrator account created successfully. You can now sign in to your portal.';
+
     return {
       success: true,
-      message: 'Consultant registration successfully submitted. Account is pending principal broker verification.',
+      message: successMessage,
       user: {
         id: userId,
         email,
         fullName,
-        role: 'agent',
+        role: invitedRole,
+        verification_status: verificationStatus,
       },
       profile: {
         ...profileRecord,
