@@ -2,6 +2,14 @@ export const MAX_SUGGESTED_PROPERTIES = 3;
 
 const SUGGESTIONS_STORAGE_KEY = 'hsr_inquiry_suggestions_v1';
 const FORM_DRAFT_STORAGE_KEY = 'hsr_inquiry_form_draft_v1';
+const CLIENT_RECORDS_STORAGE_KEY = 'hsr_submitted_client_records_v1';
+export const CLIENT_RECORDS_UPDATED_EVENT = 'hsr-client-records-updated';
+
+function notifyClientRecordsUpdated() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(CLIENT_RECORDS_UPDATED_EVENT));
+  }
+}
 
 function readStorageMap(key) {
   if (typeof window === 'undefined') return {};
@@ -111,6 +119,77 @@ export function saveInquiryFormDraft(inquiryId, draft) {
   map[String(inquiryId)] = draft;
   writeStorageMap(FORM_DRAFT_STORAGE_KEY, map);
   return draft;
+}
+
+export function listSubmittedClientRecords() {
+  const map = readStorageMap(CLIENT_RECORDS_STORAGE_KEY);
+  return Object.values(map).sort(
+    (a, b) => new Date(b.submittedAt || 0).getTime() - new Date(a.submittedAt || 0).getTime()
+  );
+}
+
+export function getSubmittedClientRecord(inquiryId) {
+  if (!inquiryId) return null;
+  const map = readStorageMap(CLIENT_RECORDS_STORAGE_KEY);
+  return map[String(inquiryId)] || null;
+}
+
+export function submitClientInquiryRecord(inquiry = {}, formData = {}, property = null) {
+  const key = String(inquiry.id || `client-${Date.now()}`);
+  const map = readStorageMap(CLIENT_RECORDS_STORAGE_KEY);
+  const existing = map[key] || {};
+  const record = {
+    id: key,
+    inquiryId: key,
+    referenceCode: inquiry.reference_code || key,
+    agentId: inquiry.agent_id || 'agent-1',
+    agentName: inquiry.agent_name || 'Assigned Consultant',
+    propertyId: property?.id || inquiry.property_id || '',
+    propertyTitle: formData.targetReference || property?.title || inquiry.property_title || 'Property Inquiry',
+    propertyLocation: formData.location || property?.location || inquiry.property_location || 'Metro Manila',
+    fullName: formData.fullName || inquiry.client_name || 'Client',
+    email: formData.email || inquiry.client_email || '',
+    mobile: formData.mobile || inquiry.client_phone || '',
+    currentCity: formData.currentCity || '',
+    buyerClass: formData.buyerClass || 'Direct Buyer',
+    preferredSpecs: formData.preferredSpecs || '',
+    budgetRange: formData.budgetRange || '',
+    financingMode: formData.financingMode || 'Bank Financing',
+    purchaseTimeline: formData.purchaseTimeline || '1–3 Months',
+    natureOfInquiry: Array.isArray(formData.natureOfInquiry) ? formData.natureOfInquiry : [],
+    clientMessage: formData.clientMessage || '',
+    reviewStatus: 'pending_review',
+    brokerNote: existing.reviewStatus === 'needs_revision' ? '' : existing.brokerNote || '',
+    submittedAt: new Date().toISOString(),
+    reviewedAt: null,
+    reviewedBy: null,
+  };
+  map[key] = record;
+  writeStorageMap(CLIENT_RECORDS_STORAGE_KEY, map);
+  saveInquiryFormDraft(key, formData);
+  notifyClientRecordsUpdated();
+  return record;
+}
+
+export function reviewSubmittedClientRecord(
+  inquiryId,
+  { status = 'approved', brokerNote = '', reviewedBy = 'Supervising Broker' } = {}
+) {
+  if (!inquiryId) return null;
+  const key = String(inquiryId);
+  const map = readStorageMap(CLIENT_RECORDS_STORAGE_KEY);
+  if (!map[key]) return null;
+  const updated = {
+    ...map[key],
+    reviewStatus: status,
+    brokerNote: String(brokerNote || '').trim(),
+    reviewedAt: new Date().toISOString(),
+    reviewedBy,
+  };
+  map[key] = updated;
+  writeStorageMap(CLIENT_RECORDS_STORAGE_KEY, map);
+  notifyClientRecordsUpdated();
+  return updated;
 }
 
 export function extractAutoFillFromInquiry(inquiry = {}, propertyRecord = null) {

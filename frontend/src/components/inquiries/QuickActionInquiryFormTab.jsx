@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileCheck2, Send, Sparkles } from 'lucide-react';
+import { CheckCircle2, FileCheck2, Save, Send, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,9 +10,12 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea';
 import InquirySummaryModal from '@/components/appointments/InquirySummaryModal';
 import {
+  CLIENT_RECORDS_UPDATED_EVENT,
   extractAutoFillFromInquiry,
+  getSubmittedClientRecord,
   loadInquiryFormDraft,
   saveInquiryFormDraft,
+  submitClientInquiryRecord,
 } from './inquiryAutoFillHelper';
 
 const FINANCING_OPTIONS = [
@@ -62,11 +67,21 @@ export default function QuickActionInquiryFormTab({
 }) {
   const [formState, setFormState] = useState(() => buildInitialDraft(inquiry, property));
   const [autoFillInfo, setAutoFillInfo] = useState(null);
+  const [submittedRecord, setSubmittedRecord] = useState(() =>
+    getSubmittedClientRecord(inquiry?.id)
+  );
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   useEffect(() => {
     setFormState(buildInitialDraft(inquiry, property));
     setAutoFillInfo(null);
+    setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
+  }, [inquiry?.id]);
+
+  useEffect(() => {
+    const sync = () => setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
+    window.addEventListener(CLIENT_RECORDS_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(CLIENT_RECORDS_UPDATED_EVENT, sync);
   }, [inquiry?.id]);
 
   const updateField = (key, value) => {
@@ -84,6 +99,18 @@ export default function QuickActionInquiryFormTab({
     saveInquiryFormDraft(inquiry.id, formData);
     setAutoFillInfo({ filledFields, missingFields });
     toast.success(`Auto-filled ${filledFields.length} fields from conversation & listing.`);
+  };
+
+  const handleSubmitClientDetails = (e) => {
+    e.preventDefault();
+    if (!inquiry) return;
+    if (!formState.fullName.trim()) {
+      toast.error('Please enter the client full name before submitting.');
+      return;
+    }
+    const saved = submitClientInquiryRecord(inquiry, formState, property);
+    setSubmittedRecord(saved);
+    toast.success('Client details saved and submitted for Broker review.');
   };
 
   const mockAppointmentForSlip = useMemo(() => {
@@ -148,10 +175,14 @@ export default function QuickActionInquiryFormTab({
   if (!inquiry) return null;
 
   return (
-    <div className="flex flex-col gap-3" data-testid="quick-action-form-tab">
+    <form
+      onSubmit={handleSubmitClientDetails}
+      className="flex flex-col gap-3"
+      data-testid="quick-action-form-tab"
+    >
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-          Inquiry Form
+          Client Form
         </p>
         <Button
           type="button"
@@ -164,6 +195,37 @@ export default function QuickActionInquiryFormTab({
           <span>Auto-Fill from Chat</span>
         </Button>
       </div>
+
+      {submittedRecord && (
+        <Alert
+          className={
+            submittedRecord.reviewStatus === 'approved'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : submittedRecord.reviewStatus === 'needs_revision'
+              ? 'border-red-200 bg-red-50 text-red-900'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }
+        >
+          <CheckCircle2 className="size-4 shrink-0" />
+          <AlertDescription className="text-xs leading-relaxed flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <strong>
+                {submittedRecord.reviewStatus === 'approved'
+                  ? 'Approved by Broker'
+                  : submittedRecord.reviewStatus === 'needs_revision'
+                  ? 'Broker Requested Revision'
+                  : 'Submitted for Broker Review'}
+              </strong>
+              <Badge variant="outline" className="text-xs">
+                Saved in Clients
+              </Badge>
+            </div>
+            {submittedRecord.brokerNote && (
+              <span>Broker note: {submittedRecord.brokerNote}</span>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {autoFillInfo && (
         <div className="rounded-lg border border-outline bg-background p-2.5 flex flex-col gap-1 text-xs">
@@ -179,7 +241,7 @@ export default function QuickActionInquiryFormTab({
         </div>
       )}
 
-      {/* Compact Editable Quick Form */}
+      {/* Editable Client & Inquiry Form */}
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-col gap-1">
           <Label htmlFor="qa-form-fullname" className="text-xs font-medium">
@@ -189,21 +251,64 @@ export default function QuickActionInquiryFormTab({
             id="qa-form-fullname"
             value={formState.fullName}
             onChange={(e) => updateField('fullName', e.target.value)}
+            required
             className="h-9 text-xs"
           />
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="qa-form-budget" className="text-xs font-medium">
-            Budget Range
-          </Label>
-          <Input
-            id="qa-form-budget"
-            value={formState.budgetRange}
-            onChange={(e) => updateField('budgetRange', e.target.value)}
-            placeholder="e.g. ₱4.5M – ₱5.5M"
-            className="h-9 text-xs tabular-nums"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="qa-form-email" className="text-xs font-medium">
+              Email Address
+            </Label>
+            <Input
+              id="qa-form-email"
+              type="email"
+              value={formState.email}
+              onChange={(e) => updateField('email', e.target.value)}
+              placeholder="client@email.com"
+              className="h-9 text-xs"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="qa-form-mobile" className="text-xs font-medium">
+              Mobile Number
+            </Label>
+            <Input
+              id="qa-form-mobile"
+              value={formState.mobile}
+              onChange={(e) => updateField('mobile', e.target.value)}
+              placeholder="+63 917 000 0000"
+              className="h-9 text-xs tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="qa-form-city" className="text-xs font-medium">
+              Current City
+            </Label>
+            <Input
+              id="qa-form-city"
+              value={formState.currentCity}
+              onChange={(e) => updateField('currentCity', e.target.value)}
+              placeholder="e.g. Pasig City"
+              className="h-9 text-xs"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="qa-form-budget" className="text-xs font-medium">
+              Budget Range
+            </Label>
+            <Input
+              id="qa-form-budget"
+              value={formState.budgetRange}
+              onChange={(e) => updateField('budgetRange', e.target.value)}
+              placeholder="e.g. ₱4.5M"
+              className="h-9 text-xs tabular-nums"
+            />
+          </div>
         </div>
 
         <div className="flex flex-col gap-1">
@@ -276,10 +381,19 @@ export default function QuickActionInquiryFormTab({
 
       {/* Action Buttons */}
       <div className="flex flex-col gap-2 pt-1">
+        <Button type="submit" className="w-full min-h-11">
+          <Save data-icon="inline-start" />
+          <span>
+            {submittedRecord ? 'Update & Resubmit to Broker' : 'Submit & Save Client Details'}
+          </span>
+        </Button>
+
         <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => setSummaryOpen(true)}
-          className="w-full min-h-11"
+          className="w-full min-h-10"
         >
           <FileCheck2 data-icon="inline-start" />
           <span>Auto-Generate A4 Form</span>
@@ -307,6 +421,6 @@ export default function QuickActionInquiryFormTab({
         role="agent"
         formOverrides={formOverrides}
       />
-    </div>
+    </form>
   );
 }

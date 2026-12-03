@@ -105,6 +105,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       items: [
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
         { to: '/broker/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+        { to: '/broker/clients', label: 'Clients', icon: Users },
         { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
         { to: '/broker/agents', label: 'Agents', icon: Users },
         { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
@@ -116,6 +117,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
     { to: '/agent/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/agent/properties', label: 'Properties', icon: Building2 },
     { to: '/agent/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+    { to: '/agent/clients', label: 'Clients', icon: Users },
     { to: '/agent/appointments', label: 'Appointments', icon: Calendar },
   ];
 

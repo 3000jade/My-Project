@@ -5,11 +5,8 @@ import {
   Bath,
   BedDouble,
   Building2,
-  Mail,
   MapPin,
   Maximize2,
-  Phone,
-  User,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -92,27 +89,6 @@ export default function QuickActionListingTab({
             </Button>
           )}
         </div>
-      </div>
-
-      {/* Client Contact Snapshot */}
-      <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-2 text-xs">
-        <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-          Client Contact
-        </p>
-        <div className="flex items-center gap-2 text-on-surface-variant">
-          <Mail className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{inquiry.client_email || 'No email provided'}</span>
-        </div>
-        <div className="flex items-center gap-2 text-on-surface-variant tabular-nums">
-          <Phone className="size-3.5 shrink-0 text-primary" />
-          <span className="truncate">{inquiry.client_phone || 'No phone provided'}</span>
-        </div>
-        {inquiry.agent_name && (
-          <div className="flex items-center gap-2 text-on-surface-variant">
-            <User className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">Assigned: {inquiry.agent_name}</span>
-          </div>
-        )}
       </div>
     </div>
   );

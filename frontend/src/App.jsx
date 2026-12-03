@@ -116,6 +116,7 @@ const AgentProperties = lazy(() => import('./pages/portals/agent/AgentProperties
 const AgentPropertyDetail = lazy(() => import('./pages/portals/agent/AgentPropertyDetail'));
 const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries'));
 const InquiryMessagesPage = lazy(() => import('./pages/portals/InquiryMessagesPage'));
+const PortalClientsPage = lazy(() => import('./pages/portals/PortalClientsPage'));
 const AgentProfile = lazy(() => import('./pages/portals/agent/AgentProfile'));
 const AgentAppointments = lazy(() => import('./pages/portals/agent/AgentAppointments'));
 
@@ -304,6 +305,14 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="clients"
+              element={
+                <ProtectedRoute allowedRoles={['agent']} strictRole>
+                  <PortalClientsPage role="agent" />
+                </ProtectedRoute>
+              }
+            />
             <Route path="appointments" element={<AgentAppointments />} />
             <Route path="profile" element={<AgentProfile />} />
           </Route>
@@ -358,7 +367,14 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
-            <Route path="clients" element={<Navigate to="/broker/inquiries" replace />} />
+            <Route
+              path="clients"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <PortalClientsPage role="broker" />
+                </ProtectedRoute>
+              }
+            />
             <Route path="agents" element={<BrokerAgents />} />
             <Route path="agents/invite" element={<Navigate to="/broker/agents" replace />} />
             <Route path="agents/:id" element={<BrokerAgentDetail />} />
