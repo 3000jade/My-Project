@@ -209,12 +209,14 @@ export default function InquiryInboxSplitView({
           </div>
         )}
 
-        <Button asChild className="w-full h-11">
-          <Link to={`${basePath}/${inq.id}`}>
-            <span>Open Full Inquiry Workspace</span>
-            <ArrowRight data-icon="inline-end" />
-          </Link>
-        </Button>
+        {viewerRole === 'broker' && (
+          <Button asChild className="w-full h-11">
+            <Link to={`${basePath}/${inq.id}`}>
+              <span>Open Full Inquiry Workspace</span>
+              <ArrowRight data-icon="inline-end" />
+            </Link>
+          </Button>
+        )}
       </div>
     );
   };

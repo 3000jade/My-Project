@@ -140,7 +140,6 @@ const ClientDashboard = lazy(() => import('./pages/portals/client/ClientDashboar
 const ClientProfile = lazy(() => import('./pages/portals/client/ClientProfile'));
 const ClientSavedProperties = lazy(() => import('./pages/portals/client/ClientSavedProperties'));
 const ClientInquiries = lazy(() => import('./pages/portals/client/ClientInquiries'));
-const ClientInquiryDetail = lazy(() => import('./pages/portals/client/ClientInquiryDetail'));
 const ClientAppointments = lazy(() => import('./pages/portals/client/ClientAppointments'));
 
 // Super Admin Portal Pages
@@ -411,7 +410,7 @@ function AppRoutes() {
               path="inquiries/:id"
               element={
                 <ProtectedRoute allowedRoles={['client']} strictRole>
-                  <ClientInquiryDetail />
+                  <ClientInquiries />
                 </ProtectedRoute>
               }
             />

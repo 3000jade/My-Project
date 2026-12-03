@@ -1,14 +1,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { MessageSquare, Calendar, CheckCircle2, Clock } from 'lucide-react';
-import StatusBadge from '../../../components/dashboard/StatusBadge';
-import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
-import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
-import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
+import { useParams } from 'react-router-dom';
+import { AlertCircle } from 'lucide-react';
+import PageHeader from '../../../components/dashboard/PageHeader';
+import InquiryFilterToolbar, {
+  sortInquiriesByDate,
+} from '../../../components/inquiries/InquiryFilterToolbar';
+import InquiryInboxSplitView from '../../../components/inquiries/InquiryInboxSplitView';
+import { TableSkeleton } from '../../../components/dashboard/skeletons';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  ShadcnButton as Button,
+  Toaster,
+} from '../../../components/ui';
 import { clientUserService } from '../../../services/clientUserService';
 
 export default function ClientInquiries() {
-  const navigate = useNavigate();
+  const { id: routeInquiryId } = useParams();
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -74,100 +83,83 @@ export default function ClientInquiries() {
   });
 
   const sorted = sortInquiriesByDate(filtered, sortBy);
-  const activeCount = inquiries.filter((i) => i.business_status !== 'inactive' && i.status !== 'RESOLVED').length;
-  const scheduledCount = inquiries.filter((i) => (i.status || '').toUpperCase() === 'SCHEDULED').length;
 
-  const columns = [
-    {
-      header: 'Property',
-      render: (row) => (
-        <div className="min-w-0">
-          <p className="font-semibold text-primary text-sm truncate max-w-[220px]">
-            {row.property_title || 'Property Inquiry'}
-          </p>
-          <p className="text-xs text-on-surface-variant tabular-nums">{row.property_price}</p>
-        </div>
-      ),
-    },
-    {
-      header: 'Assigned Consultant',
-      render: (row) => (
-        <span className="text-xs font-medium text-on-surface">
-          {row.agent_name || 'Awaiting agent assignment'}
-        </span>
-      ),
-    },
-    {
-      header: 'Last Message',
-      render: (row) => (
-        <p className="text-xs text-on-surface-variant line-clamp-2 max-w-xs">
-          {row.last_message ? `“${row.last_message}”` : 'No messages yet'}
-        </p>
-      ),
-    },
-    {
-      header: 'Date Sent',
-      render: (row) => (
-        <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant tabular-nums">
-          <Clock className="size-3.5 shrink-0" />
-          <span>{row.created_at || 'Recent'}</span>
-        </span>
-      ),
-    },
-    {
-      header: 'Status',
-      render: (row) => <StatusBadge status={row.status || 'NEW'} />,
-    },
-  ];
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('ALL');
+    setSortBy('newest');
+  };
 
-  return (
-    <InquiryOverviewShell
-      testId="client-inquiries-portal"
-      title="My Inquiries"
-      subtitle="Track your property questions, viewing schedules, and open any inquiry to message your agent."
-      onRefresh={loadInquiries}
-      loading={loading}
-      error={error}
-      kpis={[
-        { title: 'My Inquiries', value: inquiries.length, icon: MessageSquare },
-        { title: 'Active Threads', value: activeCount, icon: CheckCircle2 },
-        { title: 'Scheduled Viewings', value: scheduledCount, icon: Calendar },
-      ]}
-      queueTabs={[
-        { value: 'ALL', label: 'ALL' },
-        { value: 'NEW', label: 'NEW' },
-        { value: 'ASSIGNED', label: 'ASSIGNED' },
-        { value: 'SCHEDULED', label: 'SCHEDULED' },
-        { value: 'RESOLVED', label: 'RESOLVED' },
-      ]}
-      activeTab={statusFilter}
-      onTabChange={setStatusFilter}
+  const filterToolbar = (
+    <InquiryFilterToolbar
       searchValue={searchQuery}
       onSearchChange={setSearchQuery}
       searchPlaceholder="Search by property or message..."
+      filters={[
+        {
+          label: 'Status',
+          value: statusFilter,
+          onChange: setStatusFilter,
+          placeholder: 'ALL',
+          options: [
+            { label: 'ALL', value: 'ALL' },
+            { label: 'NEW', value: 'NEW' },
+            { label: 'ASSIGNED', value: 'ASSIGNED' },
+            { label: 'SCHEDULED', value: 'SCHEDULED' },
+            { label: 'RESOLVED', value: 'RESOLVED' },
+          ],
+        },
+      ]}
       sortBy={sortBy}
       onSortChange={setSortBy}
-      onResetFilters={() => {
-        setSearchQuery('');
-        setStatusFilter('ALL');
-        setSortBy('newest');
-      }}
-      items={sorted}
-      columns={columns}
-      basePath="/client/inquiries"
-      viewerRole="client"
-      onSendReply={handleSendReply}
-      sendingReply={sendingReply}
-      onOpenItem={(row) => navigate(`/client/inquiries/${row.id}`)}
-      renderQuickView={(inq) => (
-        <InquiryConversationPanel
-          inquiry={inq}
+      onResetFilters={handleResetFilters}
+      layout="stacked"
+    />
+  );
+
+  return (
+    <div
+      className="flex flex-col gap-4 w-full min-w-0 max-w-full font-sans"
+      data-testid="client-inquiries-portal"
+    >
+      <Toaster />
+      <PageHeader title="My Inquiries" className="mb-0" />
+
+      {error && (
+        <Alert variant="destructive" className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="size-4 shrink-0" />
+            <div>
+              <AlertTitle>Inquiry Sync Error</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            onClick={loadInquiries}
+            className="min-h-11 sm:min-h-9"
+          >
+            Retry
+          </Button>
+        </Alert>
+      )}
+
+      {loading ? (
+        <TableSkeleton rows={5} />
+      ) : (
+        <InquiryInboxSplitView
+          items={sorted}
           viewerRole="client"
-          propertyLinkTo={inq.property_id ? `/properties/${inq.property_id}` : undefined}
-          propertyLinkLabel="View listing"
-          readOnlyNotice="Open the full inquiry page to send a follow-up reply."
+          basePath="/client/inquiries"
+          initialSelectedId={routeInquiryId || null}
+          onSendReply={handleSendReply}
+          sendingReply={sendingReply}
+          onResetFilters={handleResetFilters}
+          filterToolbar={filterToolbar}
         />
       )}
-    />
+    </div>
   );
 }
