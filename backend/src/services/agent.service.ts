@@ -1029,6 +1029,9 @@ export class AgentService {
           await supabaseAdmin
             .from('profiles')
             .update({
+              verification_status: enriched.verification_status,
+              onboarding_status: enriched.onboarding_status,
+              routing_availability: enriched.routing_availability,
               supporting_documents: docsWithMeta,
               updated_at: nowIso,
             })

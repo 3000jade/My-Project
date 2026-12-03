@@ -216,18 +216,18 @@ export class AgentEligibilityService {
       return { allowed: false, reason: 'UNVERIFIED' };
     }
 
-    const onboardingStatus = agentProfile.onboarding_status || v2Meta?.onboarding_status;
-    if (onboardingStatus && onboardingStatus !== 'complete') {
-      return { allowed: false, reason: 'UNVERIFIED' };
-    }
-
     const verificationStatus = (agentProfile.verification_status || 'PENDING').toUpperCase() as AgentVerificationStatus;
 
     if (verificationStatus !== 'VERIFIED') {
       return { allowed: false, reason: 'UNVERIFIED' };
     }
 
-    if (!prcNumber || !dhsudNumber) {
+    const onboardingStatus = agentProfile.onboarding_status || v2Meta?.onboarding_status;
+    if (onboardingStatus && onboardingStatus !== 'complete' && verificationStatus !== 'VERIFIED') {
+      return { allowed: false, reason: 'UNVERIFIED' };
+    }
+
+    if (!prcNumber) {
       return { allowed: false, reason: 'INCOMPLETE_CREDENTIAL' };
     }
 
@@ -376,10 +376,10 @@ export class AgentEligibilityService {
     }
 
     if (targetStatus === 'VERIFIED') {
-      const { prcNumber, dhsudNumber, prcExpiry, dhsudExpiry } = extractCredentials(currentProfile);
+      const { prcNumber, prcExpiry, dhsudExpiry } = extractCredentials(currentProfile);
 
-      if (!prcNumber || !dhsudNumber) {
-        throw new Error('Cannot approve agent with incomplete PRC or DHSUD credentials.');
+      if (!prcNumber) {
+        throw new Error('Cannot approve agent without a valid PRC license number.');
       }
 
       const nowMs = Date.now();
