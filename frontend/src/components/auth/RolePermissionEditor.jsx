@@ -13,10 +13,13 @@ import {
   IconFilter,
   IconEye,
 } from '@tabler/icons-react';
+import { UserPlus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import AuthFeedback from './AuthFeedback';
 import UserMetricsStrip from './UserMetricsStrip';
 import UserActionConfirmationModal from './UserActionConfirmationModal';
 import AgentCredentialDrawer from './AgentCredentialDrawer';
+import AddUserModal from './AddUserModal';
 
 /**
  * Modern SaaS RolePermissionEditor
@@ -61,6 +64,7 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
   });
   const [isModalSubmitting, setIsModalSubmitting] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState(null);
+  const [addUserModalOpen, setAddUserModalOpen] = useState(false);
 
   const fetchStats = async () => {
     try {
@@ -295,6 +299,16 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
               <IconRefresh className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
             </button>
+
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setAddUserModalOpen(true)}
+              className="bg-primary hover:bg-primary-hover text-white"
+            >
+              <UserPlus data-icon="inline-start" />
+              Add User
+            </Button>
           </div>
         </div>
 
@@ -532,6 +546,30 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
         isOpen={Boolean(drawerAgent)}
         onClose={() => setDrawerAgent(null)}
         agent={drawerAgent}
+      />
+
+      {/* Add User (Create or Invite Broker / Agent / Admin) Modal */}
+      <AddUserModal
+        isOpen={addUserModalOpen}
+        onClose={() => setAddUserModalOpen(false)}
+        onUserCreated={(created) => {
+          const role = created?.user?.role || 'user';
+          const email = created?.user?.email || '';
+          setFeedback({
+            type: 'success',
+            message: `${role.charAt(0).toUpperCase() + role.slice(1)} account created for ${email}.`,
+          });
+          fetchUsers();
+          fetchStats();
+        }}
+        onInviteSuccess={({ email, role }) => {
+          const roleLabel = role === 'admin' ? 'Administrator' : role === 'broker' ? 'Broker' : 'Agent';
+          setFeedback({
+            type: 'success',
+            message: `${roleLabel} invitation sent to ${email}.`,
+          });
+          fetchStats();
+        }}
       />
     </div>
   );
