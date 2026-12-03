@@ -447,8 +447,8 @@ export default function AgentInquiryDetail() {
             </div>
 
             <aside className="xl:col-span-4 min-w-0 xl:sticky xl:top-6">
-              <Card className="bg-surface border border-outline shadow-xs overflow-hidden">
-                <CardContent className="p-4">
+              <Card className="bg-surface border border-outline shadow-xs overflow-hidden flex flex-col xl:max-h-[calc(100dvh-8.5rem)]">
+                <CardContent className="p-4 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
                   <AgentInquiryQuickActionPanel
                     inquiry={inquiry}
                     propertyLinkTo={`/agent/properties/${inquiry.property_id}`}
