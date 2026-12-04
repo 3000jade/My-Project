@@ -29,6 +29,7 @@ export function resolveCanonicalStandardStatus(standardStatus, status) {
     if (lower === 'pending confirmation') return 'Pending Confirmation';
     if (lower === 'action required') return 'Action Required';
     if (lower === 'draft') return 'Draft';
+    if (lower === 'archived') return 'Archived';
     if (lower === 'hold' || lower === 'inactive') return 'Hold';
     if (lower === 'canceled' || lower === 'cancelled') return 'Canceled';
     if (lower === 'expired') return 'Expired';
@@ -42,6 +43,7 @@ export function resolveCanonicalStandardStatus(standardStatus, status) {
     if (lower === 'reserved' || lower === 'under contract' || lower === 'active under contract') return 'Active Under Contract';
     if (lower === 'pending') return 'Pending';
     if (lower === 'hold' || lower === 'inactive') return 'Hold';
+    if (lower === 'archived') return 'Archived';
     if (lower === 'draft') return 'Draft';
   }
 
@@ -99,6 +101,12 @@ export function resolvePropertyLifecycleState(input = {}) {
     dbStatus = 'sold';
     canonicalAvailability = 'sold';
     lifecycleKey = 'Sold';
+  } else if (standardStatus === 'Archived' || rawStatus === 'ARCHIVED') {
+    status = 'ARCHIVED';
+    isPublished = false;
+    dbStatus = 'pending';
+    canonicalAvailability = 'available';
+    lifecycleKey = 'Archived';
   } else {
     // Draft, Inactive, or Pending Approval
     status = 'INACTIVE';

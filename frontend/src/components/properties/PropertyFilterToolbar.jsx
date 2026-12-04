@@ -137,6 +137,7 @@ export default function PropertyFilterToolbar({
     { id: 'RESERVED', label: 'Reserved', count: statusCounts?.reserved ?? 0 },
     { id: 'UNPUBLISHED', label: 'Off Market', count: statusCounts?.unpublished ?? 0 },
     { id: 'CLOSED', label: 'Closed', count: statusCounts?.closed ?? 0 },
+    { id: 'ARCHIVED', label: 'Archived', count: statusCounts?.archived ?? 0 },
   ];
 
   const minVal = priceRange?.min !== '' && priceRange?.min != null ? Number(priceRange.min) : null;

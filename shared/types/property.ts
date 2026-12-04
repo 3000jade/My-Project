@@ -12,6 +12,7 @@ export type StandardStatus =
   | 'Active Under Contract'
   | 'Pending'
   | 'Closed'
+  | 'Archived'
   | 'Canceled'
   | 'Expired';
 

@@ -207,6 +207,9 @@ export function deriveLegacyStatus(
     if (s === 'draft') {
       return { status: 'pending', standardStatus: 'Draft', isPublished: false };
     }
+    if (s === 'archived') {
+      return { status: 'pending', standardStatus: 'Archived', isPublished: false };
+    }
     if (s === 'hold' || s === 'inactive') {
       return { status: 'pending', standardStatus: 'Hold', isPublished: false };
     }

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Archive } from 'lucide-react';
 
 export default function StatusBadge({ status, className = '' }) {
   if (!status) return null;
@@ -31,6 +32,7 @@ export default function StatusBadge({ status, className = '' }) {
     PENDING_CONFIRMATION: 'bg-amber-50 text-amber-700 border-amber-200 font-bold',
 
     // Terminal / Archive / Neutral (Slate Neutral #334155 tokens)
+    ARCHIVED: 'bg-slate-100 text-slate-600 border-slate-300',
     SOLD: 'bg-slate-100 text-slate-700 border-slate-300',
     CLOSED: 'bg-slate-100 text-slate-700 border-slate-300',
     SUSPENDED: 'bg-slate-100 text-slate-700 border-slate-300',
@@ -53,7 +55,11 @@ export default function StatusBadge({ status, className = '' }) {
 
   return (
     <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border ${style} ${className}`.trim()}>
-      <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-current opacity-80" />
+      {normalized === 'ARCHIVED' ? (
+        <Archive className="w-3 h-3 mr-1.5 shrink-0" />
+      ) : (
+        <span className="w-1.5 h-1.5 rounded-full mr-1.5 bg-current opacity-80" />
+      )}
       {status}
     </span>
   );

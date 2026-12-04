@@ -13,6 +13,8 @@ export interface DataActor {
 export interface BackupSummaryItem {
   table: BackupTable;
   count: number;
+  activeCount?: number;
+  archivedCount?: number;
 }
 
 export interface RecentBackupActivity {
@@ -166,16 +168,38 @@ export class DataManagementService {
 
     for (const table of BACKUP_TABLES) {
       let rowCount = 0;
+      let activeCount: number | undefined;
+      let archivedCount: number | undefined;
       if (!isSupabaseConfigured) {
-        rowCount = mockBackupStore[table].length;
+        const rows = mockBackupStore[table];
+        rowCount = rows.length;
+        if (table === 'properties') {
+          archivedCount = rows.filter(
+            (r) =>
+              String(r.standard_status || r.status || '').toUpperCase() === 'ARCHIVED'
+          ).length;
+          activeCount = rowCount - archivedCount;
+        }
       } else {
         const { count, error } = await supabaseAdmin
           .from(table)
           .select('id', { count: 'exact', head: true });
         if (error) throw new Error(error.message);
         rowCount = count ?? 0;
+        if (table === 'properties') {
+          const { count: archCnt } = await supabaseAdmin
+            .from('properties')
+            .select('id', { count: 'exact', head: true })
+            .eq('standard_status', 'Archived');
+          archivedCount = archCnt ?? 0;
+          activeCount = Math.max(0, rowCount - archivedCount);
+        }
       }
-      tables.push({ table, count: rowCount });
+      tables.push({
+        table,
+        count: rowCount,
+        ...(activeCount !== undefined ? { activeCount, archivedCount } : {}),
+      });
       estimatedBytes += rowCount * AVG_ROW_BYTES[table];
     }
 

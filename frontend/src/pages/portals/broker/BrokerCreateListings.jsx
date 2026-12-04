@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Eye,
   RotateCcw,
+  Archive,
 } from 'lucide-react';
 import DashboardModal from '../../../components/dashboard/DashboardModal';
 import {
@@ -1351,6 +1352,35 @@ export default function BrokerCreateListings() {
     return <ListingSkeleton />;
   }
 
+  const isArchivedListing = isEditing && String(loadedStandardStatus || '').toLowerCase() === 'archived';
+
+  const handleRestoreArchived = async () => {
+    if (!id || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await propertyService.updateProperty(id, {
+        status: 'available',
+        standardStatus: 'Active',
+        isPublished: true,
+      });
+      setLoadedStandardStatus('Active');
+      setFormData((prev) => ({ ...prev, status: 'AVAILABLE' }));
+      toast({
+        title: 'Listing Restored',
+        description: 'This property is Active again and visible to buyers.',
+        variant: 'success',
+      });
+    } catch (err) {
+      toast({
+        title: 'Restore Failed',
+        description: err?.response?.data?.error || err?.message || 'Could not restore archived listing.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#F8FAFC] p-4 md:p-8">
@@ -1404,6 +1434,35 @@ export default function BrokerCreateListings() {
               )}
             </div>
           </div>
+
+          {isArchivedListing && (
+            <Alert
+              data-testid="archived-property-banner"
+              className="border-slate-300 bg-slate-100 text-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5">
+                <Archive className="size-4 text-slate-600 shrink-0" />
+                <AlertDescription className="text-sm font-medium text-slate-700">
+                  {isAgentPortal
+                    ? 'This property was archived by your broker and is hidden from buyers.'
+                    : 'This property is archived and hidden from public search.'}
+                </AlertDescription>
+              </div>
+              {!isAgentPortal && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isSubmitting}
+                  onClick={handleRestoreArchived}
+                  className="bg-white border-slate-300 text-slate-800 hover:bg-slate-50 shrink-0 gap-1.5"
+                >
+                  <RotateCcw className="size-3.5 text-[#0F766E]" />
+                  Restore Listing
+                </Button>
+              )}
+            </Alert>
+          )}
 
           {/* 5-Step Progress Bar */}
           <Card className="bg-white border-[#E2E8F0] rounded-xl shadow-xs">

@@ -22,6 +22,7 @@ import {
   Car,
   Footprints,
   RefreshCw,
+  Archive,
 } from 'lucide-react';
 
 import { propertyService, formatPropertyAddressHeading } from '../../services/propertyService';
@@ -1084,6 +1085,18 @@ export default function PropertyListingView() {
               <span>Back to Properties</span>
             </Link>
           </div>
+
+          {String(standardStatus || '').toLowerCase() === 'archived' && (
+            <Alert
+              data-testid="archived-property-banner"
+              className="border-slate-300 bg-slate-100 text-slate-800 rounded-xl"
+            >
+              <Archive className="size-4 text-slate-600" />
+              <AlertDescription className="text-sm font-medium text-slate-700">
+                This property was archived by the broker and is hidden from buyers.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <PropertyBrochureGallery
             photos={photos}

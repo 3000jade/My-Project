@@ -1,4 +1,5 @@
 import React from 'react';
+import { Archive } from 'lucide-react';
 import { cn } from '@/utils/cn';
 
 const STATUS_CONFIGS = {
@@ -65,6 +66,14 @@ const STATUS_CONFIGS = {
     dot: 'bg-slate-400',
     label: 'Sold'
   },
+  Archived: {
+    bg: 'bg-slate-100',
+    text: 'text-slate-600',
+    border: 'border-slate-300',
+    dot: 'bg-slate-400',
+    label: 'Archived',
+    isArchived: true
+  },
   Draft: {
     bg: 'bg-slate-100',
     text: 'text-slate-600',
@@ -105,7 +114,11 @@ export function StatusBadge({ status = 'Active', className }) {
         className
       )}
     >
-      <span className={cn("w-1.5 h-1.5 rounded-full", config.dot)} />
+      {config.isArchived ? (
+        <Archive className="size-3 shrink-0" />
+      ) : (
+        <span className={cn("w-1.5 h-1.5 rounded-full", config.dot)} />
+      )}
       <span>{config.label}</span>
     </span>
   );

@@ -149,7 +149,7 @@ const basePropertySchema = z.object({
     })
     .passthrough()
     .optional(),
-  standardStatus: z.enum(['Draft', 'Hold', 'Pending Approval', 'Active', 'Active Under Contract', 'Pending', 'Closed', 'Canceled', 'Expired', 'Pending Confirmation', 'Action Required']).optional(),
+  standardStatus: z.enum(['Draft', 'Hold', 'Pending Approval', 'Active', 'Active Under Contract', 'Pending', 'Closed', 'Archived', 'Canceled', 'Expired', 'Pending Confirmation', 'Action Required']).optional(),
   status: z.enum(['available', 'pending', 'sold']).optional().default('available'),
   isFeatured: z.boolean().optional().default(false),
   agentId: z.string().trim().optional().nullable(),

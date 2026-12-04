@@ -452,7 +452,11 @@ export default function AdminDataManagementPage() {
                 ) : (
                   <div className="mt-2">
                     <p className="text-3xl font-bold tabular-nums text-slate-800">{item.count}</p>
-                    <p className="mt-1 text-xs text-slate-500">{meta.hint}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {item.table === 'properties' && typeof item.activeCount === 'number'
+                        ? `${item.activeCount} active · ${item.archivedCount ?? 0} archived`
+                        : meta.hint}
+                    </p>
                   </div>
                 )}
               </CardContent>

@@ -125,6 +125,7 @@ const BROKER_STATUS_STYLES = {
   RESERVED: { label: 'Reserved', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
   UNPUBLISHED: { label: 'Off Market', pill: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
   CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
+  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-300', dot: 'bg-slate-400' },
 };
 
 function hasAssignedAgent(p) {
@@ -150,6 +151,7 @@ function getBrokerDisplayStatus(p) {
     return hasAssignedAgent(p) ? 'AWAITING_AGENT' : 'NEEDS_AGENT';
   }
   if (std === 'ACTION REQUIRED' || std === 'ACTION_REQUIRED') return 'AGENT_DECLINED';
+  if (std === 'ARCHIVED' || s === 'ARCHIVED') return 'ARCHIVED';
   if (std === 'CLOSED' || s === 'SOLD') return 'CLOSED';
   if (s === 'INACTIVE' || std === 'INACTIVE' || std === 'HOLD' || std === 'CANCELED' || std === 'CANCELLED' || std === 'EXPIRED' || p.is_published === false || p.isPublished === false) {
     return 'UNPUBLISHED';
@@ -336,13 +338,13 @@ export default function BrokerProperties() {
     try {
       const targetId = targetArchiveProperty.id || targetArchiveProperty.listingKey;
       await propertyService.updateProperty(targetId, {
-        status: 'sold',
-        standardStatus: 'Closed',
+        status: 'pending',
+        standardStatus: 'Archived',
         isPublished: false,
       });
       setProperties(prev => prev.map(p => {
         if (p.id === targetId || p.listingKey === targetId) {
-          return { ...p, status: 'SOLD', standard_status: 'Closed', standardStatus: 'Closed', is_published: false, isPublished: false };
+          return { ...p, status: 'ARCHIVED', standard_status: 'Archived', standardStatus: 'Archived', is_published: false, isPublished: false };
         }
         return p;
       }));
@@ -438,8 +440,8 @@ export default function BrokerProperties() {
       const keys = Array.from(selectedKeys);
       const results = await Promise.allSettled(
         keys.map(id => propertyService.updateProperty(id, {
-          status: 'sold',
-          standardStatus: 'Closed',
+          status: 'pending',
+          standardStatus: 'Archived',
           isPublished: false,
         }))
       );
@@ -448,7 +450,7 @@ export default function BrokerProperties() {
       if (succeededIds.size > 0) {
         setProperties(prev => prev.map(p => {
           if (succeededIds.has(p.id) || succeededIds.has(p.listingKey)) {
-            return { ...p, status: 'SOLD', standard_status: 'Closed', standardStatus: 'Closed', is_published: false, isPublished: false };
+            return { ...p, status: 'ARCHIVED', standard_status: 'Archived', standardStatus: 'Archived', is_published: false, isPublished: false };
           }
           return p;
         }));
@@ -657,6 +659,7 @@ export default function BrokerProperties() {
     let reserved = 0;
     let unpublished = 0;
     let closed = 0;
+    let archived = 0;
 
     properties.forEach((p) => {
       const bucket = getBrokerDisplayStatus(p);
@@ -668,6 +671,7 @@ export default function BrokerProperties() {
       else if (bucket === 'RESERVED') reserved++;
       else if (bucket === 'UNPUBLISHED') unpublished++;
       else if (bucket === 'CLOSED') closed++;
+      else if (bucket === 'ARCHIVED') archived++;
     });
 
     return {
@@ -680,6 +684,7 @@ export default function BrokerProperties() {
       reserved,
       unpublished,
       closed,
+      archived,
     };
   }, [properties]);
 
@@ -950,8 +955,9 @@ export default function BrokerProperties() {
         const rawKey = row.listing_key || row.listingKey;
         const listingCode = row.listing_id || row.listingId || (rawKey ? `ID: ${rawKey}` : (row.id ? `ID: ${row.id}` : 'Not provided'));
         const thumbnailImg = row.mainImage || (Array.isArray(row.images) && row.images.length > 0 ? row.images[0] : null) || row.thumbnail || row.image || (Array.isArray(row.property_images) && row.property_images[0] ? (row.property_images[0].imageUrl || row.property_images[0].image_url) : null);
+        const isArchivedRow = getBrokerDisplayStatus(row) === 'ARCHIVED';
         return (
-          <div className="flex items-center gap-3.5">
+          <div className={`flex items-center gap-3.5 ${isArchivedRow ? 'opacity-75 [&_img]:grayscale-[35%]' : ''}`}>
             <PropertyThumbnail image={thumbnailImg} title={title} />
             <div className="min-w-0 flex-1">
               <span
@@ -1172,7 +1178,11 @@ export default function BrokerProperties() {
         return (
           <div className="flex items-center gap-2">
             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
-              <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+              {displayStatus === 'ARCHIVED' ? (
+                <Archive className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+              )}
               {cfg.label}
             </span>
             {displayStatus === 'PENDING_APPROVAL' && (
@@ -1260,12 +1270,12 @@ export default function BrokerProperties() {
       className: "w-16 text-center",
       render: (row) => {
         const displayStatus = getBrokerDisplayStatus(row);
-        const isArchived = displayStatus !== 'DRAFT' && (
+        const isArchived = displayStatus === 'ARCHIVED' || (displayStatus !== 'DRAFT' && (
           String(row.status || '').toUpperCase() === 'INACTIVE' ||
           displayStatus === 'CLOSED' ||
           String(row.standard_status || row.standardStatus || '').toUpperCase() === 'HOLD' ||
           String(row.standard_status || row.standardStatus || '').toUpperCase() === 'INACTIVE'
-        );
+        ));
         return (
           <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
@@ -1541,6 +1551,7 @@ export default function BrokerProperties() {
           reserved: tabCounts.reserved,
           unpublished: tabCounts.unpublished,
           closed: tabCounts.closed,
+          archived: tabCounts.archived,
         }}
         selectedType={typeFilter}
         onTypeChange={setTypeFilter}
@@ -1784,6 +1795,9 @@ export default function BrokerProperties() {
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="grid-view">
             {filteredProperties.map((prop) => {
+              const displayStatus = getBrokerDisplayStatus(prop);
+              const isArchivedCard = displayStatus === 'ARCHIVED';
+              const statusCfg = BROKER_STATUS_STYLES[displayStatus] || BROKER_STATUS_STYLES.PUBLISHED;
               const priceDisplay = typeof prop.price === 'number'
                 ? `₱${prop.price.toLocaleString()}`
                 : (prop.price || 'Price upon request');
@@ -1791,7 +1805,7 @@ export default function BrokerProperties() {
                 <Card
                   key={prop.id}
                   onClick={() => navigate(`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`)}
-                  className="@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between"
+                  className={`@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between ${isArchivedCard ? 'opacity-75' : ''}`}
                   data-testid={`grid-property-card-${prop.id}`}
                   data-card="broker-card"
                 >
@@ -1801,7 +1815,7 @@ export default function BrokerProperties() {
                         <img
                           src={prop.mainImage || prop.images[0]}
                           alt={prop.title}
-                          className="w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none"
+                          className={`w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none ${isArchivedCard ? 'grayscale-[35%]' : ''}`}
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-slate-300">
@@ -1809,8 +1823,13 @@ export default function BrokerProperties() {
                         </div>
                       )}
                       <div className="absolute top-3 left-3">
-                        <span className="px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-surface/90 backdrop-blur-xs text-primary shadow-2xs border border-white/60">
-                          {prop.standard_status || prop.standardStatus || prop.status || 'Active'}
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs ${statusCfg.pill}`}>
+                          {isArchivedCard ? (
+                            <Archive className="w-3 h-3 shrink-0" />
+                          ) : (
+                            <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
+                          )}
+                          {statusCfg.label}
                         </span>
                       </div>
                     </div>

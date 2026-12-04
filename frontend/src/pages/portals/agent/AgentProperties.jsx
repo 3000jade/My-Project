@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2, Plus, RotateCw, MapPin, Maximize2, Bed, Bath,
   Search, X, SlidersHorizontal, AlertCircle,
-  List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3
+  List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3, Archive
 } from 'lucide-react';
 import { GooglePropertyMap } from '../../../components/ui/map';
 import DataTable from '../../../components/dashboard/DataTable';
@@ -133,6 +133,7 @@ const AGENT_STATUS_STYLES = {
   RESERVED: { label: 'Reserved', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
   UNPUBLISHED: { label: 'Off Market', pill: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
   CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
+  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-300', dot: 'bg-slate-400' },
 };
 
 function getAgentDisplayStatus(p) {
@@ -143,6 +144,7 @@ function getAgentDisplayStatus(p) {
   if (asg === 'REJECTED' || std === 'ACTION REQUIRED' || std === 'ACTION_REQUIRED') return 'AGENT_DECLINED';
   if (std === 'DRAFT') return 'DRAFT';
   if (std === 'PENDING APPROVAL' || std === 'PENDING_APPROVAL') return 'PENDING_APPROVAL';
+  if (std === 'ARCHIVED' || s === 'ARCHIVED') return 'ARCHIVED';
   if (std === 'CLOSED' || s === 'SOLD') return 'CLOSED';
   if (
     s === 'INACTIVE'
@@ -326,6 +328,7 @@ export default function AgentProperties() {
       reserved: 0,
       unpublished: 0,
       closed: 0,
+      archived: 0,
     };
 
     properties.forEach((p) => {
@@ -338,6 +341,7 @@ export default function AgentProperties() {
       else if (bucket === 'RESERVED') counts.reserved++;
       else if (bucket === 'UNPUBLISHED') counts.unpublished++;
       else if (bucket === 'CLOSED') counts.closed++;
+      else if (bucket === 'ARCHIVED') counts.archived++;
     });
 
     return counts;
@@ -446,8 +450,9 @@ export default function AgentProperties() {
         const rawKey = row.listing_key || row.listingKey;
         const listingCode = row.listing_id || row.listingId || (rawKey ? `ID: ${rawKey}` : (row.id ? `ID: ${row.id}` : 'Not provided'));
         const assigner = getAssignedByName(row);
+        const isArchivedRow = getAgentDisplayStatus(row) === 'ARCHIVED';
         return (
-          <div className="flex items-center gap-4">
+          <div className={`flex items-center gap-4 ${isArchivedRow ? 'opacity-75 [&_img]:grayscale-[35%]' : ''}`}>
             <PropertyThumbnail image={getThumbnailUrl(row)} title={title} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
@@ -601,8 +606,12 @@ export default function AgentProperties() {
         const displayStatus = getAgentDisplayStatus(row);
         const cfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
         return (
-          <span className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
-            <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
+            {displayStatus === 'ARCHIVED' ? (
+              <Archive className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
+            )}
             {cfg.label}
           </span>
         );
@@ -1118,6 +1127,7 @@ export default function AgentProperties() {
             const pending = isPendingConfirmation(prop);
             const displayStatus = getAgentDisplayStatus(prop);
             const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+            const isArchivedCard = displayStatus === 'ARCHIVED';
             const assigner = getAssignedByName(prop);
             const beds = prop.bedrooms ?? prop.beds ?? prop.specs?.beds ?? 0;
             const baths = prop.bathrooms ?? prop.baths ?? prop.specs?.baths ?? 0;
@@ -1126,7 +1136,7 @@ export default function AgentProperties() {
               <Card
                 key={prop.id}
                 onClick={() => navigate(`/agent/properties/${prop.id || prop.listingKey}`)}
-                className="@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between"
+                className={`@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between ${isArchivedCard ? 'opacity-75' : ''}`}
                 data-testid={`grid-property-card-${prop.id}`}
               >
                 <div>
@@ -1135,7 +1145,7 @@ export default function AgentProperties() {
                       <img
                         src={thumb}
                         alt={prop.title}
-                        className="w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none"
+                        className={`w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none ${isArchivedCard ? 'grayscale-[35%]' : ''}`}
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
@@ -1144,7 +1154,11 @@ export default function AgentProperties() {
                     )}
                     <div className="absolute top-3 left-3 flex flex-col gap-1">
                       <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs ${statusCfg.pill}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
+                        {isArchivedCard ? (
+                          <Archive className="w-3 h-3 shrink-0" />
+                        ) : (
+                          <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
+                        )}
                         {statusCfg.label}
                       </span>
                       {pendingPropertyIds.has(prop.id) && (
