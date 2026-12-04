@@ -16,6 +16,7 @@ import {
   Send,
   CheckCircle2,
   Eye,
+  EyeOff,
   RotateCcw,
   Archive,
 } from 'lucide-react';
@@ -1353,6 +1354,40 @@ export default function BrokerCreateListings() {
   }
 
   const isArchivedListing = isEditing && String(loadedStandardStatus || '').toLowerCase() === 'archived';
+  const isUnpublishedListing = isEditing && String(loadedStandardStatus || '').toLowerCase() === 'hold';
+  const canUnpublish =
+    isEditing &&
+    user?.role !== 'agent' &&
+    !['Draft', 'Hold', 'Archived', 'Closed'].includes(loadedStandardStatus);
+
+  const handleUnpublish = async () => {
+    if (!id || isSubmitting) return;
+    setIsSubmitting(true);
+    setActiveActionLabel('Unpublishing...');
+    try {
+      await propertyService.updateProperty(id, {
+        status: 'pending',
+        standardStatus: 'Hold',
+        isPublished: false,
+      });
+      setLoadedStandardStatus('Hold');
+      setFormData((prev) => ({ ...prev, status: 'INACTIVE' }));
+      toast({
+        title: 'Listing Unpublished',
+        description: 'This listing is now Off Market and hidden from public search.',
+        variant: 'success',
+      });
+    } catch (err) {
+      toast({
+        title: 'Unpublish Failed',
+        description: err?.response?.data?.error || err?.message || 'Could not unpublish listing.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSubmitting(false);
+      setActiveActionLabel('');
+    }
+  };
 
   const handleRestoreArchived = async () => {
     if (!id || isSubmitting) return;
@@ -1418,6 +1453,20 @@ export default function BrokerCreateListings() {
                   Reset
                 </Button>
               )}
+              {canUnpublish && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isSubmitting}
+                  onClick={handleUnpublish}
+                  className="min-h-11 px-4 border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100 font-semibold rounded-lg cursor-pointer"
+                >
+                  <EyeOff className="size-4 mr-2" />
+                  {isSubmitting && activeActionLabel === 'Unpublishing...'
+                    ? 'Unpublishing...'
+                    : 'Unpublish'}
+                </Button>
+              )}
               {(!isEditing || loadedStandardStatus === 'Draft') && (
                 <Button
                   type="button"
@@ -1461,6 +1510,18 @@ export default function BrokerCreateListings() {
                   Restore Listing
                 </Button>
               )}
+            </Alert>
+          )}
+
+          {isUnpublishedListing && (
+            <Alert
+              data-testid="unpublished-property-banner"
+              className="border-amber-200 bg-amber-50/70 text-amber-900 rounded-xl flex items-center gap-2.5"
+            >
+              <EyeOff className="size-4 text-amber-700 shrink-0" />
+              <AlertDescription className="text-sm font-medium text-amber-800">
+                This listing is currently unpublished (Off Market) and hidden from public search.
+              </AlertDescription>
             </Alert>
           )}
 

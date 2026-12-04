@@ -77,15 +77,20 @@ export default function PropertyCard({
   // Derive canonical RESO status
   const standardStatus = property.standard_status || property.standardStatus || property.StandardStatus || (property.status === 'AVAILABLE' ? 'Active' : property.status === 'SOLD' ? 'Closed' : property.status === 'RESERVED' ? 'Active Under Contract' : property.status || 'Active');
   const lowerStatus = String(standardStatus).toLowerCase();
-  const isUnderContract = lowerStatus.includes('contract') || lowerStatus.includes('reserved');
-  const isClosed = lowerStatus.includes('closed') || lowerStatus.includes('sold');
+  const rawCondition = property.property_condition || property.propertyCondition || property.condition || property.specs?.propertyCondition || property.specs?.condition || '';
+  const isClosed =
+    lowerStatus.includes('closed') ||
+    lowerStatus.includes('sold') ||
+    String(property.status || '').toUpperCase() === 'SOLD' ||
+    String(rawCondition).toLowerCase() === 'sold';
+  const isUnderContract = !isClosed && (lowerStatus.includes('contract') || lowerStatus.includes('reserved'));
 
   // Title mapping (Name -> properties.title)
   const propertyTitle = formatPropertyAddressHeading(property, 'Metro Manila, Philippines');
 
-  // Transaction classification & Badge: For Sale
+  // Transaction classification & Badge
   const transactionType = property.transaction_type || property.transactionType || property.specs?.transactionType || '';
-  const typeBadgeLabel = 'For Sale';
+  const typeBadgeLabel = isClosed ? 'Sold' : 'For Sale';
   const isFeatured = Boolean(property.is_featured || property.isFeatured);
   const statusPill = formatMergedStatusPill(property);
 
@@ -196,8 +201,8 @@ export default function PropertyCard({
         data-property-id={propertyId}
         className={`group relative rounded-[28px] border p-4 transition-all duration-200 ease-out cursor-pointer overflow-hidden flex flex-col justify-between h-full w-full select-none font-sans ${isClosed
           ? isHighlighted
-            ? 'opacity-100 bg-white border-rose-400 ring-2 ring-rose-400/30 shadow-lg -translate-y-1'
-            : 'opacity-80 hover:opacity-100 bg-white/90 backdrop-blur-xs border-slate-200 shadow-2xs hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5'
+            ? 'bg-slate-50 border-slate-500 ring-2 ring-slate-400/30 shadow-lg -translate-y-1'
+            : 'bg-slate-50/95 border-slate-300 shadow-2xs hover:shadow-md hover:border-slate-400 hover:-translate-y-0.5'
           : isHighlighted
             ? 'bg-white border-[#0F766E] ring-2 ring-[#0F766E]/30 shadow-xl -translate-y-1'
             : 'bg-white border-[#E2E8F0] shadow-xs hover:shadow-lg hover:border-[#0F766E]/50 hover:-translate-y-0.5'
@@ -239,19 +244,26 @@ export default function PropertyCard({
                 onError={(e) => {
                   e.currentTarget.src = 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
                 }}
-                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${isClosed ? 'grayscale-[20%] opacity-90' : ''
+                className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${isClosed ? 'grayscale-[40%] opacity-85' : ''
                   }`}
               />
             )}
 
-            {/* Top-Left Pill: For Sale + Condition State + RESO Status Badges */}
+            {/* Top-Left Pill: For Sale / Sold + Condition State + RESO Status Badges */}
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap max-w-[75%]">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-medium text-[#1E293B] shadow-xs">
-                <TransactionIcon className="size-3.5 shrink-0 text-[#0F766E]" aria-hidden="true" />
+              <span
+                data-testid={isClosed ? 'card-sold-badge' : 'card-transaction-badge'}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-xs text-[11px] font-semibold shadow-xs ${
+                  isClosed
+                    ? 'bg-slate-900/90 text-white'
+                    : 'bg-white/95 text-[#1E293B] font-medium'
+                }`}
+              >
+                <TransactionIcon className={`size-3.5 shrink-0 ${isClosed ? 'text-slate-200' : 'text-[#0F766E]'}`} aria-hidden="true" />
                 <span>{typeBadgeLabel}</span>
               </span>
 
-              {condition && (
+              {condition && !isClosed && (
                 <span
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-semibold text-[#0F766E] shadow-xs border border-teal-100/60"
                   data-testid="card-condition-badge"
@@ -323,9 +335,9 @@ export default function PropertyCard({
 
             {/* Property Title + Description + Address Subheader */}
             <div className="flex flex-col gap-1.5">
-              <h3 className="text-xl sm:text-2xl font-bold text-[#0F4C5C] group-hover:text-[#0F766E] tracking-tight line-clamp-2 leading-tight transition-colors">
+              <h3 className={`text-xl sm:text-2xl font-bold tracking-tight line-clamp-2 leading-tight transition-colors ${isClosed ? 'text-slate-700' : 'text-[#0F4C5C] group-hover:text-[#0F766E]'}`}>
                 <span>{propertyTitle}</span>
-                <span className="text-[#E07A5F]">.</span>
+                <span className={isClosed ? 'text-slate-400' : 'text-[#E07A5F]'}>.</span>
               </h3>
               {propertyDescription && (
                 <p className="text-xs font-medium text-on-surface-variant line-clamp-1">
@@ -459,21 +471,23 @@ export default function PropertyCard({
                   </div>
                 );
               })()}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (propertyId && propertyId !== 'listing-preview') {
-                    navigate(`/properties/${propertyId}`, { state: { property, openInquiry: true } });
-                  }
-                }}
-                className="h-6 px-2.5 gap-1 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-[10px] font-semibold normal-case tracking-normal shrink-0 transition-colors cursor-pointer"
-              >
-                <Mail className="size-3 shrink-0 text-[#FF8559]" aria-hidden="true" />
-                <span>Inquire Now</span>
-              </Button>
+              {!isClosed && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (propertyId && propertyId !== 'listing-preview') {
+                      navigate(`/properties/${propertyId}`, { state: { property, openInquiry: true } });
+                    }
+                  }}
+                  className="h-6 px-2.5 gap-1 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-[10px] font-semibold normal-case tracking-normal shrink-0 transition-colors cursor-pointer"
+                >
+                  <Mail className="size-3 shrink-0 text-[#FF8559]" aria-hidden="true" />
+                  <span>Inquire Now</span>
+                </Button>
+              )}
             </div>
 
             {/* Subtle Horizontal Divider */}
