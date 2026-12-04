@@ -795,21 +795,39 @@ export class AuthController {
   public static async forgotPassword(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
       const { email, redirectTo } = req.body;
+      const normalizedEmail = String(email || '').trim().toLowerCase();
 
-      if (!email) {
+      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         res.status(400).json({
           success: false,
-          error: 'Email address is required.',
+          error: 'Please enter a valid email address.',
           timestamp: new Date().toISOString(),
         });
         return;
       }
 
-      await AuthService.resetPasswordForEmail(email, redirectTo);
+      if (isSupabaseConfigured) {
+        const { data: existingProfile } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .ilike('email', normalizedEmail)
+          .maybeSingle();
+
+        if (!existingProfile) {
+          res.status(404).json({
+            success: false,
+            error: 'No account found for this email address.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+      }
+
+      await AuthService.resetPasswordForEmail(normalizedEmail, redirectTo);
 
       res.status(200).json({
         success: true,
-        message: 'If the email is registered, recovery instructions have been sent.',
+        message: 'Password reset instructions have been sent to your email.',
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
