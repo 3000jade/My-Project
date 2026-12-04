@@ -6,8 +6,10 @@ import {
   AlertCircle,
   Trash2,
   User,
+  Lock,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Button } from '@/components/ui/button';
@@ -149,6 +151,28 @@ export default function ListingStepCredentialsReview({
   const uniqueAgents = Array.from(
     new Map(agents.map((ag) => [String(ag.id), ag])).values()
   );
+
+  const selectedAgentRecord = isTeamAgentSelected
+    ? uniqueAgents.find((ag) => String(ag.id) === String(formData.list_agent_key))
+    : user;
+  const contactAvatarUrl =
+    selectedAgentRecord?.avatar ||
+    selectedAgentRecord?.avatar_url ||
+    selectedAgentRecord?.profile_photo ||
+    '';
+  const contactDisplayName =
+    credentials.assignedAgent ||
+    selectedAgentRecord?.full_name ||
+    selectedAgentRecord?.fullName ||
+    selectedAgentRecord?.name ||
+    'Listing Agent';
+  const contactInitials =
+    String(contactDisplayName)
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('') || 'LA';
   const nameCounts = uniqueAgents.reduce((acc, ag) => {
     const base = (ag.full_name || ag.name || ag.email || 'Team Agent').trim();
     acc[base] = (acc[base] || 0) + 1;
@@ -312,7 +336,22 @@ export default function ListingStepCredentialsReview({
         </CardHeader>
         <Separator className="bg-[#E2E8F0]" />
 
-        <CardContent className="pt-5 flex flex-col gap-4">
+        <CardContent className="pt-5 flex flex-col gap-5">
+          {/* Centered medium profile picture for listing agent */}
+          <div className="flex flex-col items-center justify-center gap-2 py-1">
+            <Avatar className="size-16 border border-[#E2E8F0] shadow-xs">
+              {contactAvatarUrl ? (
+                <AvatarImage src={contactAvatarUrl} alt={contactDisplayName} />
+              ) : null}
+              <AvatarFallback className="bg-[#F0FDFA] text-[#0F766E] text-base font-semibold">
+                {contactInitials}
+              </AvatarFallback>
+            </Avatar>
+            <span className="text-sm font-semibold text-[#1E293B] text-center">
+              {contactDisplayName}
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {!isAgentUser && (
               <Field className="md:col-span-2">
@@ -395,8 +434,9 @@ export default function ListingStepCredentialsReview({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="prc-license" className="text-sm font-semibold text-[#1E293B]">
-                PRC License No.
+              <FieldLabel htmlFor="prc-license" className="text-sm font-semibold text-[#1E293B] flex items-center gap-1.5">
+                <span>PRC License No.</span>
+                {isAgentUser && <Lock className="size-3.5 text-[#64748B]" aria-hidden="true" />}
               </FieldLabel>
               <Input
                 id="prc-license"
@@ -405,8 +445,14 @@ export default function ListingStepCredentialsReview({
                 placeholder="e.g. 0012345"
                 value={credentials.prcLicenseNo || ''}
                 onChange={(e) => updateCredentials({ prcLicenseNo: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
+                disabled={isAgentUser}
+                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed"
               />
+              {isAgentUser && (
+                <p className="text-xs text-[#64748B] mt-1">
+                  Locked. PRC updates must be submitted in Agent Profile for broker review and approval.
+                </p>
+              )}
             </Field>
 
             {!isAgentUser && selectedHandlerValue === BROKER_SELF_VALUE && (

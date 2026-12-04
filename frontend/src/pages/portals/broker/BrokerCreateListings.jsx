@@ -161,7 +161,7 @@ export default function BrokerCreateListings() {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, validateSession } = useAuth();
   const { toast } = useToast();
   const isEditing = Boolean(id && id !== 'new');
   const isAgentPortal = user?.role === 'agent' || Boolean(location?.pathname?.startsWith('/agent'));
@@ -1262,8 +1262,10 @@ export default function BrokerCreateListings() {
       });
 
       let propertyId = id;
+      let submittedForReview = false;
       if (isEditing) {
         if (user?.role === 'agent' && !isDraft && !agentCanDirectEdit) {
+          submittedForReview = true;
           await propertyService.proposeEdit(id, payload, 'Agent listing update');
         } else {
           await propertyService.updateProperty(id, payload);
@@ -1275,6 +1277,58 @@ export default function BrokerCreateListings() {
           if (isDraft) setLoadedStandardStatus('Draft');
           navigate(`${propertiesBasePath}/${propertyId}/edit`, { replace: true });
         }
+      }
+
+      if (user?.role === 'agent' && user?.id) {
+        const prevName = String(myProfile?.full_name || user?.fullName || user?.name || '').trim();
+        const prevEmail = String(myProfile?.email || user?.email || '').trim().toLowerCase();
+        const prevPhone = String(myProfile?.phone || myProfile?.contact_number || user?.phone || '').trim();
+        const nextName = String(formData.credentials?.assignedAgent || '').trim();
+        const nextEmail = String(formData.credentials?.contactEmail || '').trim().toLowerCase();
+        const nextPhone = String(formData.credentials?.contactNumber || '').trim();
+
+        const profilePatch = {};
+        if (nextName && nextName !== prevName) profilePatch.name = nextName;
+        if (nextEmail && nextEmail !== prevEmail) profilePatch.email = nextEmail;
+        if (nextPhone && nextPhone !== prevPhone) profilePatch.phone = nextPhone;
+
+        if (Object.keys(profilePatch).length > 0) {
+          try {
+            const updatedProfile = await agentService.updateAgentProfile(user.id, profilePatch);
+            setMyProfile((prev) => ({
+              ...(prev || {}),
+              ...(updatedProfile || {}),
+              full_name: updatedProfile?.name || profilePatch.name || prev?.full_name,
+              email: updatedProfile?.email || profilePatch.email || prev?.email,
+              phone: updatedProfile?.phone || profilePatch.phone || prev?.phone,
+            }));
+            validateSession?.().catch(() => {});
+            toast({
+              title: 'Agent Profile Updated',
+              description: 'Your contact name, email, and number changes were saved to your profile.',
+              variant: 'success',
+            });
+          } catch (profileErr) {
+            toast({
+              title: 'Agent Profile Update Failed',
+              description:
+                profileErr?.response?.data?.error ||
+                profileErr?.message ||
+                'Listing saved, but your agent profile could not be updated.',
+              variant: 'destructive',
+            });
+          }
+        }
+      }
+
+      if (!isDraft) {
+        toast({
+          title: submittedForReview ? 'Submitted for Broker Review' : isEditing ? 'Listing Updated' : 'Listing Published',
+          description: submittedForReview
+            ? 'Your property changes were logged and sent to your broker for approval.'
+            : 'Property changes were saved and logged.',
+          variant: 'success',
+        });
       }
 
       setIsDirty(false);

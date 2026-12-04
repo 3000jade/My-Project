@@ -22,6 +22,7 @@ export const updateAgentStatusSchema = z.object({
 
 export const updateAgentProfileSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100).optional(),
+  email: z.string().email('Valid email address is required').optional(),
   first_name: z.string().trim().max(80, 'First name cannot exceed 80 characters').optional(),
   middle_name: z.string().trim().max(80, 'Middle name cannot exceed 80 characters').optional(),
   last_name: z.string().trim().max(80, 'Last name cannot exceed 80 characters').optional(),

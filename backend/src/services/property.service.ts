@@ -2677,6 +2677,23 @@ export class PropertyService {
       localEditRequestsState.unshift(newRequest);
     }
 
+    // Record edit proposal in AuditService
+    try {
+      await AuditService.recordEvent({
+        eventType: 'property.edit_proposed',
+        actorId: agentId,
+        actorType: 'human',
+        actorRole: 'agent',
+        targetType: 'property',
+        targetId: propertyId,
+        outcome: 'success',
+        reason: `Proposed edit to ${Object.keys(sanitizedChanges).join(', ')}`,
+        newValues: sanitizedChanges,
+      });
+    } catch (auditErr: any) {
+      logger.warn('[PropertyService] proposeEdit audit note:', auditErr.message);
+    }
+
     // Notify owning broker when notifyBrokerOnChange is enabled (default true)
     if (agentPerms?.notifyBrokerOnChange !== false && existingProperty.createdBy) {
       try {

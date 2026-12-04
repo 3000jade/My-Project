@@ -1090,6 +1090,7 @@ export class AgentService {
     id: string,
     profileData: Partial<{
       name: string;
+      email: string;
       first_name: string;
       middle_name: string;
       last_name: string;
@@ -1143,6 +1144,7 @@ export class AgentService {
       }
     }
     if (profileData.phone !== undefined) agent.phone = profileData.phone;
+    if (profileData.email !== undefined) agent.email = profileData.email.trim().toLowerCase();
     if (profileData.bio !== undefined) agent.bio = profileData.bio;
     if (profileData.avatar !== undefined) agent.avatar = profileData.avatar;
     if (profileData.prc_license_no !== undefined) agent.prc_license_no = profileData.prc_license_no;
@@ -1226,6 +1228,7 @@ export class AgentService {
           .from('profiles')
           .update({
             full_name: enriched.name,
+            email: enriched.email,
             first_name: enriched.first_name ?? '',
             middle_name: enriched.middle_name ?? '',
             last_name: enriched.last_name ?? '',
