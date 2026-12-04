@@ -1722,7 +1722,7 @@ export class InquiryService {
           const { data: matchedProfile } = await supabaseAdmin
             .from('profiles')
             .select('id')
-            .eq('email', item.email.trim().toLowerCase())
+            .ilike('email', item.email.trim().toLowerCase())
             .maybeSingle();
           if (matchedProfile?.id) {
             item.clientId = matchedProfile.id;
@@ -1775,24 +1775,24 @@ export class InquiryService {
     });
 
     if (isSupabaseConfigured) {
-      try {
-        await supabaseAdmin
-          .from('inquiries')
-          .update({
-            client_id: item.clientId || null,
-            business_status: item.businessStatus,
-            operational_status: item.operationalStatus,
-            status: item.status,
-            inactive_outcome: item.inactiveOutcome || null,
-            inactive_reason: item.inactiveReason || null,
-            reactivation_reason: item.reactivationReason || null,
-            closure_reason: item.closureReason || null,
-            closed_at: item.closedAt || null,
-            updated_at: nowIso,
-          })
-          .eq('id', inquiryId);
-      } catch (err: any) {
-        logger.warn('[InquiryService] Supabase changeBusinessStatus warning:', err.message);
+      const { error: updateErr } = await supabaseAdmin
+        .from('inquiries')
+        .update({
+          client_id: item.clientId || null,
+          business_status: item.businessStatus,
+          operational_status: item.operationalStatus,
+          status: item.status,
+          inactive_outcome: item.inactiveOutcome || null,
+          inactive_reason: item.inactiveReason || null,
+          reactivation_reason: item.reactivationReason || null,
+          closure_reason: item.closureReason || null,
+          closed_at: item.closedAt || null,
+          updated_at: nowIso,
+        })
+        .eq('id', inquiryId);
+      if (updateErr) {
+        logger.error('[InquiryService] Supabase changeBusinessStatus failed:', updateErr.message);
+        throw new Error(`Failed to persist inquiry status update: ${updateErr.message}`);
       }
     }
 

@@ -16,6 +16,7 @@ export type InquiryInactiveOutcome =
   | 'purchased'
   | 'not_interested'
   | 'unresponsive'
+  | 'converted_to_client'
   | 'other';
 
 export interface InquiryChatSession {

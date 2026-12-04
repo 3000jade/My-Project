@@ -50,17 +50,26 @@ export const requestAgentChatSchema = z.object({
   agentAvailable: z.boolean().optional(),
 });
 
+const inquiryInactiveOutcomeEnum = z.enum([
+  'purchased',
+  'not_interested',
+  'unresponsive',
+  'duplicate',
+  'other',
+  'resolved',
+  'withdrawn',
+  'closed',
+  'no_longer_pursued',
+  'converted_to_client',
+]);
+
 export const updateInquirySchema = z
   .object({
     status: z.enum(['new', 'assigned', 'contacted', 'scheduled', 'closed', 'reopened', 'resolved']).optional(),
     businessStatus: z.enum(['active', 'inactive']).optional(),
     operationalStatus: z.enum(['unassigned', 'awaiting_agent', 'awaiting_client', 'overdue', 'none']).optional(),
-    closure_reason: z
-      .enum(['purchased', 'not_interested', 'unresponsive', 'duplicate', 'other', 'resolved', 'withdrawn', 'closed', 'no_longer_pursued'])
-      .optional(),
-    closureReason: z
-      .enum(['purchased', 'not_interested', 'unresponsive', 'duplicate', 'other', 'resolved', 'withdrawn', 'closed', 'no_longer_pursued'])
-      .optional(),
+    closure_reason: inquiryInactiveOutcomeEnum.optional(),
+    closureReason: inquiryInactiveOutcomeEnum.optional(),
     inactiveOutcome: z.string().optional(),
     inactiveReason: z.string().optional(),
     reactivationReason: z.string().optional(),
@@ -86,7 +95,7 @@ export const updateInquirySchema = z
 
 export const changeBusinessStatusSchema = z.object({
   businessStatus: z.enum(['active', 'inactive']),
-  outcome: z.string().optional(),
+  outcome: inquiryInactiveOutcomeEnum.optional(),
   reason: z.string().min(1, 'Reason is required for status change'),
 });
 
