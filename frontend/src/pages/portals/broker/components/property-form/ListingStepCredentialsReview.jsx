@@ -7,6 +7,8 @@ import {
   Trash2,
   User,
   Lock,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -38,6 +40,15 @@ export default function ListingStepCredentialsReview({
   const credentials = formData.credentials || {};
   const isAgentUser = user?.role === 'agent';
   const [devDescEditorOpen, setDevDescEditorOpen] = useState(false);
+  const [unlockedFields, setUnlockedFields] = useState({
+    name: false,
+    phone: false,
+    email: false,
+  });
+
+  const toggleFieldUnlock = (key) => {
+    setUnlockedFields((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const agentPermissions = formData.agentPermissions || {
     canEditListing: false,
@@ -422,15 +433,30 @@ export default function ListingStepCredentialsReview({
               <FieldLabel htmlFor="assigned-agent-name" className="text-sm font-semibold text-[#1E293B]">
                 Contact Name
               </FieldLabel>
-              <Input
-                id="assigned-agent-name"
-                type="text"
-                maxLength={80}
-                placeholder="e.g. Maria Santos"
-                value={credentials.assignedAgent || ''}
-                onChange={(e) => updateCredentials({ assignedAgent: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  id="assigned-agent-name"
+                  type="text"
+                  maxLength={80}
+                  placeholder="e.g. Maria Santos"
+                  value={credentials.assignedAgent || ''}
+                  onChange={(e) => updateCredentials({ assignedAgent: e.target.value })}
+                  disabled={isAgentUser && !unlockedFields.name}
+                  className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm flex-1 min-w-0 disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed"
+                />
+                {isAgentUser && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={unlockedFields.name ? 'Lock Contact Name' : 'Edit Contact Name'}
+                    onClick={() => toggleFieldUnlock('name')}
+                    className="h-11 w-11 shrink-0 border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]"
+                  >
+                    {unlockedFields.name ? <Check className="size-4 text-[#0F766E]" /> : <Pencil className="size-4" />}
+                  </Button>
+                )}
+              </div>
             </Field>
 
             <Field>
@@ -471,28 +497,59 @@ export default function ListingStepCredentialsReview({
               <FieldLabel htmlFor="contact-number" className="text-sm font-semibold text-[#1E293B]">
                 Contact Number
               </FieldLabel>
-              <PhoneNumberInput
-                id="contact-number"
-                value={credentials.contactNumber || ''}
-                onChange={(val) => updateCredentials({ contactNumber: val })}
-                inputClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-                selectClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
+              <div className="flex items-center gap-2">
+                <PhoneNumberInput
+                  id="contact-number"
+                  value={credentials.contactNumber || ''}
+                  onChange={(val) => updateCredentials({ contactNumber: val })}
+                  disabled={isAgentUser && !unlockedFields.phone}
+                  className="flex-1 min-w-0"
+                  inputClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm disabled:bg-slate-50 disabled:text-slate-600"
+                  selectClassName="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
+                />
+                {isAgentUser && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={unlockedFields.phone ? 'Lock Contact Number' : 'Edit Contact Number'}
+                    onClick={() => toggleFieldUnlock('phone')}
+                    className="h-11 w-11 shrink-0 border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]"
+                  >
+                    {unlockedFields.phone ? <Check className="size-4 text-[#0F766E]" /> : <Pencil className="size-4" />}
+                  </Button>
+                )}
+              </div>
             </Field>
 
             <Field>
               <FieldLabel htmlFor="contact-email" className="text-sm font-semibold text-[#1E293B]">
                 Contact Email
               </FieldLabel>
-              <Input
-                id="contact-email"
-                type="email"
-                maxLength={120}
-                placeholder="e.g. inquiries@humanshelter.ph"
-                value={credentials.contactEmail || ''}
-                onChange={(e) => updateCredentials({ contactEmail: e.target.value })}
-                className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm"
-              />
+              <div className="flex items-center gap-2">
+                <Input
+                  id="contact-email"
+                  type="email"
+                  maxLength={120}
+                  placeholder="e.g. inquiries@humanshelter.ph"
+                  value={credentials.contactEmail || ''}
+                  onChange={(e) => updateCredentials({ contactEmail: e.target.value })}
+                  disabled={isAgentUser && !unlockedFields.email}
+                  className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm flex-1 min-w-0 disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed"
+                />
+                {isAgentUser && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={unlockedFields.email ? 'Lock Contact Email' : 'Edit Contact Email'}
+                    onClick={() => toggleFieldUnlock('email')}
+                    className="h-11 w-11 shrink-0 border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]"
+                  >
+                    {unlockedFields.email ? <Check className="size-4 text-[#0F766E]" /> : <Pencil className="size-4" />}
+                  </Button>
+                )}
+              </div>
             </Field>
           </div>
         </CardContent>
