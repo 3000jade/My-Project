@@ -17,6 +17,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
+import ConnectingProgressBanner from './ConnectingProgressBanner';
 import {
   Card,
   CardHeader,
@@ -130,6 +131,7 @@ export default function InquiryConversationPanel({
 }) {
   const [replyText, setReplyText] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState([]);
+  const [allowFallbackComposer, setAllowFallbackComposer] = useState(false);
   const fileInputRef = useRef(null);
 
   if (!inquiry) return null;
@@ -139,7 +141,7 @@ export default function InquiryConversationPanel({
   const isWaitingForConnect = sessionStatus === 'waiting';
   const isSessionEnded = sessionStatus === 'ended';
   const isComposerLocked =
-    isSessionEnded || (viewerRole === 'client' && isWaitingForConnect);
+    isSessionEnded || (viewerRole === 'client' && isWaitingForConnect && !allowFallbackComposer);
   const quickReplies = QUICK_REPLIES_BY_ROLE[viewerRole] || QUICK_REPLIES_BY_ROLE.agent;
   const canSend =
     !isComposerLocked &&
@@ -201,61 +203,70 @@ export default function InquiryConversationPanel({
   return (
     <Card className="bg-surface border border-outline shadow-xs flex flex-col overflow-hidden h-full">
       {/* Live Session Connection State Bar */}
-      <div
-        data-testid="session-connection-banner"
-        data-session-status={sessionStatus}
-        className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap text-xs shrink-0 ${
-          isWaitingForConnect
-            ? 'bg-amber-50 border-amber-200 text-amber-900'
-            : isSessionEnded
-              ? 'bg-slate-100 border-slate-200 text-slate-600'
-              : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {isWaitingForConnect ? (
-            <>
-              <Clock className="size-4 text-amber-600 shrink-0 animate-pulse" />
-              <span className="font-medium">
-                {viewerRole === 'client'
-                  ? 'Waiting for an agent or broker to connect before starting the session...'
-                  : 'Client is waiting for you to connect and start the session.'}
-              </span>
-            </>
-          ) : isSessionEnded ? (
-            <>
-              <span className="size-2 rounded-full bg-slate-400 shrink-0" />
-              <span className="font-medium">Session Ended</span>
-            </>
-          ) : (
-            <>
-              <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-              <span className="font-medium">
-                Connected{' '}
-                {viewerRole === 'client'
-                  ? inquiry.agent_name
-                    ? `with ${inquiry.agent_name}`
-                    : 'with Brokerage Desk'
-                  : `with ${inquiry.client_name || 'Client'}`}
-              </span>
-            </>
+      {viewerRole === 'client' && isWaitingForConnect ? (
+        <div data-testid="session-connection-banner" data-session-status={sessionStatus}>
+          <ConnectingProgressBanner
+            sessionStatus={sessionStatus}
+            assignedAgentName={inquiry.agent_name}
+            createdAt={inquiry.created_at}
+            onFallbackMessage={() => setAllowFallbackComposer(true)}
+          />
+        </div>
+      ) : (
+        <div
+          data-testid="session-connection-banner"
+          data-session-status={sessionStatus}
+          className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap text-xs shrink-0 ${
+            isWaitingForConnect
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : isSessionEnded
+                ? 'bg-slate-100 border-slate-200 text-slate-600'
+                : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {isWaitingForConnect ? (
+              <>
+                <Clock className="size-4 text-amber-600 shrink-0 motion-safe:animate-pulse" />
+                <span className="font-medium">
+                  Client is waiting for you to connect and start the session.
+                </span>
+              </>
+            ) : isSessionEnded ? (
+              <>
+                <span className="size-2 rounded-full bg-slate-400 shrink-0" />
+                <span className="font-medium">Session Ended</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                <span className="font-medium">
+                  Connected{' '}
+                  {viewerRole === 'client'
+                    ? inquiry.agent_name
+                      ? `with ${inquiry.agent_name}`
+                      : 'with Brokerage Desk'
+                    : `with ${inquiry.client_name || 'Client'}`}
+                </span>
+              </>
+            )}
+          </div>
+
+          {isWaitingForConnect && viewerRole !== 'client' && onConnectSession && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={connectingSession}
+              onClick={() => onConnectSession(inquiry.id)}
+              data-testid="connect-session-btn"
+              className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
+            >
+              <PlugZap className="size-3.5" />
+              <span>{connectingSession ? 'Connecting...' : 'Connect'}</span>
+            </Button>
           )}
         </div>
-
-        {isWaitingForConnect && viewerRole !== 'client' && onConnectSession && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={connectingSession}
-            onClick={() => onConnectSession(inquiry.id)}
-            data-testid="connect-session-btn"
-            className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
-          >
-            <PlugZap className="size-3.5" />
-            <span>{connectingSession ? 'Connecting...' : 'Connect'}</span>
-          </Button>
-        )}
-      </div>
+      )}
 
       {/* Pinned Property & Participant Context Strip */}
       {!hideHeader && (
