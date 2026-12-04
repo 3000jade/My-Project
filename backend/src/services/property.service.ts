@@ -2018,6 +2018,7 @@ export class PropertyService {
     const existing = await this.findPropertyById(id);
     if (!existing) return null;
 
+    let isAgentDirectEdit = false;
     if (userRole === 'agent') {
       const ownerId =
         existing.createdBy ||
@@ -2025,23 +2026,46 @@ export class PropertyService {
         existing.listAgentKey ||
         existing.agentId ||
         '';
+      const assignedAgentId =
+        existing.listAgentKey || existing.agentId || (existing as any).agent_id || ownerId;
       const isOwnDraft =
         Boolean(userId) &&
         String(ownerId) === String(userId) &&
         existing.standardStatus === 'Draft';
-      const requestedStatus = data.standardStatus || data.standard_status;
-      const allowedTarget =
-        !requestedStatus ||
-        requestedStatus === 'Draft' ||
-        requestedStatus === 'Pending Approval';
-      if (!isOwnDraft || !allowedTarget) {
+      const isAssignedAgent = Boolean(userId) && String(assignedAgentId) === String(userId);
+      const hasDirectEditPerm =
+        isAssignedAgent &&
+        (existing as any).customResoAttributes?.agentPermissions?.canEditListing === true;
+
+      if (isOwnDraft) {
+        const requestedStatus = data.standardStatus || data.standard_status;
+        const allowedTarget =
+          !requestedStatus ||
+          requestedStatus === 'Draft' ||
+          requestedStatus === 'Pending Approval';
+        if (!allowedTarget) {
+          throw new Error(
+            'Forbidden: Agents cannot directly publish Drafts without approval. Please submit an edit proposal for broker review.'
+          );
+        }
+      } else if (hasDirectEditPerm) {
+        const eligibility = await AgentEligibilityService.evaluate(userId!, 'edit_listing');
+        if (!eligibility.allowed) {
+          throw new Error(
+            `Forbidden: Agent is not eligible to edit this property (${eligibility.reason}).`
+          );
+        }
+        isAgentDirectEdit = true;
+      } else {
         throw new Error(
-          'Forbidden: Agents cannot directly mutate property listings except their own Drafts. Please submit an edit proposal for broker review.'
+          'Forbidden: Agents cannot directly mutate property listings without broker edit permission. Please submit an edit proposal for broker review.'
         );
       }
     }
 
-    await this.assertCanModifyProperty(existing, userId, userRole, 'modify');
+    if (!isAgentDirectEdit) {
+      await this.assertCanModifyProperty(existing, userId, userRole, 'modify');
+    }
 
     // Broker Approval Enforcement:
     // If transitioning standard_status to 'Active' from another status, require role 'broker' or 'admin'
@@ -2155,15 +2179,25 @@ export class PropertyService {
       changes: recordedChanges,
     };
 
+    const prevEditHistory = Array.isArray((existing.customResoAttributes as any)?.editHistory)
+      ? (existing.customResoAttributes as any).editHistory
+      : [];
+    const incomingCustomAttrs = data.customResoAttributes || data.custom_reso_attributes || {};
     const mergedCustomAttrs = {
       ...(existing.customResoAttributes || {}),
-      ...(data.customResoAttributes || data.custom_reso_attributes || {}),
+      ...incomingCustomAttrs,
+      ...(userRole === 'agent'
+        ? { agentPermissions: (existing.customResoAttributes as any)?.agentPermissions }
+        : {}),
       lastEdit: lastEditRecord,
+      editHistory: [lastEditRecord, ...prevEditHistory].slice(0, 20),
     };
 
-    const nextAgentKey = data.listAgentKey !== undefined
-      ? data.listAgentKey
-      : (data.list_agent_key !== undefined ? data.list_agent_key : existing.listAgentKey);
+    const nextAgentKey = userRole === 'agent'
+      ? existing.listAgentKey
+      : data.listAgentKey !== undefined
+        ? data.listAgentKey
+        : (data.list_agent_key !== undefined ? data.list_agent_key : existing.listAgentKey);
     const agentChanged = String(nextAgentKey || '') !== String(existing.listAgentKey || '');
     const effectiveAssignmentStatus = !nextAgentKey
       ? 'UNASSIGNED'
@@ -2466,6 +2500,48 @@ export class PropertyService {
     if (!isSupabaseConfigured) {
       localPropertiesState = localPropertiesState.map((p) => (p.id === id ? updated : p));
     }
+
+    // Record property update in AuditService
+    try {
+      await AuditService.recordEvent({
+        eventType: 'property.updated',
+        actorId: userId,
+        actorType: 'human',
+        actorRole: userRole || 'broker',
+        targetType: 'property',
+        targetId: id,
+        outcome: 'success',
+        reason:
+          recordedChanges.length > 0
+            ? `Updated ${recordedChanges.map((c: any) => c.field).join(', ')}`
+            : 'Property updated',
+        previousValues: Object.fromEntries(recordedChanges.map((c: any) => [c.field, c.from])),
+        newValues: Object.fromEntries(recordedChanges.map((c: any) => [c.field, c.to])),
+      });
+    } catch (auditErr: any) {
+      logger.warn('[PropertyService] updateProperty audit note:', auditErr.message);
+    }
+
+    // Notify owning broker when a permitted agent edits directly and notifyBrokerOnChange is enabled
+    if (
+      isAgentDirectEdit &&
+      (existing.customResoAttributes as any)?.agentPermissions?.notifyBrokerOnChange !== false &&
+      existing.createdBy
+    ) {
+      try {
+        await NotificationService.createNotification({
+          title: `Listing Updated by Agent: ${updated.title}`,
+          message: `${editorName} updated "${updated.title}".`,
+          type: 'property',
+          role: 'broker',
+          user_id: existing.createdBy,
+          related_record: id,
+        });
+      } catch (notifErr: any) {
+        logger.warn('[PropertyService] Broker direct-edit notification failed:', notifErr.message);
+      }
+    }
+
     return updated;
   }
 
@@ -2516,9 +2592,6 @@ export class PropertyService {
     }
 
     const agentPerms = (existingProperty as any).customResoAttributes?.agentPermissions;
-    if (agentPerms && agentPerms.canEditListing === false) {
-      throw new Error('Forbidden: The broker has disabled listing edits for this property.');
-    }
 
     // Strip forbidden system-managed keys
     const FORBIDDEN_PROPOSAL_KEYS = ['id', 'listing_key', 'listing_id', 'created_by', 'created_at', 'updated_at', 'is_featured'];
@@ -2738,6 +2811,22 @@ export class PropertyService {
     reviewNotes?: string
   ): Promise<any> {
     if (isSupabaseConfigured) {
+      let reqBefore: any = null;
+      let propBefore: any = null;
+      try {
+        const { data: fetchedReq } = await supabaseAdmin
+          .from('property_edit_requests')
+          .select('property_id, agent_id, proposed_changes')
+          .eq('id', requestId)
+          .maybeSingle();
+        reqBefore = fetchedReq;
+        if (reqBefore?.property_id) {
+          propBefore = await this.findPropertyById(reqBefore.property_id, undefined, 'broker').catch(() => null);
+        }
+      } catch {
+        // Non-fatal pre-fetch
+      }
+
       const { data, error } = await supabaseAdmin.rpc('apply_property_edit_request', {
         p_request_id: requestId,
         p_broker_id: brokerId,
@@ -2748,22 +2837,40 @@ export class PropertyService {
         throw new Error(error.message);
       }
 
+      const targetPropertyId = (data as any)?.property_id || reqBefore?.property_id;
+      const proposingAgentId = (data as any)?.agent_id || reqBefore?.agent_id;
+      const proposedChanges = reqBefore?.proposed_changes || {};
+      const recordedChanges = Object.entries(proposedChanges)
+        .filter(([key]) => !['customResoAttributes', 'custom_reso_attributes', 'media', 'property_images', 'images'].includes(key))
+        .map(([field, nextVal]) => ({
+          field,
+          from: propBefore ? (propBefore as any)[field] ?? null : null,
+          to: nextVal,
+        }));
+      const effectiveChanges =
+        recordedChanges.length > 0
+          ? recordedChanges
+          : [{ field: 'Edit Proposal', from: 'Pending Approval', to: 'Approved & Applied' }];
+
       try {
-        const targetPropertyId = (data as any)?.property_id;
         if (targetPropertyId) {
           const brokerProf = await ProfileService.getProfile(brokerId, 'broker').catch(() => null);
           const { data: propRow } = await supabaseAdmin
             .from('properties')
-            .select('custom_reso_attributes')
+            .select('title, custom_reso_attributes')
             .eq('id', targetPropertyId)
             .single();
           const nowIso = new Date().toISOString();
+          const prevHistory = Array.isArray((propRow?.custom_reso_attributes as any)?.editHistory)
+            ? (propRow?.custom_reso_attributes as any).editHistory
+            : [];
           const lastEditRecord = {
             editedAt: nowIso,
             editedById: brokerId,
             editedByName: (brokerProf as any)?.full_name || (brokerProf as any)?.name || 'Broker',
             editedByRole: 'broker',
-            changes: [{ field: 'Edit Proposal', from: 'Pending Approval', to: 'Approved & Applied' }],
+            proposedById: proposingAgentId || null,
+            changes: effectiveChanges,
           };
           await supabaseAdmin
             .from('properties')
@@ -2772,9 +2879,21 @@ export class PropertyService {
               custom_reso_attributes: {
                 ...(propRow?.custom_reso_attributes || {}),
                 lastEdit: lastEditRecord,
+                editHistory: [lastEditRecord, ...prevHistory].slice(0, 20),
               },
             })
             .eq('id', targetPropertyId);
+
+          if (proposingAgentId) {
+            await NotificationService.createNotification({
+              title: `Edit Proposal Approved: ${propRow?.title || 'Listing'}`,
+              message: `Your submitted changes to "${propRow?.title || 'your listing'}" were approved and published.`,
+              type: 'property',
+              role: 'agent',
+              user_id: proposingAgentId,
+              related_record: targetPropertyId,
+            });
+          }
         }
         await AuditService.recordEvent({
           eventType: 'property.updated',
@@ -2782,9 +2901,15 @@ export class PropertyService {
           actorType: 'human',
           actorRole: 'broker',
           targetType: 'property',
-          targetId: (data as any)?.property_id || requestId,
+          targetId: targetPropertyId || requestId,
           outcome: 'success',
           reason: reviewNotes || 'Approved edit proposal',
+          previousValues: Object.fromEntries(effectiveChanges.map((c: any) => [c.field, c.from])),
+          newValues: {
+            ...Object.fromEntries(effectiveChanges.map((c: any) => [c.field, c.to])),
+            requestId,
+            proposedBy: proposingAgentId || null,
+          },
         });
       } catch (auditErr: any) {
         logger.warn('[PropertyService] approveEditRequest audit note:', auditErr.message);
@@ -2804,20 +2929,77 @@ export class PropertyService {
       throw new Error(`Cannot approve request: status is already '${req.request_status}'.`);
     }
 
+    const nowIso = new Date().toISOString();
     req.request_status = 'APPROVED';
     req.reviewed_by = brokerId;
-    req.reviewed_at = new Date().toISOString();
+    req.reviewed_at = nowIso;
     req.review_notes = reviewNotes || null;
-    req.updated_at = new Date().toISOString();
+    req.updated_at = nowIso;
 
-    // Apply to local property
+    // Apply to local property and log actual field diffs
     const propIndex = localPropertiesState.findIndex((p) => p.id === req.property_id);
+    let recordedChanges: Array<{ field: string; from: any; to: any }> = [];
+    let propTitle = 'Listing';
     if (propIndex !== -1) {
-      localPropertiesState[propIndex] = {
-        ...localPropertiesState[propIndex],
-        ...req.proposed_changes,
-        updatedAt: new Date().toISOString(),
+      const beforeProp = localPropertiesState[propIndex];
+      propTitle = beforeProp.title || propTitle;
+      recordedChanges = Object.entries(req.proposed_changes || {}).map(([field, nextVal]) => ({
+        field,
+        from: (beforeProp as any)[field] ?? null,
+        to: nextVal,
+      }));
+      const prevHistory = Array.isArray((beforeProp.customResoAttributes as any)?.editHistory)
+        ? (beforeProp.customResoAttributes as any).editHistory
+        : [];
+      const lastEditRecord = {
+        editedAt: nowIso,
+        editedById: brokerId,
+        editedByName: 'Broker',
+        editedByRole: 'broker',
+        proposedById: req.agent_id || null,
+        changes: recordedChanges,
       };
+      localPropertiesState[propIndex] = {
+        ...beforeProp,
+        ...req.proposed_changes,
+        customResoAttributes: {
+          ...(beforeProp.customResoAttributes || {}),
+          lastEdit: lastEditRecord,
+          editHistory: [lastEditRecord, ...prevHistory].slice(0, 20),
+        },
+        updatedAt: nowIso,
+      };
+    }
+
+    try {
+      await AuditService.recordEvent({
+        eventType: 'property.updated',
+        actorId: brokerId,
+        actorType: 'human',
+        actorRole: 'broker',
+        targetType: 'property',
+        targetId: req.property_id,
+        outcome: 'success',
+        reason: reviewNotes || 'Approved edit proposal',
+        previousValues: Object.fromEntries(recordedChanges.map((c) => [c.field, c.from])),
+        newValues: {
+          ...Object.fromEntries(recordedChanges.map((c) => [c.field, c.to])),
+          requestId,
+          proposedBy: req.agent_id || null,
+        },
+      });
+      if (req.agent_id) {
+        await NotificationService.createNotification({
+          title: `Edit Proposal Approved: ${propTitle}`,
+          message: `Your submitted changes to "${propTitle}" were approved and published.`,
+          type: 'property',
+          role: 'agent',
+          user_id: req.agent_id,
+          related_record: req.property_id,
+        });
+      }
+    } catch (err: any) {
+      logger.warn('[PropertyService] approveEditRequest local audit/notif note:', err.message);
     }
 
     return {
@@ -2825,7 +3007,7 @@ export class PropertyService {
       request_id: requestId,
       property_id: req.property_id,
       status: 'APPROVED',
-      applied_at: new Date().toISOString(),
+      applied_at: nowIso,
     };
   }
 
@@ -2842,6 +3024,18 @@ export class PropertyService {
     }
 
     if (isSupabaseConfigured) {
+      let reqBefore: any = null;
+      try {
+        const { data: fetchedReq } = await supabaseAdmin
+          .from('property_edit_requests')
+          .select('property_id, agent_id')
+          .eq('id', requestId)
+          .maybeSingle();
+        reqBefore = fetchedReq;
+      } catch {
+        // Non-fatal
+      }
+
       const { data, error } = await supabaseAdmin.rpc('reject_property_edit_request', {
         p_request_id: requestId,
         p_broker_id: brokerId,
@@ -2851,6 +3045,24 @@ export class PropertyService {
       if (error) {
         throw new Error(error.message);
       }
+
+      try {
+        const proposingAgentId = (data as any)?.agent_id || reqBefore?.agent_id;
+        const targetPropertyId = (data as any)?.property_id || reqBefore?.property_id;
+        if (proposingAgentId) {
+          await NotificationService.createNotification({
+            title: 'Edit Proposal Rejected',
+            message: `Your submitted changes were rejected: ${rejectionReason.trim()}`,
+            type: 'property',
+            role: 'agent',
+            user_id: proposingAgentId,
+            related_record: targetPropertyId,
+          });
+        }
+      } catch (notifErr: any) {
+        logger.warn('[PropertyService] rejectEditRequest notification warning:', notifErr.message);
+      }
+
       return data;
     }
 
@@ -2870,6 +3082,21 @@ export class PropertyService {
     req.reviewed_at = new Date().toISOString();
     req.review_notes = rejectionReason.trim();
     req.updated_at = new Date().toISOString();
+
+    try {
+      if (req.agent_id) {
+        await NotificationService.createNotification({
+          title: 'Edit Proposal Rejected',
+          message: `Your submitted changes were rejected: ${rejectionReason.trim()}`,
+          type: 'property',
+          role: 'agent',
+          user_id: req.agent_id,
+          related_record: req.property_id,
+        });
+      }
+    } catch (notifErr: any) {
+      logger.warn('[PropertyService] rejectEditRequest local notification warning:', notifErr.message);
+    }
 
     return {
       success: true,

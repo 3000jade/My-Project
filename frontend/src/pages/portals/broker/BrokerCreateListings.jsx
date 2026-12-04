@@ -137,7 +137,7 @@ const INITIAL_FORM_DATA = {
   list_agent_key: null,
   handlerMode: null,
   agentPermissions: {
-    canEditListing: true,
+    canEditListing: false,
     notifyBrokerOnChange: true,
   },
   credentials: {
@@ -168,7 +168,6 @@ export default function BrokerCreateListings() {
   const [agentCanPublishDirectly, setAgentCanPublishDirectly] = useState(
     () => user?.role === 'agent' && Boolean(user?.can_create_listings)
   );
-  const agentNeedsApproval = user?.role === 'agent' && (!agentCanPublishDirectly || isEditing);
   const [myProfile, setMyProfile] = useState(null);
   const propertiesBasePath = isAgentPortal ? '/agent/properties' : '/broker/properties';
 
@@ -193,6 +192,16 @@ export default function BrokerCreateListings() {
   const [missingFieldsModal, setMissingFieldsModal] = useState(null);
 
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
+  const agentCanDirectEdit =
+    user?.role === 'agent' &&
+    isEditing &&
+    formData.agentPermissions?.canEditListing === true &&
+    myProfile?.permission_grants?.edit_listings !== false;
+  const agentNeedsApproval =
+    user?.role === 'agent' &&
+    (isEditing
+      ? loadedStandardStatus !== 'Draft' && !agentCanDirectEdit
+      : !agentCanPublishDirectly);
   const [propertyTypes, setPropertyTypes] = useState([]);
   const [agents, setAgents] = useState([]);
   const [mediaPhotos, setMediaPhotos] = useState([]);
@@ -1114,12 +1123,11 @@ export default function BrokerCreateListings() {
       isEditing &&
       loadedStandardStatus !== 'Draft' &&
       !isDraft &&
-      (myProfile?.permission_grants?.edit_listings === false ||
-        formData.agentPermissions?.canEditListing === false)
+      myProfile?.permission_grants?.edit_listings === false
     ) {
       setSubmissionError({
         title: 'Edit Permission Disabled',
-        message: 'Your broker has disabled listing edit proposals for your account or this property.',
+        message: 'Your broker has disabled listing edits for your account.',
         errors: [],
       });
       return;
@@ -1255,7 +1263,7 @@ export default function BrokerCreateListings() {
 
       let propertyId = id;
       if (isEditing) {
-        if (user?.role === 'agent' && !isDraft) {
+        if (user?.role === 'agent' && !isDraft && !agentCanDirectEdit) {
           await propertyService.proposeEdit(id, payload, 'Agent listing update');
         } else {
           await propertyService.updateProperty(id, payload);
@@ -1575,8 +1583,7 @@ export default function BrokerCreateListings() {
                           (user?.role === 'agent' &&
                             isEditing &&
                             loadedStandardStatus !== 'Draft' &&
-                            (myProfile?.permission_grants?.edit_listings === false ||
-                              formData.agentPermissions?.canEditListing === false))
+                            myProfile?.permission_grants?.edit_listings === false)
                         }
                         onClick={() =>
                           executeSubmission(agentNeedsApproval ? 'Pending Approval' : 'Active')

@@ -38,7 +38,7 @@ export default function ListingStepCredentialsReview({
   const [devDescEditorOpen, setDevDescEditorOpen] = useState(false);
 
   const agentPermissions = formData.agentPermissions || {
-    canEditListing: true,
+    canEditListing: false,
     notifyBrokerOnChange: true,
   };
 
@@ -58,7 +58,7 @@ export default function ListingStepCredentialsReview({
     setFormData((prev) => ({
       ...prev,
       agentPermissions: {
-        canEditListing: true,
+        canEditListing: false,
         notifyBrokerOnChange: true,
         ...(prev.agentPermissions || {}),
         ...patch,
@@ -117,7 +117,7 @@ export default function ListingStepCredentialsReview({
       handlerMode: 'agent',
       list_agent_key: val,
       agentPermissions: {
-        canEditListing: prev.agentPermissions?.canEditListing ?? true,
+        canEditListing: prev.agentPermissions?.canEditListing ?? false,
         notifyBrokerOnChange: prev.agentPermissions?.notifyBrokerOnChange ?? true,
       },
       credentials: {
@@ -350,10 +350,10 @@ export default function ListingStepCredentialsReview({
                   />
                   <div className="flex flex-col">
                     <span className="text-sm font-semibold text-[#1E293B]">
-                      Allow this agent to make changes
+                      Allow direct edits without broker approval
                     </span>
                     <span className="text-xs text-[#64748B]">
-                      Lets the assigned agent propose updates to details, pricing, and photos.
+                      When unchecked, the assigned agent can still submit changes for your review before publishing.
                     </span>
                   </div>
                 </label>
