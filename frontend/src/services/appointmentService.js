@@ -54,7 +54,6 @@ export function normalizeAppointment(raw = {}) {
     reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
     activity_history: Array.isArray(raw.activity_history) ? raw.activity_history : [],
     approval_token: raw.approval_token || null,
-    approval_otp: raw.approval_otp || null,
     created_at: raw.created_at || raw.timestamp || new Date().toISOString(),
     updated_at: raw.updated_at || raw.created_at || new Date().toISOString(),
   };
@@ -153,10 +152,10 @@ export const appointmentService = {
   },
 
   /**
-   * Verify 6-digit OTP or public approval token to confirm a pending appointment
+   * Confirm a pending appointment using its public approval token
    */
-  async verifyApprovalOtp(payload) {
-    const response = await apiClient.post('/appointments/approve', payload);
+  async approveAppointmentByToken(token) {
+    const response = await apiClient.post('/appointments/approve', { token });
     const data = response?.data || response;
     return {
       ...data,

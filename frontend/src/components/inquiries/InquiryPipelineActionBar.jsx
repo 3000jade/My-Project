@@ -336,13 +336,7 @@ export default function InquiryPipelineActionBar({
               pipeline_stage: 'SCHEDULED_PENDING_CLIENT',
               linked_appointment_id: newApt.id,
             },
-            'Appointment held as Pending Client Approval. Email link and 6-digit OTP sent.'
-          );
-        }}
-        onApprovedByOtp={() => {
-          updatePipeline(
-            { pipeline_stage: 'CONFIRMED' },
-            'Client OTP verified. Inquiry appointment confirmed!'
+            'Appointment held as Pending Client Approval. Email approval link sent.'
           );
         }}
       />

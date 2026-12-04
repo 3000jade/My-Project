@@ -85,7 +85,7 @@ export interface AppointmentItemDTO {
   created_by?: string | null;
   updated_by?: string | null;
   approval_token?: string | null;
-  approval_otp?: string | null;
+  approval_expires_at?: string | null;
   created_at: string;
   updated_at?: string;
 }

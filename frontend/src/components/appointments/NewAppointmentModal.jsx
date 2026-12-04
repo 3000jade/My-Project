@@ -4,10 +4,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Building2,
-  CheckCircle2,
   Copy,
   ExternalLink,
-  KeyRound,
   MailCheck,
   ShieldCheck,
   UserCheck,
@@ -30,7 +28,7 @@ import { ACTION_LABELS } from '@/constants/uiLabels';
 import { appointmentService } from '@/services/appointmentService';
 import { inquiryService } from '@/services/inquiryService';
 import { propertyService } from '@/services/propertyService';
-import { getInquiryTypeMeta } from '@/utils/appointmentHelpers';
+import { formatPesoShort, getInquiryTypeMeta } from '@/utils/appointmentHelpers';
 import {
   AgentPickerModal,
   ClientPickerModal,
@@ -50,13 +48,12 @@ export default function NewAppointmentModal({
   initialDate = '',
   prefillInquiry = null,
   onCreated,
-  onApprovedByOtp,
 }) {
   const [fetchedProperties, setFetchedProperties] = useState([]);
   const effectiveAgents = agents;
   const effectiveProperties = properties.length > 0 ? properties : fetchedProperties;
 
-  const [step, setStep] = useState(1); // 1 = Selection Buttons, 2 = Date & Time, 3 = Approval Sent / OTP
+  const [step, setStep] = useState(1); // 1 = Selection Buttons, 2 = Date & Time, 3 = Approval Sent
   const [clients, setClients] = useState([]);
   const [clientMode, setClientMode] = useState('existing');
   const [selectedClient, setSelectedClient] = useState(null);
@@ -77,9 +74,6 @@ export default function NewAppointmentModal({
 
   // Post-submit approval state
   const [approvalBundle, setApprovalBundle] = useState(null);
-  const [otpInput, setOtpInput] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [otpConfirmed, setOtpConfirmed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -150,9 +144,6 @@ export default function NewAppointmentModal({
       setPropertyModalOpen(false);
       setAgentModalOpen(false);
       setApprovalBundle(null);
-      setOtpInput('');
-      setOtpError('');
-      setOtpConfirmed(false);
     return () => {
       active = false;
     };
@@ -223,7 +214,6 @@ export default function NewAppointmentModal({
 
       const bundle = {
         token: created.approval_token || '',
-        otp: created.approval_otp || '',
         appointment_id: created.id,
         is_new_client: isNew,
         client_email: created.client_email,
@@ -236,28 +226,6 @@ export default function NewAppointmentModal({
       toast.error(err?.response?.data?.error || err?.message || 'Unable to schedule appointment.');
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e) => {
-    e.preventDefault();
-    if (!approvalBundle) return;
-    const cleaned = otpInput.replace(/\D/g, '');
-    if (cleaned.length !== 6) {
-      setOtpError('Please enter the 6-digit code.');
-      return;
-    }
-    setOtpError('');
-    try {
-      await appointmentService.verifyApprovalOtp({
-        appointment_id: approvalBundle.appointment_id,
-        otp: cleaned,
-      });
-      setOtpConfirmed(true);
-      onApprovedByOtp?.(approvalBundle.appointment_id);
-      toast.success('Appointment confirmed via client OTP!');
-    } catch (err) {
-      setOtpError(err?.response?.data?.error || err?.message || 'That 6-digit code does not match.');
     }
   };
 
@@ -412,82 +380,35 @@ export default function NewAppointmentModal({
 
           {step === 3 && approvalBundle && (
             <div className="flex flex-col gap-4">
-              {otpConfirmed ? (
-                <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                  <AlertDescription>
-                    <strong>Appointment Confirmed!</strong> The booking for{' '}
-                    {approvalBundle.appointment.client_name} at{' '}
-                    {approvalBundle.appointment.property_title} is now confirmed.
-                    {approvalBundle.is_new_client &&
-                      ' A set-password link was emailed so they can log in to their new Client portal.'}
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <>
-                  <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-                    <ShieldCheck className="size-4 text-amber-600" />
-                    <AlertDescription>
-                      Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
-                      <strong>{approvalBundle.appointment.client_email}</strong> with a 1-click
-                      approval link and a 6-digit OTP code.
-                    </AlertDescription>
-                  </Alert>
+              <Alert className="border-amber-200 bg-amber-50 text-amber-900">
+                <ShieldCheck className="size-4 text-amber-600" />
+                <AlertDescription>
+                  Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
+                  <strong>{approvalBundle.client_email}</strong> with a 1-click approval link.
+                </AlertDescription>
+              </Alert>
 
-                  <div className="rounded-lg border border-outline bg-surface-variant/40 p-4 flex flex-col gap-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-xs font-medium text-on-surface">
-                        Mock Email Preview (Demo Only)
-                      </span>
-                      <Badge variant="outline" className="font-mono text-xs tabular-nums">
-                        OTP: {approvalBundle.otp}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Button type="button" size="sm" variant="outline" onClick={copyApprovalLink}>
-                        <Copy className="size-3.5 mr-1.5" />
-                        Copy Approval Link
-                      </Button>
-                      <Button type="button" size="sm" variant="secondary" asChild>
-                        <Link
-                          to={`/appointments/approve/${approvalBundle.token}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <ExternalLink className="size-3.5 mr-1.5" />
-                          Open Client Approval Page
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleVerifyOtp} className="flex flex-col gap-2">
-                    <Label htmlFor="in-person-otp" className="flex items-center gap-1.5">
-                      <KeyRound className="size-3.5 text-primary" />
-                      Client with you right now? Enter their 6-digit OTP
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        id="in-person-otp"
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={otpInput}
-                        onChange={(e) => {
-                          setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                          setOtpError('');
-                        }}
-                        placeholder="Enter 6-digit OTP"
-                        className="max-w-48 font-mono tracking-widest tabular-nums"
-                      />
-                      <Button type="submit" disabled={otpInput.length !== 6}>
-                        Verify &amp; Confirm
-                      </Button>
-                    </div>
-                    {otpError && <p className="text-xs text-destructive">{otpError}</p>}
-                  </form>
-                </>
-              )}
+              <div className="rounded-lg border border-outline bg-surface-variant/40 p-4 flex flex-col gap-3">
+                <span className="text-xs font-medium text-on-surface">
+                  Client Approval Link
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button type="button" size="sm" variant="outline" onClick={copyApprovalLink}>
+                    <Copy className="size-3.5 mr-1.5" />
+                    Copy Approval Link
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" asChild>
+                    <Link
+                      to={`/appointments/approve/${approvalBundle.token}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink className="size-3.5 mr-1.5" />
+                      Open Client Approval Page
+                    </Link>
+                  </Button>
+                </div>
+              </div>
 
               <DialogFooter>
                 <Button type="button" onClick={() => onOpenChange?.(false)}>

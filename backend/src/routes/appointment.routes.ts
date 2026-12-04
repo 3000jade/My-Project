@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AppointmentController } from '../controllers/appointment.controller';
 import { requireAuth, optionalAuth } from '../middleware/auth.middleware';
+import { authRateLimiter } from '../middleware/rateLimiter.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { validateBody, validateQuery } from '../middleware/validate.middleware';
 import {
@@ -29,10 +30,11 @@ router.get(
   AppointmentController.list
 );
 
-// Public client approval lookup & OTP verification
+// Public client approval lookup & token confirmation
 router.get('/approve/:token', AppointmentController.getByApprovalToken);
 router.post(
   '/approve',
+  authRateLimiter,
   optionalAuth,
   validateBody(approveAppointmentSchema),
   AppointmentController.approve

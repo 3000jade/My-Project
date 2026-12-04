@@ -634,7 +634,7 @@ export function ClientPickerModal({
                 </div>
               </div>
               <p className="text-xs text-on-surface-variant">
-                We will hold the slot as Pending Client Approval and email this client a 1-click approval link (where they can set their password) plus a 6-digit OTP code.
+                We will hold the slot as Pending Client Approval and email this client a 1-click approval link (where they can set their password).
               </p>
               <DialogFooter className="pt-2">
                 <Button type="button" variant="outline" onClick={() => onOpenChange?.(false)}>

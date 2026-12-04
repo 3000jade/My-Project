@@ -5,15 +5,12 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Lock,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { appointmentService } from '@/services/appointmentService';
 
@@ -22,8 +19,6 @@ export default function AppointmentApprovalPage() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [approved, setApproved] = useState(false);
 
@@ -51,20 +46,10 @@ export default function AppointmentApprovalPage() {
   const handleApprove = async (e) => {
     e.preventDefault();
     if (!record || submitting) return;
-    if (record.is_new_client) {
-      if (password.length < 8) {
-        setError('Please choose a password with at least 8 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Passwords do not match.');
-        return;
-      }
-    }
     setError('');
     setSubmitting(true);
     try {
-      const updated = await appointmentService.verifyApprovalOtp({ token: record.token });
+      const updated = await appointmentService.approveAppointmentByToken(record.token);
       setRecord((prev) => ({ ...(prev || {}), ...updated, approved: true }));
       setApproved(true);
     } catch (err) {
@@ -129,11 +114,7 @@ export default function AppointmentApprovalPage() {
             <span className="text-xs text-on-surface-variant">Human Shelter Realty</span>
           </div>
           <CardTitle className="text-xl">
-            {approved
-              ? 'Your Viewing Is Confirmed'
-              : record.is_new_client
-                ? 'Approve Your Viewing & Activate Account'
-                : 'Approve Your Property Viewing'}
+            {approved ? 'Your Viewing Is Confirmed' : 'Approve Your Property Viewing'}
           </CardTitle>
         </CardHeader>
 
@@ -169,8 +150,7 @@ export default function AppointmentApprovalPage() {
               <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
                 <CheckCircle2 className="size-4 text-emerald-600" />
                 <AlertDescription>
-                  Thank you, <strong>{apt.client_name}</strong>! Your appointment is now confirmed
-                  {record.is_new_client ? ' and your client account is active.' : '.'}
+                  Thank you, <strong>{apt.client_name}</strong>! Your appointment is now confirmed.
                 </AlertDescription>
               </Alert>
               <Button asChild className="w-full">
@@ -179,48 +159,15 @@ export default function AppointmentApprovalPage() {
             </div>
           ) : (
             <form onSubmit={handleApprove} className="flex flex-col gap-4">
-              {record.is_new_client && (
-                <div className="flex flex-col gap-3 rounded-lg border border-outline p-4">
-                  <div className="flex items-center gap-2 text-sm font-medium text-on-surface">
-                    <Lock className="size-4 text-primary" />
-                    Set Your Client Account Password
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="approve-password">New Password</Label>
-                    <Input
-                      id="approve-password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 characters"
-                      required
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="approve-password-confirm">Confirm Password</Label>
-                    <Input
-                      id="approve-password-confirm"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter your password"
-                      required
-                    />
-                  </div>
-                </div>
-              )}
-
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
 
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={submitting}>
                 <CheckCircle2 className="size-4 mr-1.5" />
-                {record.is_new_client
-                  ? 'Approve Viewing & Activate Account'
-                  : 'Approve Viewing'}
+                {submitting ? 'Confirming...' : 'Approve Viewing'}
               </Button>
             </form>
           )}

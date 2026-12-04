@@ -107,14 +107,14 @@ export default function QuickActionScheduleTab({
         pipeline_stage: 'SCHEDULED_PENDING_CLIENT',
         linked_appointment_id: appt?.id || null,
       },
-      'Appointment scheduled! Client approval link and 6-digit OTP issued.'
+      'Appointment scheduled! Client approval link sent.'
     );
 
     if (onSendReply && appt) {
       const dateStr = appt.appointment_date || 'scheduled date';
       const timeStr = appt.appointment_time || '';
       await onSendReply(
-        `Scheduled ${typeMeta.label} on ${dateStr}${timeStr ? ` at ${timeStr}` : ''}. Please confirm using your approval link or 6-digit OTP.`
+        `Scheduled ${typeMeta.label} on ${dateStr}${timeStr ? ` at ${timeStr}` : ''}. Please confirm using your email approval link.`
       );
     }
   };
@@ -172,7 +172,7 @@ export default function QuickActionScheduleTab({
       {pipeline.pipeline_stage === 'SCHEDULED_PENDING_CLIENT' && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 flex items-start gap-2 text-xs text-blue-800">
           <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-blue-600" />
-          <span>Slot held — waiting for client email link or 6-digit OTP confirmation.</span>
+          <span>Slot held — waiting for client email link confirmation.</span>
         </div>
       )}
 

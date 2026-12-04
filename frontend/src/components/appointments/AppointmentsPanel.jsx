@@ -213,15 +213,6 @@ export default function AppointmentsPanel({
     if (onRefresh) await onRefresh();
   };
 
-  const handleApprovedByOtp = async (appointmentId) => {
-    setDetailTarget((prev) =>
-      prev && String(prev.id) === String(appointmentId)
-        ? { ...prev, status: 'CONFIRMED' }
-        : prev
-    );
-    if (onRefresh) await onRefresh();
-  };
-
   return (
     <div className="flex flex-col gap-6">
       <Card className="border-outline bg-surface">
@@ -449,7 +440,6 @@ export default function AppointmentsPanel({
           setReassignTarget(a);
         }}
         onCancel={setCancelTarget}
-        onApproveByOtp={handleApprovedByOtp}
         onSaveInternalNotes={async (a, internalNotes) => {
           try {
             await appointmentService.updateAppointment(a.id, { internal_notes: internalNotes });
@@ -538,7 +528,6 @@ export default function AppointmentsPanel({
         appointments={appointments}
         initialDate={createInitialDate}
         onCreated={handleCreated}
-        onApprovedByOtp={handleApprovedByOtp}
       />
     </div>
   );

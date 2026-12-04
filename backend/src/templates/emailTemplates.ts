@@ -21,6 +21,7 @@ export interface TourConfirmationEmailData {
   address: string;
   appointmentTime: string;
   agentName?: string;
+  approvalUrl?: string;
 }
 
 export interface BrokerApprovalEmailData {
@@ -169,7 +170,18 @@ export function buildTourConfirmationEmailHtml(data: TourConfirmationEmailData):
             </td>
           </tr>
         </table>
-
+${
+  data.approvalUrl
+    ? `
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F0FDFA; border: 1px solid #99F6E4; border-radius: 10px; margin-bottom: 24px;">
+          <tr>
+            <td style="padding: 18px 20px;">
+              <a href="${escapeHtml(data.approvalUrl)}" style="display: inline-block; padding: 10px 18px; background-color: #0F766E; color: #FFFFFF; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: 600;">Approve Your Viewing</a>
+            </td>
+          </tr>
+        </table>`
+    : ''
+}
         <p style="margin: 0 0 24px 0; font-size: 14px; color: #5C6768;">
           Your private architectural consultant will welcome you at the estate entrance. Please bring valid identification for building security registration.
         </p>

@@ -53,7 +53,7 @@ export const PIPELINE_STAGE_META = {
     className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   },
   SCHEDULED_PENDING_CLIENT: {
-    label: 'Scheduled (Pending Client OTP)',
+    label: 'Scheduled (Pending Client Approval)',
     className: 'bg-amber-50 text-amber-800 border-amber-200',
   },
   CONFIRMED: {

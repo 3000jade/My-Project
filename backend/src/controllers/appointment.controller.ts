@@ -160,6 +160,7 @@ export class AppointmentController {
       const appointment = await AppointmentService.createAppointment(payload, { actor: user });
 
       // Asynchronous notification dispatch via Gmail API
+      const frontendBaseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
       void GmailService.sendTourConfirmation({
         clientName: appointment.client_name,
         clientEmail: req.body.client_email || 'client@luxuryrealty.test',
@@ -167,6 +168,9 @@ export class AppointmentController {
         address: appointment.property_address || 'Metropolitan Luxury Cadastre',
         appointmentTime: `${appointment_date}T${appointment_time}`,
         agentName: appointment.agent_name || 'Estate Concierge',
+        approvalUrl: appointment.approval_token
+          ? `${frontendBaseUrl}/appointments/approve/${appointment.approval_token}`
+          : undefined,
       }).catch((err) => logger.warn('[AppointmentController] Gmail tour confirmation warning:', err.message));
 
       res.status(201).json({

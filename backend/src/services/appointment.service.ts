@@ -168,7 +168,7 @@ function encodeNotesWithMetadata(
     reminders: item.reminders || [],
     activity_history: item.activity_history || [],
     approval_token: item.approval_token || null,
-    approval_otp: item.approval_otp || null,
+    approval_expires_at: item.approval_expires_at || null,
   };
   return `${cleanNotes || ''}${META_MARKER}${JSON.stringify(meta)}${META_END}`;
 }
@@ -452,7 +452,7 @@ function normalizeDbRow(row: any): AppointmentItemDTO {
     brokerage_id: row.brokerage_id || meta.brokerage_id || DEFAULT_BROKERAGE_ID,
     inquiry_id: row.inquiry_id || meta.inquiry_id || null,
     approval_token: row.approval_token || meta.approval_token || null,
-    approval_otp: row.approval_otp || meta.approval_otp || null,
+    approval_expires_at: row.approval_expires_at || meta.approval_expires_at || null,
     client_id: row.client_id || meta.client_id || null,
     client_name: row.client_name || row.name || 'Client',
     client_email: row.client_email || row.email || '',
@@ -631,7 +631,31 @@ export class AppointmentService {
     }
 
     // 3. Check overlapping active appointments (REQUESTED or CONFIRMED) + buffer
-    for (const existing of localAppointmentsState) {
+    let activeForAgent = localAppointmentsState;
+    if (isSupabaseConfigured && agentId) {
+      const isAgentUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(agentId);
+      if (isAgentUuid) {
+        try {
+          const { data: dbAppts } = await supabaseAdmin
+            .from('appointments')
+            .select('*')
+            .eq('agent_id', agentId)
+            .in('status', ['requested', 'confirmed']);
+          if (Array.isArray(dbAppts)) {
+            const dbNormalized = dbAppts.map(normalizeDbRow);
+            const seenIds = new Set(dbNormalized.map((a) => a.id));
+            activeForAgent = [
+              ...dbNormalized,
+              ...localAppointmentsState.filter((a) => !seenIds.has(a.id)),
+            ];
+          }
+        } catch (err: any) {
+          logger.warn('[AppointmentService] Supabase slot conflict lookup warning:', err.message);
+        }
+      }
+    }
+
+    for (const existing of activeForAgent) {
       if (excludeAppointmentId && existing.id === excludeAppointmentId) continue;
       if (existing.agent_id !== agentId) continue;
       if (existing.status !== 'REQUESTED' && existing.status !== 'CONFIRMED') continue;
@@ -669,14 +693,8 @@ export class AppointmentService {
         }
 
         const { data, error } = await dbQuery;
-        if (data && !error && data.length > 0) {
-          const dbNormalized = data.map(normalizeDbRow);
-          const byId = new Map<string, AppointmentItemDTO>();
-          for (const item of dbNormalized) byId.set(item.id, item);
-          for (const local of localAppointmentsState) {
-            if (!byId.has(local.id)) byId.set(local.id, local);
-          }
-          combined = Array.from(byId.values());
+        if (!error) {
+          combined = (data || []).map(normalizeDbRow);
         }
       } catch (err: any) {
         logger.warn('[AppointmentService] Supabase fetch warning, using local state:', err.message);
@@ -761,16 +779,6 @@ export class AppointmentService {
    * Get appointment by ID
    */
   public static async getAppointmentById(id: string): Promise<AppointmentItemDTO | null> {
-    const localFound = localAppointmentsState.find((a) => a.id === id);
-    if (localFound) {
-      const conflictInfo = await this.evaluateConflictsForAppointment(localFound, localAppointmentsState);
-      return {
-        ...localFound,
-        has_conflict: conflictInfo.has_conflict,
-        conflict_reason: conflictInfo.conflict_reason,
-      };
-    }
-
     if (isSupabaseConfigured) {
       try {
         const { data, error } = await supabaseAdmin
@@ -782,9 +790,20 @@ export class AppointmentService {
         if (data && !error) {
           return normalizeDbRow(data);
         }
+        return null;
       } catch (err: any) {
         logger.warn(`[AppointmentService] DB getById failed for ${id}:`, err.message);
       }
+    }
+
+    const localFound = localAppointmentsState.find((a) => a.id === id);
+    if (localFound) {
+      const conflictInfo = await this.evaluateConflictsForAppointment(localFound, localAppointmentsState);
+      return {
+        ...localFound,
+        has_conflict: conflictInfo.has_conflict,
+        conflict_reason: conflictInfo.conflict_reason,
+      };
     }
 
     return null;
@@ -901,7 +920,9 @@ export class AppointmentService {
         created_by: options?.actor?.id || data.client_id || null,
         updated_by: options?.actor?.id || data.client_id || null,
         approval_token: data.approval_token || crypto.randomBytes(12).toString('hex'),
-        approval_otp: data.approval_otp || String(crypto.randomInt(100000, 1000000)),
+        approval_expires_at:
+          (data as any).approval_expires_at ||
+          new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
         created_at: nowIso,
         updated_at: nowIso,
       };
@@ -1106,6 +1127,7 @@ export class AppointmentService {
           .update({
             status: dbStatus,
             appointment_time: updatedItem.start_at,
+            ...(updateData.property_id ? { property_id: updateData.property_id } : {}),
             notes: encodeNotesWithMetadata(updatedItem.notes, updatedItem),
           })
           .eq('id', id);
@@ -1207,7 +1229,7 @@ export class AppointmentService {
   public static async getAppointmentByApprovalToken(token: string): Promise<{
     token: string;
     approved: boolean;
-    appointment: Omit<AppointmentItemDTO, 'internal_notes' | 'approval_otp'>;
+    appointment: Omit<AppointmentItemDTO, 'internal_notes'>;
   } | null> {
     const all = await this.listAppointments();
     const found = all.find((a) => a.approval_token === token);
@@ -1220,50 +1242,43 @@ export class AppointmentService {
   }
 
   /**
-   * Approve a pending appointment via public token or staff 6-digit OTP verification
+   * Approve a pending appointment via public approval token
    */
   public static async approveAppointment(input: {
-    token?: string;
-    appointment_id?: string;
-    otp?: string;
+    token: string;
   }): Promise<AppointmentItemDTO> {
     const all = await this.listAppointments();
-    const found = input.token
-      ? all.find((a) => a.approval_token === input.token)
-      : all.find((a) => a.id === input.appointment_id);
+    const found = all.find((a) => a.approval_token === input.token);
 
     if (!found) {
       throw new Error('Appointment approval record not found.');
     }
 
-    if (input.appointment_id && !input.token && !input.otp) {
-      throw new Error('A 6-digit OTP is required for staff verification.');
-    }
-
-    if (input.otp && found.approval_otp && input.otp !== found.approval_otp) {
-      throw new Error('Invalid 6-digit OTP code. Please check with the client.');
+    const expiresAt = (found as any).approval_expires_at;
+    if (expiresAt && new Date(expiresAt).getTime() < Date.now()) {
+      throw new Error('Approval link has expired. Please request a new viewing.');
     }
 
     if (found.status === 'CONFIRMED' || found.status === 'COMPLETED') {
       return found;
     }
 
-    return this.updateAppointment(
+    const updated = await this.updateAppointment(
       found.id,
       { status: 'CONFIRMED' },
       { id: found.client_id || undefined, role: 'client' }
     );
+    return updated || found;
   }
 
   /**
-   * Sanitize an appointment payload for Client / Public viewers (strips internal_notes & approval_otp)
+   * Sanitize an appointment payload for Client / Public viewers (strips internal_notes)
    */
   public static sanitizeForClient(
     item: AppointmentItemDTO
-  ): Omit<AppointmentItemDTO, 'internal_notes' | 'approval_otp'> {
+  ): Omit<AppointmentItemDTO, 'internal_notes'> {
     const clone: any = { ...item };
     delete clone.internal_notes;
-    delete clone.approval_otp;
     return clone;
   }
 

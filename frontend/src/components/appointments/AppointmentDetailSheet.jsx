@@ -8,7 +8,6 @@ import {
   Copy,
   ExternalLink,
   History,
-  KeyRound,
   Mail,
   MapPin,
   MessageSquareText,
@@ -29,11 +28,9 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import { appointmentService } from '@/services/appointmentService';
 import InquirySummaryModal from './InquirySummaryModal';
 
 const STEPS = ['REQUESTED', 'CONFIRMED', 'COMPLETED'];
@@ -86,18 +83,13 @@ export default function AppointmentDetailSheet({
   onReassign,
   onCancel,
   onSaveInternalNotes,
-  onApproveByOtp,
 }) {
   const [noteDraft, setNoteDraft] = useState('');
   const [savingNote, setSavingNote] = useState(false);
-  const [otpDraft, setOtpDraft] = useState('');
-  const [otpError, setOtpError] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
 
   useEffect(() => {
     setNoteDraft(appointment?.internal_notes || '');
-    setOtpDraft('');
-    setOtpError('');
     setSummaryOpen(false);
   }, [appointment?.id, appointment?.internal_notes]);
 
@@ -110,28 +102,7 @@ export default function AppointmentDetailSheet({
     isPendingApproval || appointment.status === 'CONFIRMED';
   const stepIndex = STEPS.indexOf(appointment.status);
   const statusMeta = STATUS_META[appointment.status] || STATUS_META.REQUESTED;
-  const expectedOtp = appointment.approval_otp || '';
   const approvalToken = appointment.approval_token || '';
-
-  const handleOtpSubmit = async (e) => {
-    e.preventDefault();
-    const cleaned = otpDraft.replace(/\D/g, '');
-    if (cleaned.length !== 6) {
-      setOtpError('Please enter the 6-digit OTP code.');
-      return;
-    }
-    setOtpError('');
-    try {
-      await appointmentService.verifyApprovalOtp({
-        appointment_id: appointment.id,
-        otp: cleaned,
-      });
-      onApproveByOtp?.(appointment.id);
-      toast.success('Appointment confirmed via client OTP.');
-    } catch (err) {
-      setOtpError(err?.response?.data?.error || err?.message || 'Invalid 6-digit code. Please check with the client.');
-    }
-  };
 
   const matchedAgent = agents.find((a) => String(a.id) === String(appointment.agent_id));
   const agentAvailability = AVAILABILITY_DOT[matchedAgent?.routing_availability || 'available'];
@@ -218,7 +189,7 @@ export default function AppointmentDetailSheet({
             </Alert>
           )}
 
-          {/* Pending Client Approval Banner + Inline OTP Verification */}
+          {/* Pending Client Approval Banner */}
           {isStaff && isPendingApproval && (
             <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 flex flex-col gap-3">
               <div className="flex items-start gap-2 text-xs text-amber-900">
@@ -226,33 +197,10 @@ export default function AppointmentDetailSheet({
                 <div>
                   <p className="font-medium">Waiting for Client Approval</p>
                   <p className="text-amber-800">
-                    The slot is held. Client can approve via their email link or give you their 6-digit OTP.
+                    The slot is held. The client can confirm via their email approval link.
                   </p>
                 </div>
               </div>
-              {expectedOtp && (
-                <form onSubmit={handleOtpSubmit} className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={otpDraft}
-                      onChange={(e) => {
-                        setOtpDraft(e.target.value.replace(/\D/g, '').slice(0, 6));
-                        setOtpError('');
-                      }}
-                      placeholder={`Enter OTP (Demo: ${expectedOtp})`}
-                      className="h-8 text-xs font-mono bg-surface tabular-nums"
-                    />
-                    <Button type="submit" size="sm" disabled={otpDraft.length !== 6} className="h-8 shrink-0">
-                      <KeyRound className="size-3.5 mr-1" />
-                      Verify
-                    </Button>
-                  </div>
-                  {otpError && <p className="text-xs text-destructive">{otpError}</p>}
-                </form>
-              )}
               {approvalToken && (
                 <Button type="button" size="sm" variant="outline" asChild className="h-8 w-fit bg-surface">
                   <Link to={`/appointments/approve/${approvalToken}`} target="_blank" rel="noreferrer">

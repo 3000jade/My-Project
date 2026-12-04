@@ -5,6 +5,7 @@ export const createAppointmentSchema = z.object({
   client_email: z.string().email('Valid email is required').optional().or(z.literal('')),
   client_phone: z.string().min(1, 'Contact phone is required'),
   client_id: z.string().optional().nullable(),
+  inquiry_id: z.string().optional().nullable(),
   brokerage_id: z.string().optional(),
   property_id: z.string().min(1, 'Property ID is required'),
   property_title: z.string().optional(),
@@ -44,6 +45,8 @@ export const createAppointmentSchema = z.object({
 
 export const updateAppointmentSchema = z.object({
   status: z.enum(['REQUESTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']).optional(),
+  property_id: z.string().optional(),
+  property_title: z.string().optional(),
   appointment_date: z.string().optional(),
   appointment_time: z.string().optional(),
   duration_minutes: z.coerce.number().int().min(15).max(240).optional(),
@@ -79,15 +82,9 @@ export const queryAppointmentSchema = z.object({
   search: z.string().optional(),
 });
 
-export const approveAppointmentSchema = z
-  .object({
-    token: z.string().min(1).optional(),
-    appointment_id: z.string().min(1).optional(),
-    otp: z.string().regex(/^\d{6}$/, 'A 6-digit OTP is required').optional(),
-  })
-  .refine((d) => Boolean(d.token || d.appointment_id), {
-    message: 'Either approval token or appointment_id is required.',
-  });
+export const approveAppointmentSchema = z.object({
+  token: z.string().min(1, 'Approval token is required.'),
+});
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
 export type UpdateAppointmentInput = z.infer<typeof updateAppointmentSchema>;
