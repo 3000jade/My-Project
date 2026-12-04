@@ -345,3 +345,42 @@ export async function postLiveMessage(req: Request, res: Response): Promise<void
     },
   });
 }
+
+export async function endLiveChat(req: Request, res: Response): Promise<void> {
+  const inquiryId = String(req.params.inquiryId);
+  const auth = await authorizeLiveInquiry(req, inquiryId);
+  if (!auth.authorized) {
+    res.status(401).json({ success: false, error: 'Invalid or expired live chat session.' });
+    return;
+  }
+
+  try {
+    const inquiry = await InquiryService.getInquiryById(inquiryId, 'admin');
+    if (!inquiry) {
+      res.status(404).json({ success: false, error: 'Live chat conversation not found.' });
+      return;
+    }
+
+    const session = await InquiryService.endChatSession(
+      inquiryId,
+      inquiry.chatSession?.id || req.body?.sessionId || '',
+      {
+        actorId: auth.senderId || 'visitor',
+        actorName: auth.senderName || inquiry.name || 'Client',
+        actorRole: 'client',
+        reason: typeof req.body?.reason === 'string' ? req.body.reason : 'Client ended live chat',
+      }
+    );
+
+    res.status(200).json({
+      success: true,
+      data: session,
+      message: 'Live chat session ended.',
+    });
+  } catch (err: any) {
+    res.status(400).json({
+      success: false,
+      error: err?.message || 'Unable to end live chat session.',
+    });
+  }
+}

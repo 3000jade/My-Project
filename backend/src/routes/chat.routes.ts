@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { sendMessage, sendMessageStream } from '../controllers/chat.controller';
 import {
+  endLiveChat,
   getLiveAgents,
   getLiveMessages,
   postLiveMessage,
@@ -25,5 +26,6 @@ router.post('/live-handoff', chatRateLimiter, startLiveHandoff);
 router.get('/live/:inquiryId/stream', streamLiveChat);
 router.get('/live/:inquiryId/messages', getLiveMessages);
 router.post('/live/:inquiryId/messages', chatRateLimiter, postLiveMessage);
+router.post('/live/:inquiryId/end', chatRateLimiter, endLiveChat);
 
 export default router;

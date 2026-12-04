@@ -1593,16 +1593,57 @@ export class InquiryService {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
 
-    const session =
+    const nowIso = new Date().toISOString();
+    let session =
       item.chatSessions?.find((s) => s.id === sessionId) || item.chatSession;
     if (!session) {
-      throw new Error(`Chat session "${sessionId}" not found.`);
+      session = {
+        id: sessionId || `csess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        inquiryId: item.id,
+        clientId: item.clientId || item.client_id,
+        agentId: item.agentId || item.agent_id,
+        status: 'ended',
+        startedAt: item.createdAt || nowIso,
+      };
+      item.chatSession = session;
+      item.chatSessions = [...(item.chatSessions || []), session];
     }
 
     session.status = 'ended';
-    session.endedAt = new Date().toISOString();
+    session.endedAt = nowIso;
     session.endedBy = actor.actorId;
     session.endReason = actor.reason || 'Chat session ended by participant';
+    item.updatedAt = nowIso;
+
+    const systemMessage: InquiryMessage = {
+      id: `msg-end-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      inquiryId: item.id,
+      sessionId: session.id,
+      sender: 'system',
+      senderId: actor.actorId,
+      sender_name: 'System',
+      senderName: 'System',
+      timestamp: nowIso,
+      content: `Conversation ended by ${actor.actorName}.`,
+      is_read: false,
+      delivery_status: 'saved',
+      attachments: [],
+    };
+    item.messages = [...(item.messages || []), systemMessage];
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabaseAdmin.from('inquiry_messages').insert({
+          inquiry_id: inquiryId,
+          sender_id: actor.actorId || null,
+          sender_role: 'system',
+          sender_name: 'System',
+          content: systemMessage.content,
+        });
+      } catch (err: any) {
+        logger.warn('[InquiryService] Supabase endChatSession warning:', err.message);
+      }
+    }
 
     // Explicitly preserve Active business status (Rule 3: Ending chat does not inactivate inquiry)
     await AuditService.recordEvent({
@@ -1617,6 +1658,16 @@ export class InquiryService {
       outcome: 'success',
       reason: session.endReason,
       newValues: { sessionStatus: 'ended', inquiryBusinessStatus: item.businessStatus || 'active' },
+    });
+
+    publishInquiryEvent('chat_closed', {
+      inquiryId: item.id,
+      agentId: item.agentId || item.agent_id || null,
+      sessionId: session.id,
+      chatSession: session,
+      endedBy: { name: actor.actorName, role: actor.actorRole },
+      endedAt: nowIso,
+      message: systemMessage,
     });
 
     return session;
