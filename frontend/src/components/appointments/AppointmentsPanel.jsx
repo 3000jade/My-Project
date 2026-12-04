@@ -36,7 +36,6 @@ import {
 import EmptyState from '@/components/dashboard/EmptyState';
 import { ACTION_LABELS } from '@/constants/uiLabels';
 import { appointmentService } from '@/services/appointmentService';
-import AppointmentKpiStrip from './AppointmentKpiStrip';
 import AppointmentRowActionMenu from './AppointmentRowActionMenu';
 import AppointmentDetailSheet from './AppointmentDetailSheet';
 import ClientAppointmentCardList from './ClientAppointmentCardList';
@@ -72,8 +71,6 @@ export default function AppointmentsPanel({
 
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState('calendar');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [kpiFilter, setKpiFilter] = useState('ALL');
   const [clientTimeFilter, setClientTimeFilter] = useState('UPCOMING');
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -87,15 +84,6 @@ export default function AppointmentsPanel({
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialDate, setCreateInitialDate] = useState('');
 
-  const handleKpiSelect = (key) => {
-    setKpiFilter(key);
-    if (key === 'REQUESTED' || key === 'CONFIRMED') {
-      setStatusFilter(key);
-    } else if (key === 'ALL') {
-      setStatusFilter('ALL');
-    }
-  };
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().split('T')[0];
@@ -108,16 +96,6 @@ export default function AppointmentsPanel({
           item.appointment_date < todayStr;
         if (clientTimeFilter === 'UPCOMING' && isPast) return false;
         if (clientTimeFilter === 'PAST' && !isPast) return false;
-      } else {
-        if (kpiFilter === 'TODAY' && (item.appointment_date !== todayStr || item.status === 'CANCELLED')) {
-          return false;
-        }
-        if (kpiFilter === 'CONFLICTS' && (!item.has_conflict || item.status === 'CANCELLED')) {
-          return false;
-        }
-        if (statusFilter !== 'ALL' && item.status !== statusFilter) {
-          return false;
-        }
       }
 
       if (q) {
@@ -126,7 +104,7 @@ export default function AppointmentsPanel({
       }
       return true;
     });
-  }, [appointments, role, clientTimeFilter, kpiFilter, statusFilter, search]);
+  }, [appointments, role, clientTimeFilter, search]);
 
   const handleStatusChange = async (apt, nextStatus) => {
     setBusyId(apt.id);
@@ -246,15 +224,6 @@ export default function AppointmentsPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      {isStaff && (
-        <AppointmentKpiStrip
-          appointments={appointments}
-          activeFilter={kpiFilter}
-          onSelectFilter={handleKpiSelect}
-          loading={loading}
-        />
-      )}
-
       <Card className="border-outline bg-surface">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-outline">
           <CardTitle className="text-base font-semibold text-on-surface flex items-center gap-2">
