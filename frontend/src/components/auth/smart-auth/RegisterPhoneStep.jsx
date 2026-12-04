@@ -29,7 +29,7 @@ export default function RegisterPhoneStep({ phone, hasError = false, onChangePho
             onChange={onChangePhone}
             placeholder="917 000 0000"
             inputClassName={`${INPUT_CLASS} ${hasError ? INPUT_ERROR_CLASS : ''}`}
-            selectClassName="h-14 rounded-lg border-outline bg-surface text-base text-on-surface"
+            selectClassName={`w-32 h-14 data-[size=default]:h-14 px-4 rounded-lg border-outline bg-surface text-base font-medium text-on-surface shadow-none ${hasError ? INPUT_ERROR_CLASS : ''}`}
             required
           />
         </Field>

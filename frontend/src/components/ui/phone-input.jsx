@@ -118,6 +118,7 @@ export function PhoneNumberInput({
       <Select value={selectedCode} onValueChange={handleCodeChange} disabled={disabled}>
         <SelectTrigger
           aria-label="Country calling code"
+          aria-invalid={ariaInvalid}
           className={cn(
             'w-28 shrink-0 h-10 data-[size=default]:h-10 rounded-lg border border-outline-variant bg-surface px-3 text-sm font-medium text-on-surface',
             selectClassName

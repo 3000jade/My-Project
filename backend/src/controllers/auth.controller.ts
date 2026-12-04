@@ -242,8 +242,6 @@ export class AuthController {
 
       const normalizedEmail = email.trim().toLowerCase();
 
-      // Return a neutral 200 response for existing accounts or pending broker invitations
-      // so this endpoint cannot be used to enumerate registered emails.
       if (isSupabaseConfigured) {
         const { data: existing } = await supabaseAdmin
           .from('profiles')
@@ -251,18 +249,20 @@ export class AuthController {
           .ilike('email', normalizedEmail)
           .maybeSingle();
 
-        const activeInvite = existing ? null : await InvitationService.findActiveByEmail(normalizedEmail);
+        if (existing) {
+          res.status(409).json({
+            success: false,
+            error: 'An account with this email address already exists.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
 
-        if (existing || activeInvite) {
-          res.status(200).json({
-            success: true,
-            data: {
-              email: normalizedEmail,
-              phone: phone ? String(phone).trim() : undefined,
-              channel: channel === 'phone' ? 'phone' : 'email',
-              cooldownSeconds: 60,
-            },
-            message: 'If this email is eligible for a new account, we sent a 6-digit verification code.',
+        const activeInvite = await InvitationService.findActiveByEmail(normalizedEmail);
+        if (activeInvite) {
+          res.status(409).json({
+            success: false,
+            error: 'This email already has a pending invitation. Please use the invite link sent to your inbox.',
             timestamp: new Date().toISOString(),
           });
           return;
@@ -286,7 +286,6 @@ export class AuthController {
           phone: phone ? String(phone).trim() : undefined,
           channel: otpResult.channel,
           cooldownSeconds: otpResult.cooldownSeconds,
-          devOtp: otpResult.devOtp,
         },
         message: `We sent a 6-digit verification code to your ${targetLabel}.`,
         timestamp: new Date().toISOString(),
@@ -596,7 +595,6 @@ export class AuthController {
           email: email.trim().toLowerCase(),
           channel: resendResult.channel,
           cooldownSeconds: resendResult.cooldownSeconds,
-          devOtp: resendResult.devOtp,
         },
         message: `We sent a fresh 6-digit code to your ${resendResult.channel === 'phone' ? 'phone' : 'email'}.`,
         timestamp: new Date().toISOString(),

@@ -65,7 +65,7 @@ export class OtpService {
   public static async generateRegistrationOtp(
     email: string,
     payload?: OtpChallenge['payload']
-  ): Promise<{ cooldownSeconds: number; channel: OtpChannel; devOtp?: string }> {
+  ): Promise<{ cooldownSeconds: number; channel: OtpChannel }> {
     this.ensureCleanupTimer();
     const normalizedEmail = email.trim().toLowerCase();
     const now = Date.now();
@@ -80,7 +80,12 @@ export class OtpService {
     const mergedPayload = payload || existing?.payload;
 
     // 1. Send 6-digit OTP via Google Mail API (OAuth2 or Service Account)
-    if (channel === 'email' && GmailService.isGoogleApiConfigured()) {
+    if (channel === 'email') {
+      if (!GmailService.isGoogleApiConfigured()) {
+        logger.error('[OtpService] Google Mail API is not configured for email OTP delivery.');
+        throw new Error('Unable to send verification email right now. Please try again shortly.');
+      }
+
       const otp = crypto.randomInt(100000, 1000000).toString();
       const delivery = await GmailService.sendRegistrationOtpEmail(normalizedEmail, otp);
 
@@ -108,13 +113,7 @@ export class OtpService {
       return {
         cooldownSeconds: 60,
         channel,
-        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
       };
-    }
-
-    if (channel === 'email' && process.env.NODE_ENV === 'production') {
-      logger.error('[OtpService] Google Mail API is not configured for email OTP delivery.');
-      throw new Error('Unable to send verification email right now. Please try again shortly.');
     }
 
     const otp = crypto.randomInt(100000, 1000000).toString();
@@ -144,12 +143,11 @@ export class OtpService {
     return {
       cooldownSeconds: 60,
       channel,
-      devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
     };
   }
 
   /**
-   * Verifies an entered OTP code against Supabase Auth (when active) or the local challenge.
+   * Verifies an entered OTP code against the active challenge.
    */
   public static async verifyRegistrationOtp(
     email: string,
@@ -159,16 +157,7 @@ export class OtpService {
     const challenge = this.challenges.get(normalizedEmail);
     const now = Date.now();
 
-    // Universal dev bypass code allowed in non-production
-    const isDevMock = process.env.NODE_ENV !== 'production' && enteredOtp === '123456';
-
     if (!challenge) {
-      if (isDevMock) {
-        return {
-          valid: true,
-          payload: { role: 'client' },
-        };
-      }
       return {
         valid: false,
         reason: 'Verification code not found or expired. Please request a new code.',
@@ -191,7 +180,7 @@ export class OtpService {
       };
     }
 
-    if (challenge.otp === enteredOtp || isDevMock) {
+    if (challenge.otp === enteredOtp) {
       const payload = challenge.payload;
       const supabaseUserId = challenge.supabaseUserId;
       this.challenges.delete(normalizedEmail);
@@ -216,7 +205,7 @@ export class OtpService {
   public static async resendRegistrationOtp(
     email: string,
     channelOverride?: OtpChannel
-  ): Promise<{ cooldownSeconds: number; channel: OtpChannel; devOtp?: string }> {
+  ): Promise<{ cooldownSeconds: number; channel: OtpChannel }> {
     const normalizedEmail = email.trim().toLowerCase();
     const existing = this.challenges.get(normalizedEmail);
     const nextPayload = existing?.payload

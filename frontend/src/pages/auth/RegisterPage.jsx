@@ -167,11 +167,8 @@ export default function RegisterPage() {
       setOtp('');
       setVerificationToken('');
       setStep('otp');
-
-      if (otpRes?.devOtp) {
-        setSuccessMsg(`Test code: ${otpRes.devOtp}`);
-      }
     } catch (err) {
+      setShowSignInLink(err?.status === 409);
       setAuthError(
         formatAuthError(err, 'Please enter a valid email (like name@example.com).')
       );
@@ -221,11 +218,7 @@ export default function RegisterPage() {
       const res = await authService.resendRegistrationOtp(targetEmail, 'email');
       setCooldown(res?.cooldownSeconds || 60);
       setOtp('');
-      if (res?.devOtp) {
-        setSuccessMsg(`New test code: ${res.devOtp}`);
-      } else {
-        setSuccessMsg('We sent a new code to your email.');
-      }
+      setSuccessMsg('We sent a new code to your email.');
     } catch (err) {
       setSuccessMsg('');
       setAuthError(formatAuthError(err, 'Could not resend the code right now. Please try again.'));
@@ -323,9 +316,6 @@ export default function RegisterPage() {
           const otpRes = await authService.resendRegistrationOtp(targetEmail, 'email');
           setCooldown(otpRes?.cooldownSeconds || 60);
           setAuthError('Your code expired. We sent a fresh 6-digit code to continue.');
-          if (otpRes?.devOtp) {
-            setSuccessMsg(`New test code: ${otpRes.devOtp}`);
-          }
         } catch {
           setAuthError('Your email verification expired. Tap Resend code to get a new 6-digit code.');
         }
@@ -441,7 +431,7 @@ export default function RegisterPage() {
                   </CardTitle>
                   {step === 'otp' && (
                     <CardDescription className="text-base text-on-surface-variant">
-                      If this email isn&apos;t registered yet, we sent a 6-digit code to{' '}
+                      We sent a 6-digit code to{' '}
                       <span className="font-medium text-on-surface">{activeEmail}</span>. Already have an account?{' '}
                       <Link to="/login" className="font-semibold text-primary hover:underline">
                         Sign in
