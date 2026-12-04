@@ -5,14 +5,12 @@ import {
   Award,
   CheckCircle2,
   Building2,
-  MapPin,
   Phone,
   Mail,
   Calendar,
   MessageSquare,
   Clock,
   Eye,
-  DollarSign,
   UserCheck,
 } from 'lucide-react';
 import {
@@ -185,7 +183,7 @@ export default function LivePublicCardPreview({
                       {role === 'broker'
                         ? profile.firm_name || 'Human Shelter Realty'
                         : role === 'client'
-                          ? profile.preferredLocation || 'Preferred area not set'
+                          ? profile.email || 'Registered Client'
                           : profile.brokerage_name || 'Human Shelter Realty'}
                     </p>
                     <div className="flex items-center gap-2 flex-wrap pt-1">
@@ -197,11 +195,6 @@ export default function LivePublicCardPreview({
                       {role === 'broker' && hasDhsud && (
                         <Badge variant="secondary" className="text-xs">
                           DHSUD Accredited
-                        </Badge>
-                      )}
-                      {role === 'client' && profile.investmentBudget && (
-                        <Badge variant="default" className="text-xs font-mono">
-                          {profile.investmentBudget}
                         </Badge>
                       )}
                     </div>
@@ -373,55 +366,26 @@ export default function LivePublicCardPreview({
                     </div>
                   )}
 
-                  {/* Client: Target Location & Budget */}
-                  {role === 'client' && (
+                  {/* Bio / Notes (Agent & Broker only) */}
+                  {role !== 'client' && (
                     <div
                       className={cn(
-                        'grid grid-cols-1 sm:grid-cols-2 gap-3 p-1 -m-1',
-                        spotlightClass(focusedSection, 'preferences')
+                        'flex flex-col gap-1.5 p-2 -m-2',
+                        spotlightClass(focusedSection, 'bio')
                       )}
                     >
-                      <div className="p-3 rounded-lg bg-background border border-outline flex flex-col gap-1">
-                        <span className="text-xs font-medium text-on-surface-variant flex items-center gap-1.5">
-                          <MapPin className="size-3.5 text-primary shrink-0" />
-                          Preferred Area
-                        </span>
-                        <p className="text-sm font-semibold text-on-surface truncate">
-                          {profile.preferredLocation || 'Not specified'}
-                        </p>
-                      </div>
-                      <div className="p-3 rounded-lg bg-background border border-outline flex flex-col gap-1">
-                        <span className="text-xs font-medium text-on-surface-variant flex items-center gap-1.5">
-                          <DollarSign className="size-3.5 text-primary shrink-0" />
-                          Target Budget
-                        </span>
-                        <p className="text-sm font-semibold font-mono tabular-nums text-on-surface truncate">
-                          {profile.investmentBudget || 'Not specified'}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Bio / Notes */}
-                  <div
-                    className={cn(
-                      'flex flex-col gap-1.5 p-2 -m-2',
-                      spotlightClass(focusedSection, 'bio')
-                    )}
-                  >
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                      {role === 'client'
-                        ? 'Acquisition Notes'
-                        : role === 'broker'
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        {role === 'broker'
                           ? 'Executive Overview'
                           : 'Advisory Specialization'}
-                    </h4>
-                    <p className="text-sm text-on-surface leading-relaxed break-words">
-                      {profile.bio?.trim()
-                        ? profile.bio
-                        : 'Add a short introduction so visitors know how you work.'}
-                    </p>
-                  </div>
+                      </h4>
+                      <p className="text-sm text-on-surface leading-relaxed break-words">
+                        {profile.bio?.trim()
+                          ? profile.bio
+                          : 'Add a short introduction so visitors know how you work.'}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Contact & Availability Strip */}
                   <div

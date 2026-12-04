@@ -252,6 +252,7 @@ export class ProfileService {
     };
 
     if (isSupabaseConfigured && userId) {
+      // Only persist columns that actually exist on public.profiles
       const { data, error } = await supabaseAdmin
         .from('profiles')
         .update({
@@ -263,20 +264,15 @@ export class ProfileService {
           phone: updatedData.phone,
           avatar_url: updatedData.avatar,
           bio: updatedData.bio,
-          preferred_location: updatedData.preferred_location,
-          investment_budget: updatedData.investment_budget,
-          firm_name: updatedData.firm_name,
           prc_license_no: updatedData.prc_license_no,
           prc_validity: updatedData.prc_validity || null,
           dhsud_accreditation_no: updatedData.dhsud_accreditation_no,
           dhsud_validity: updatedData.dhsud_validity || null,
           experience_years: updatedData.experience_years,
           date_of_birth: updatedData.date_of_birth || null,
-          gender: updatedData.gender ?? null,
+          gender: updatedData.gender || null,
           emergency_contact_name: updatedData.emergency_contact_name ?? null,
           emergency_contact_phone: updatedData.emergency_contact_phone ?? null,
-          notification_preferences: updatedData.notification_preferences,
-          ui_preferences: updatedData.ui_preferences,
           updated_at: updatedData.updated_at,
         })
         .eq('id', userId)

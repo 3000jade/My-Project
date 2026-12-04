@@ -19,6 +19,23 @@ const COMMON_DOMAIN_TYPOS = {
 };
 
 /**
+ * Returns true if the given pathname belongs to an authentication/standalone flow
+ * (case-insensitive to match React Router's default route matching).
+ */
+export function isAuthPathname(pathname = '') {
+  const path = String(pathname || '').toLowerCase();
+  return (
+    path === '/login' ||
+    path === '/registration-form' ||
+    path.startsWith('/register') ||
+    path === '/forgot-password' ||
+    path === '/reset-password' ||
+    path === '/verify-email' ||
+    path.startsWith('/appointments/approve/')
+  );
+}
+
+/**
  * Safely decodes and validates a returnUrl query parameter without throwing on malformed percent-encoding.
  */
 export function safeDecodeReturnUrl(rawUrl, validateReturnTo) {
@@ -30,7 +47,13 @@ export function safeDecodeReturnUrl(rawUrl, validateReturnTo) {
     return null;
   }
   const validated = validateReturnTo ? validateReturnTo(decoded) : decoded;
-  if (!validated || validated === '/' || validated === '/login' || validated === '/register') {
+  const normalizedPath = validated ? validated.split('?')[0].toLowerCase() : '';
+  if (
+    !validated ||
+    normalizedPath === '/' ||
+    normalizedPath === '/login' ||
+    normalizedPath === '/register'
+  ) {
     return null;
   }
   return validated;
@@ -40,14 +63,15 @@ export function safeDecodeReturnUrl(rawUrl, validateReturnTo) {
  * Resolves the safe post-authentication redirect path for a user role.
  */
 export function resolveAuthRedirect(role, validReturn) {
-  const userRole = role || 'client';
+  const userRole = String(role || 'client').toLowerCase();
 
   if (validReturn) {
+    const lowerReturn = validReturn.toLowerCase();
     const isRoleAllowed =
       userRole === 'admin' ||
-      (userRole === 'agent' && validReturn.startsWith('/agent')) ||
-      (userRole === 'broker' && validReturn.startsWith('/broker')) ||
-      (userRole === 'client' && validReturn.startsWith('/client'));
+      (userRole === 'agent' && lowerReturn.startsWith('/agent')) ||
+      (userRole === 'broker' && lowerReturn.startsWith('/broker')) ||
+      (userRole === 'client' && lowerReturn.startsWith('/client'));
 
     if (isRoleAllowed) {
       return validReturn;
@@ -199,6 +223,18 @@ export function formatAuthError(err, fallback = 'Something went wrong. Please tr
 export function classifyLoginError(err) {
   const status = err?.status;
   const rawMessage = String(err?.message || '').toLowerCase();
+  const errorData = err?.data?.data || err?.data;
+
+  if (errorData?.code === 'ACCOUNT_LOCKED') {
+    const retryAfterSeconds = Math.max(1, Number(errorData.retryAfterSeconds) || 900);
+    return {
+      kind: 'locked',
+      title: 'Account temporarily locked',
+      message: 'Too many wrong password attempts. Wait for the timer to finish or reset your password.',
+      retryAfterSeconds,
+      countsTowardLockout: false,
+    };
+  }
 
   if (
     !status &&
@@ -262,10 +298,16 @@ export function classifyLoginError(err) {
     };
   }
 
+  const remainingAttempts =
+    typeof errorData?.remainingAttempts === 'number' ? errorData.remainingAttempts : null;
+
   return {
     kind: 'credentials',
     title: 'Incorrect sign-in details',
-    message: "That email or password didn't match. Try again or reset your password.",
+    message:
+      remainingAttempts !== null
+        ? `That email or password didn't match. ${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} left before a 15-minute lock.`
+        : "That email or password didn't match. Try again or reset your password.",
     countsTowardLockout: true,
   };
 }

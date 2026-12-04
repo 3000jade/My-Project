@@ -4,6 +4,7 @@ import { GoogleAuthService } from '../services/googleAuth.service';
 import { AgentRegistrationService } from '../services/agentRegistration.service';
 import { SessionService } from '../services/session.service';
 import { OtpService } from '../services/otp.service';
+import { LoginLockoutService } from '../services/loginLockout.service';
 import { InvitationService } from '../services/invitation.service';
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import { AuthenticatedRequest, invalidateAuthCache } from '../middleware/auth.middleware';
@@ -103,10 +104,27 @@ export class AuthController {
         return;
       }
 
+      const lockStatus = LoginLockoutService.checkLockout(email);
+      if (lockStatus.locked) {
+        res.setHeader('Retry-After', String(lockStatus.retryAfterSeconds));
+        res.status(429).json({
+          success: false,
+          error: 'Too many failed sign-in attempts. This email is temporarily locked for 15 minutes.',
+          data: {
+            code: 'ACCOUNT_LOCKED',
+            retryAfterSeconds: lockStatus.retryAfterSeconds,
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
       const authData = await AuthService.signIn(email, password, {
         userAgent: (req.headers?.['user-agent'] as string) || 'Unknown Device',
         ipAddress: req.ip || (req.headers?.['x-forwarded-for'] as string) || 'Unavailable',
       });
+
+      LoginLockoutService.clearAttempts(email);
 
       res.status(200).json({
         success: true,
@@ -116,9 +134,34 @@ export class AuthController {
       });
     } catch (err: any) {
       const isSuspended = String(err?.message || '').toLowerCase().includes('suspended');
-      res.status(isSuspended ? 403 : 401).json({
+      if (isSuspended) {
+        res.status(403).json({
+          success: false,
+          error: err.message || 'Account is suspended.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const attemptResult = LoginLockoutService.recordFailedAttempt(req.body?.email);
+      if (attemptResult.locked) {
+        res.setHeader('Retry-After', String(attemptResult.retryAfterSeconds));
+        res.status(429).json({
+          success: false,
+          error: 'Too many failed sign-in attempts. This email is temporarily locked for 15 minutes.',
+          data: {
+            code: 'ACCOUNT_LOCKED',
+            retryAfterSeconds: attemptResult.retryAfterSeconds,
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      res.status(401).json({
         success: false,
         error: err.message || 'Invalid credentials.',
+        data: { remainingAttempts: attemptResult.remainingAttempts },
         timestamp: new Date().toISOString(),
       });
     }

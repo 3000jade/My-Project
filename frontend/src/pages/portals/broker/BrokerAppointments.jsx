@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
+import { toast } from 'sonner';
 import { useDashboardHeaderTitle } from '@/components/dashboard/DashboardLayout';
 import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
 import { Card, CardContent } from '@/components/ui/card';
@@ -36,6 +37,8 @@ export default function BrokerAppointments() {
       setAppointments(Array.isArray(aptList) ? aptList : []);
       setAgents(normalizedAgents);
       setSelectedAgentId((prev) => prev || normalizedAgents[0]?.id || '');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.message || 'Unable to load appointments.');
     } finally {
       setLoading(false);
     }

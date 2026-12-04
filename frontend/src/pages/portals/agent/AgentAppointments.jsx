@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
+import { toast } from 'sonner';
 import AuthContext from '@/context/AuthContext';
 import { useDashboardHeaderTitle } from '@/components/dashboard/DashboardLayout';
 import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
@@ -26,8 +27,10 @@ export default function AgentAppointments() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await appointmentService.getAppointments(userId ? { agent_id: userId } : {});
+      const list = await appointmentService.getAppointments(userId ? { agentId: userId } : {});
       setAppointments(Array.isArray(list) ? list : []);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.message || 'Unable to load appointments.');
     } finally {
       setLoading(false);
     }

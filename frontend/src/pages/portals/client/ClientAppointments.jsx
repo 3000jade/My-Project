@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useDashboardHeaderTitle } from '@/components/dashboard/DashboardLayout';
 import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
 import AppointmentsPanel from '@/components/appointments/AppointmentsPanel';
@@ -15,6 +16,8 @@ export default function ClientAppointments() {
     try {
       const list = await appointmentService.getAppointments();
       setAppointments(Array.isArray(list) ? list : []);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.message || 'Unable to load your appointments.');
     } finally {
       setLoading(false);
     }

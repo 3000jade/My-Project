@@ -14,7 +14,6 @@ import {
   useToast,
   Toaster,
 } from '@/components/ui';
-import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { FieldGroup, Field, FieldLabel, FieldContent, FieldDescription } from '@/components/ui/field';
 
@@ -26,9 +25,6 @@ const TRACKED_KEYS = [
   'display_name',
   'avatar',
   'phone',
-  'bio',
-  'preferredLocation',
-  'investmentBudget',
 ];
 
 export default function ClientProfile() {
@@ -100,9 +96,6 @@ export default function ClientProfile() {
         display_name: displayName,
         avatar: nextDraft.avatar ?? '',
         phone: nextDraft.phone ?? '',
-        bio: nextDraft.bio ?? '',
-        preferredLocation: nextDraft.preferredLocation ?? '',
-        investmentBudget: nextDraft.investmentBudget ?? '',
       });
 
       const nextState = { ...nextDraft, ...updated };
@@ -158,46 +151,6 @@ export default function ClientProfile() {
       navigate('/login');
     }
   };
-
-  const identityExtraFields = (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <Field>
-        <FieldLabel htmlFor="client-location" className="text-sm font-medium text-on-surface">
-          Preferred Area / Enclave
-        </FieldLabel>
-        <Input
-          id="client-location"
-          type="text"
-          value={draft.preferredLocation || ''}
-          onChange={(e) =>
-            setDraft((prev) => ({ ...prev, preferredLocation: e.target.value }))
-          }
-          onFocus={() => setFocusedSection('preferences')}
-          onBlur={() => setFocusedSection(null)}
-          placeholder="e.g. Bonifacio Global City, Taguig"
-          className="h-11 bg-surface border-outline text-on-surface rounded-lg"
-        />
-      </Field>
-
-      <Field>
-        <FieldLabel htmlFor="client-budget" className="text-sm font-medium text-on-surface">
-          Target Acquisition Budget
-        </FieldLabel>
-        <Input
-          id="client-budget"
-          type="text"
-          value={draft.investmentBudget || ''}
-          onChange={(e) =>
-            setDraft((prev) => ({ ...prev, investmentBudget: e.target.value }))
-          }
-          onFocus={() => setFocusedSection('preferences')}
-          onBlur={() => setFocusedSection(null)}
-          placeholder="e.g. ₱50M - ₱120M"
-          className="h-11 bg-surface border-outline text-on-surface rounded-lg font-mono"
-        />
-      </Field>
-    </div>
-  );
 
   const extraTabs = useMemo(
     () => [
@@ -334,7 +287,7 @@ export default function ClientProfile() {
         layout="master-detail"
         role="client"
         title="My Profile & Buyer Card Studio"
-        subtitle="Update your contact details, target locations, and alert settings while previewing your buyer card."
+        subtitle="Update your contact details and alert settings while previewing your buyer card."
         breadcrumbs={[
           { label: 'Dashboard', to: '/client/dashboard' },
           { label: 'Profile' },
@@ -373,7 +326,6 @@ export default function ClientProfile() {
         error={error}
         saving={saving}
         isDirty={isDirty}
-        identityExtraFields={identityExtraFields}
         extraTabs={extraTabs}
         securityExtraContent={securityExtraContent}
         focusedSection={focusedSection}

@@ -106,6 +106,7 @@ const UnderDevelopmentPage = lazy(() => import('./pages/public/UnderDevelopmentP
 
 // Protected Route Guard
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import { isAuthPathname } from './components/auth/smart-auth/smartAuthHelpers';
 
 // Dashboard Layout (Code-split so public visitors don't download portal chrome)
 const DashboardLayout = lazy(() => import('./components/dashboard/DashboardLayout'));
@@ -251,11 +252,12 @@ function AppRoutes() {
     const timer = setTimeout(() => setChatReady(true), 2000);
     return () => clearTimeout(timer);
   }, []);
+  const pathnameLower = location.pathname.toLowerCase();
   const isDashboardRoute =
-    location.pathname.startsWith('/agent') ||
-    location.pathname.startsWith('/broker') ||
-    location.pathname.startsWith('/client') ||
-    location.pathname.startsWith('/admin');
+    pathnameLower.startsWith('/agent') ||
+    pathnameLower.startsWith('/broker') ||
+    pathnameLower.startsWith('/client') ||
+    pathnameLower.startsWith('/admin');
 
   // If on Agent, Broker, or Client portals, render dashboard layouts without Public Header/Footer/ChatWidget
   if (isDashboardRoute) {
@@ -431,19 +433,12 @@ function AppRoutes() {
     );
   }
 
-  const isAuthRoute =
-    location.pathname === '/login' ||
-    location.pathname === '/registration-form' ||
-    location.pathname.startsWith('/register') ||
-    location.pathname === '/forgot-password' ||
-    location.pathname === '/reset-password' ||
-    location.pathname === '/verify-email' ||
-    location.pathname.startsWith('/appointments/approve/');
+  const isAuthRoute = isAuthPathname(location.pathname);
 
   const hideFooter =
     isAuthRoute ||
-    location.pathname === '/properties' ||
-    location.pathname === '/properties/';
+    pathnameLower === '/properties' ||
+    pathnameLower === '/properties/';
 
   const publicRoutes = (
     <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>

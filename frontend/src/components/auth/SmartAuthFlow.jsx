@@ -81,6 +81,7 @@ export default function SmartAuthFlow() {
   const [rememberMe, setRememberMe] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loginSuccess, setLoginSuccess] = useState(false);
+  const [lockoutSeconds, setLockoutSeconds] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({ email: '', password: '' });
   const [authFeedback, setAuthFeedback] = useState(null);
 
@@ -129,10 +130,24 @@ export default function SmartAuthFlow() {
     }
   }, [loading, user, loginSuccess, validReturn, navigate]);
 
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return undefined;
+    const timer = setTimeout(() => {
+      setLockoutSeconds((prev) => {
+        if (prev <= 1) {
+          setAuthFeedback((curr) => (curr?.kind === 'locked' ? null : curr));
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [lockoutSeconds]);
+
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
 
-    const targetEmail = String(emailInput || '').trim();
+    const targetEmail = String(emailInput || '').trim().toLowerCase();
     const nextFieldErrors = { email: '', password: '' };
 
     if (!targetEmail) {
@@ -179,12 +194,15 @@ export default function SmartAuthFlow() {
       completeAuthRedirect(authData?.user?.role);
     } catch (err) {
       const classified = classifyLoginError(err);
+      if (classified.kind === 'locked') {
+        setLockoutSeconds(classified.retryAfterSeconds || 900);
+      }
       setAuthFeedback({
-        kind: 'error',
+        kind: classified.kind,
         variant: 'destructive',
         title: classified.title,
         message: classified.message,
-        showResetLink: classified.countsTowardLockout,
+        showResetLink: classified.countsTowardLockout || classified.kind === 'locked',
       });
     } finally {
       setIsSubmitting(false);
@@ -315,6 +333,15 @@ export default function SmartAuthFlow() {
                               </AlertTitle>
                               <AlertDescription className="text-xs leading-snug">
                                 {authFeedback.message}
+                                {authFeedback.kind === 'locked' && lockoutSeconds > 0 && (
+                                  <>
+                                    {' '}
+                                    <span className="font-semibold tabular-nums">
+                                      Try again in {String(Math.floor(lockoutSeconds / 60)).padStart(2, '0')}:
+                                      {String(lockoutSeconds % 60).padStart(2, '0')}.
+                                    </span>
+                                  </>
+                                )}
                                 {authFeedback.showResetLink && (
                                   <>
                                     {' '}
@@ -377,6 +404,9 @@ export default function SmartAuthFlow() {
                           value={emailInput}
                           onChange={(e) => {
                             setEmailInput(e.target.value);
+                            if (lockoutSeconds > 0) {
+                              setLockoutSeconds(0);
+                            }
                             if (fieldErrors.email) {
                               setFieldErrors((prev) => ({ ...prev, email: '' }));
                             }
@@ -477,7 +507,9 @@ export default function SmartAuthFlow() {
                                 setAuthFeedback(null);
                               }
                             }}
+                            onKeyDown={handleCapsLockCheck}
                             onKeyUp={handleCapsLockCheck}
+                            onClick={handleCapsLockCheck}
                             placeholder="Enter your password"
                             className="h-12 px-4 text-base text-on-surface placeholder:text-on-surface-variant"
                             required
@@ -522,7 +554,7 @@ export default function SmartAuthFlow() {
 
                     <Button
                       type="submit"
-                      disabled={isSubmitting || loginSuccess}
+                      disabled={isSubmitting || loginSuccess || lockoutSeconds > 0}
                       className={PRIMARY_BUTTON_CLASS}
                     >
                       {isSubmitting ? (

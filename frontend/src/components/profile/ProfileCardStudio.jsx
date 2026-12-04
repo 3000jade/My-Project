@@ -573,38 +573,40 @@ export default function ProfileCardStudio({
 
               {identityExtraFields}
 
-              <Field>
-                <FieldLabel htmlFor="studio-bio" className="text-sm font-medium text-on-surface">
-                  {role === 'client' ? 'Acquisition Notes / Bio' : 'Professional Bio'}
-                </FieldLabel>
-                <InputGroup className="bg-surface border border-outline rounded-lg">
-                  <InputGroupTextarea
-                    id="studio-bio"
-                    rows={4}
-                    maxLength={BIO_MAX}
-                    value={bioValue}
-                    onChange={(e) => handleFieldChange('bio', e.target.value)}
-                    onFocus={() => setFocusedSection('bio')}
-                    onBlur={() => setFocusedSection(null)}
-                    placeholder="Write a brief introduction for your card..."
-                    className="text-sm text-on-surface"
-                  />
-                  <InputGroupAddon align="block-end" className="justify-between border-t border-outline/60 pt-2">
-                    <FieldDescription className="text-xs text-on-surface-variant">
-                      Shown on your live card
-                    </FieldDescription>
-                    <InputGroupText
-                      data-testid="bio-char-counter"
-                      className={cn(
-                        'text-xs font-mono tabular-nums',
-                        bioNearLimit ? 'text-accent font-semibold' : 'text-on-surface-variant'
-                      )}
-                    >
-                      {bioValue.length} / {BIO_MAX}
-                    </InputGroupText>
-                  </InputGroupAddon>
-                </InputGroup>
-              </Field>
+              {role !== 'client' && (
+                <Field>
+                  <FieldLabel htmlFor="studio-bio" className="text-sm font-medium text-on-surface">
+                    Professional Bio
+                  </FieldLabel>
+                  <InputGroup className="bg-surface border border-outline rounded-lg">
+                    <InputGroupTextarea
+                      id="studio-bio"
+                      rows={4}
+                      maxLength={BIO_MAX}
+                      value={bioValue}
+                      onChange={(e) => handleFieldChange('bio', e.target.value)}
+                      onFocus={() => setFocusedSection('bio')}
+                      onBlur={() => setFocusedSection(null)}
+                      placeholder="Write a brief introduction for your card..."
+                      className="text-sm text-on-surface"
+                    />
+                    <InputGroupAddon align="block-end" className="justify-between border-t border-outline/60 pt-2">
+                      <FieldDescription className="text-xs text-on-surface-variant">
+                        Shown on your live card
+                      </FieldDescription>
+                      <InputGroupText
+                        data-testid="bio-char-counter"
+                        className={cn(
+                          'text-xs font-mono tabular-nums',
+                          bioNearLimit ? 'text-accent font-semibold' : 'text-on-surface-variant'
+                        )}
+                      >
+                        {bioValue.length} / {BIO_MAX}
+                      </InputGroupText>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </Field>
+              )}
             </FieldGroup>
           </CardContent>
         </Card>
