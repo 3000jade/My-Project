@@ -140,7 +140,7 @@ function DashboardLayoutContent({ role, title }) {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Link
-                  to={`/agent/inquiries/messages/${incomingLiveChat.inquiryId}`}
+                  to={`/${role === 'broker' ? 'broker' : 'agent'}/inquiries/${incomingLiveChat.inquiryId}`}
                   onClick={() => setIncomingLiveChat(null)}
                   className="inline-flex items-center justify-center rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold px-4 min-h-10 transition-colors"
                 >

@@ -1,5 +1,5 @@
 import { Component, useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom';
 import Header from './components/layout/Header';
 import Footer from './components/layout/Footer';
 import Home from './pages/public/Home';
@@ -114,8 +114,12 @@ const DashboardLayout = lazy(() => import('./components/dashboard/DashboardLayou
 const AgentDashboard = lazy(() => import('./pages/portals/agent/AgentDashboard'));
 const AgentProperties = lazy(() => import('./pages/portals/agent/AgentProperties'));
 const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries'));
-const InquiryMessagesPage = lazy(() => import('./pages/portals/InquiryMessagesPage'));
 const PortalClientsPage = lazy(() => import('./pages/portals/PortalClientsPage'));
+
+function InquiryMessagesRedirect({ basePath }) {
+  const { id } = useParams();
+  return <Navigate to={id ? `${basePath}/${id}` : basePath} replace />;
+}
 const AgentProfile = lazy(() => import('./pages/portals/agent/AgentProfile'));
 const AgentAppointments = lazy(() => import('./pages/portals/agent/AgentAppointments'));
 
@@ -218,7 +222,6 @@ function getPageTitle(pathname) {
   if (/\/properties\/(location-map|map)$/.test(clean)) return 'Location Map | Human Shelter';
   if (/\/properties\/[^/]+$/.test(clean)) return 'Property Details | Human Shelter';
   if (/\/properties$/.test(clean)) return 'Properties | Human Shelter';
-  if (/\/inquiries\/messages/.test(clean)) return 'Inquiry Messages | Human Shelter';
   if (/\/inquiries\/[^/]+$/.test(clean)) return 'Inquiry Details | Human Shelter';
   if (/\/inquiries$/.test(clean)) return 'Inquiries | Human Shelter';
   if (/\/agents\/[^/]+/.test(clean)) return 'Agent Details | Human Shelter';
@@ -283,22 +286,8 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="inquiries/messages"
-              element={
-                <ProtectedRoute allowedRoles={['agent']} strictRole>
-                  <InquiryMessagesPage role="agent" />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="inquiries/messages/:id"
-              element={
-                <ProtectedRoute allowedRoles={['agent']} strictRole>
-                  <InquiryMessagesPage role="agent" />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="inquiries/messages" element={<Navigate to="/agent/inquiries" replace />} />
+            <Route path="inquiries/messages/:id" element={<InquiryMessagesRedirect basePath="/agent/inquiries" />} />
             <Route
               path="inquiries/:id"
               element={
@@ -345,22 +334,8 @@ function AppRoutes() {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="inquiries/messages"
-              element={
-                <ProtectedRoute allowedRoles={['broker']} strictRole>
-                  <InquiryMessagesPage role="broker" />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="inquiries/messages/:id"
-              element={
-                <ProtectedRoute allowedRoles={['broker']} strictRole>
-                  <InquiryMessagesPage role="broker" />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="inquiries/messages" element={<Navigate to="/broker/inquiries" replace />} />
+            <Route path="inquiries/messages/:id" element={<InquiryMessagesRedirect basePath="/broker/inquiries" />} />
             <Route
               path="inquiries/:id"
               element={
