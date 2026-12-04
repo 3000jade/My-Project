@@ -337,13 +337,13 @@ export default function ListingStepCredentialsReview({
         <Separator className="bg-[#E2E8F0]" />
 
         <CardContent className="pt-5 flex flex-col gap-5">
-          {/* Centered medium profile picture for listing agent */}
+          {/* Centered large profile picture for listing agent */}
           <div className="flex flex-col items-center justify-center gap-2 py-1">
-            <Avatar className="size-16 border border-[#E2E8F0] shadow-xs">
+            <Avatar className="size-24 border border-[#E2E8F0] shadow-xs">
               {contactAvatarUrl ? (
                 <AvatarImage src={contactAvatarUrl} alt={contactDisplayName} />
               ) : null}
-              <AvatarFallback className="bg-[#F0FDFA] text-[#0F766E] text-base font-semibold">
+              <AvatarFallback className="bg-[#F0FDFA] text-[#0F766E] text-xl font-semibold">
                 {contactInitials}
               </AvatarFallback>
             </Avatar>
@@ -448,11 +448,6 @@ export default function ListingStepCredentialsReview({
                 disabled={isAgentUser}
                 className="h-11 bg-white border-[#E2E8F0] rounded-lg text-sm disabled:bg-slate-50 disabled:text-slate-600 disabled:cursor-not-allowed"
               />
-              {isAgentUser && (
-                <p className="text-xs text-[#64748B] mt-1">
-                  Locked. PRC updates must be submitted in Agent Profile for broker review and approval.
-                </p>
-              )}
             </Field>
 
             {!isAgentUser && selectedHandlerValue === BROKER_SELF_VALUE && (
