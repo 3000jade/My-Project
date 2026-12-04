@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/core/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
@@ -174,7 +175,16 @@ export function PropertyPickerModal({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8 max-h-160 overflow-y-auto p-1">
             {filtered.map((prop) => {
               const isSelected = String(prop.id) === String(selectedPropertyId);
-              const isReserved = String(prop.status || '').toLowerCase() === 'reserved';
+              const propertyStatus =
+                prop.standard_status ||
+                prop.standardStatus ||
+                (prop.status === 'AVAILABLE'
+                  ? 'Available'
+                  : prop.status === 'SOLD'
+                    ? 'Sold'
+                    : prop.status === 'RESERVED'
+                      ? 'Reserved'
+                      : prop.status || 'Active');
               const imageUrl = getPropertyThumbnail(prop);
               const areaValue = prop.living_area ?? prop.lot_size_area ?? prop.sqm;
               const areaUnit =
@@ -215,7 +225,7 @@ export function PropertyPickerModal({
                         </div>
                       )}
 
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap max-w-[80%]">
                         <Badge
                           variant="outline"
                           className="bg-surface/95 text-on-surface border-outline/60 text-xs font-medium rounded-full px-2.5 py-0.5 shadow-xs gap-1"
@@ -223,18 +233,13 @@ export function PropertyPickerModal({
                           <Tag className="size-3 text-primary" />
                           For Sale
                         </Badge>
+                        <StatusBadge status={propertyStatus} className="shadow-xs" />
                       </div>
 
                       {isSelected && (
                         <span className="absolute top-3 right-3 size-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-sm">
                           <Check className="size-4" />
                         </span>
-                      )}
-
-                      {isReserved && (
-                        <div className="absolute bottom-0 inset-x-0 bg-amber-500/90 text-white text-xs font-semibold py-1 px-3 text-center uppercase tracking-wider">
-                          Reserved
-                        </div>
                       )}
                     </div>
 
