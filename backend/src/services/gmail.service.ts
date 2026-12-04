@@ -27,6 +27,13 @@ import {
 
 export class GmailService {
   /**
+   * Returns true if Google Mail API (OAuth2 Refresh Token or Service Account JWT) is configured.
+   */
+  public static isGoogleApiConfigured(): boolean {
+    return Boolean(this.getGmailClient());
+  }
+
+  /**
    * Returns true if Google Cloud OAuth2 or App Password email sending is configured.
    */
   public static isConfigured(): boolean {
@@ -34,7 +41,7 @@ export class GmailService {
       config.integrations;
     const hasOAuth2 = Boolean(gmailUserEmail && gmailRefreshToken && googleClientId && googleClientSecret);
     const hasAppPassword = Boolean(gmailUserEmail && gmailAppPassword);
-    return hasOAuth2 || hasAppPassword;
+    return hasOAuth2 || hasAppPassword || this.isGoogleApiConfigured();
   }
 
   /**
@@ -230,7 +237,8 @@ export class GmailService {
     fromName: string,
     subject: string,
     html: string,
-    inlineAttachment?: { cid: string; filename: string; contentType: string; content: Buffer } | null
+    inlineAttachment?: { cid: string; filename: string; contentType: string; content: Buffer } | null,
+    options?: { googleApiOnly?: boolean }
   ): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const fromHeader = fromName ? `"${fromName}" <${fromEmail}>` : fromEmail;
     let lastError: string | undefined;
@@ -250,6 +258,13 @@ export class GmailService {
         lastError = err.message;
         logger.error('[GmailService] Google Mail API delivery failed:', err.message);
       }
+    }
+
+    if (options?.googleApiOnly) {
+      return {
+        success: false,
+        error: lastError || 'Google Mail API is not configured.',
+      };
     }
 
     // 2. Fallback: Nodemailer SMTP (Google Cloud OAuth2 or App Password, with short timeouts)
@@ -288,7 +303,7 @@ export class GmailService {
   }
 
   /**
-   * Send 6-digit registration verification OTP email via Nodemailer (Google Cloud OAuth2)
+   * Send 6-digit registration verification OTP email via Google Mail API
    */
   public static async sendRegistrationOtpEmail(
     to: string,
@@ -313,7 +328,7 @@ export class GmailService {
       </div>
     `;
 
-    return this.dispatchEmail(to, fromEmail, fromName, subject, html);
+    return this.dispatchEmail(to, fromEmail, fromName, subject, html, undefined, { googleApiOnly: true });
   }
 
   /**

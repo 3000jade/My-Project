@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import logger from '../utils/logger';
-import { supabase, supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import { GmailService } from './gmail.service';
 
 export type OtpChannel = 'email' | 'phone';
@@ -9,7 +8,7 @@ export interface OtpChallenge {
   email: string;
   otp: string;
   channel: OtpChannel;
-  provider: 'nodemailer' | 'supabase' | 'local';
+  provider: 'google' | 'local';
   supabaseUserId?: string;
   createdAt: number;
   expiresAt: number;
@@ -80,14 +79,14 @@ export class OtpService {
     const channel: OtpChannel = payload?.channel || existing?.channel || 'email';
     const mergedPayload = payload || existing?.payload;
 
-    // 1. Preferred: Send 6-digit OTP via Nodemailer (Google Cloud OAuth2) to avoid Supabase's 2-email/hr limit
-    if (channel === 'email' && GmailService.isConfigured()) {
+    // 1. Send 6-digit OTP via Google Mail API (OAuth2 or Service Account)
+    if (channel === 'email' && GmailService.isGoogleApiConfigured()) {
       const otp = crypto.randomInt(100000, 1000000).toString();
       const delivery = await GmailService.sendRegistrationOtpEmail(normalizedEmail, otp);
 
       if (!delivery.success) {
         logger.error(
-          `[OtpService] Nodemailer OTP delivery failed for ${normalizedEmail}: ${delivery.error || 'Unknown error'}`
+          `[OtpService] Google Mail API OTP delivery failed for ${normalizedEmail}: ${delivery.error || 'Unknown error'}`
         );
         throw new Error('Unable to send verification email right now. Please try again shortly.');
       }
@@ -96,7 +95,7 @@ export class OtpService {
         email: normalizedEmail,
         otp,
         channel,
-        provider: 'nodemailer',
+        provider: 'google',
         createdAt: now,
         expiresAt: now + this.OTP_TTL_MS,
         lastSentAt: now,
@@ -104,7 +103,7 @@ export class OtpService {
         payload: mergedPayload,
       });
 
-      logger.info(`[OtpService] Nodemailer email OTP dispatched to ${normalizedEmail}`);
+      logger.info(`[OtpService] Google Mail API email OTP dispatched to ${normalizedEmail}`);
 
       return {
         cooldownSeconds: 60,
@@ -113,52 +112,9 @@ export class OtpService {
       };
     }
 
-    // 2. Fallback: Supabase built-in email OTP (subject to Supabase's built-in SMTP rate limits)
-    if (channel === 'email' && isSupabaseConfigured) {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: normalizedEmail,
-        options: {
-          shouldCreateUser: true,
-        },
-      });
-
-      if (error) {
-        logger.error(`[OtpService] Supabase signInWithOtp failed for ${normalizedEmail}: ${error.message}`);
-        throw new Error(error.message || 'Unable to send verification email right now. Please try again shortly.');
-      }
-
-      // Capture the newly created Supabase user ID (from auth trigger profile) so dev bypass and finalization both match the exact stub user
-      let createdUserId: string | undefined;
-      try {
-        const { data: stubProfile } = await supabaseAdmin
-          .from('profiles')
-          .select('id')
-          .ilike('email', normalizedEmail)
-          .maybeSingle();
-        if (stubProfile?.id) createdUserId = stubProfile.id;
-      } catch {
-        // Non-fatal; verifyOtp will also return data.user.id in production
-      }
-
-      this.challenges.set(normalizedEmail, {
-        email: normalizedEmail,
-        otp: '',
-        channel,
-        provider: 'supabase',
-        supabaseUserId: createdUserId,
-        createdAt: now,
-        expiresAt: now + this.OTP_TTL_MS,
-        lastSentAt: now,
-        attempts: 0,
-        payload: mergedPayload,
-      });
-
-      logger.info(`[OtpService] Supabase email OTP dispatched to ${normalizedEmail}`);
-
-      return {
-        cooldownSeconds: 60,
-        channel,
-      };
+    if (channel === 'email' && process.env.NODE_ENV === 'production') {
+      logger.error('[OtpService] Google Mail API is not configured for email OTP delivery.');
+      throw new Error('Unable to send verification email right now. Please try again shortly.');
     }
 
     const otp = crypto.randomInt(100000, 1000000).toString();
@@ -205,48 +161,6 @@ export class OtpService {
 
     // Universal dev bypass code allowed in non-production
     const isDevMock = process.env.NODE_ENV !== 'production' && enteredOtp === '123456';
-
-    if (challenge?.provider === 'supabase' && !isDevMock) {
-      if (challenge && challenge.attempts >= this.MAX_ATTEMPTS) {
-        this.challenges.delete(normalizedEmail);
-        return {
-          valid: false,
-          reason: 'Too many incorrect attempts. Please request a new code.',
-        };
-      }
-
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: enteredOtp,
-        type: 'email',
-      });
-
-      if (error || !data?.user) {
-        if (challenge) {
-          challenge.attempts += 1;
-          const remainingAttempts = this.MAX_ATTEMPTS - challenge.attempts;
-          return {
-            valid: false,
-            reason:
-              remainingAttempts > 0
-                ? `Incorrect verification code. ${remainingAttempts} attempt(s) remaining.`
-                : 'Too many incorrect attempts. Please request a new code.',
-          };
-        }
-        return {
-          valid: false,
-          reason: error?.message || 'Verification code is invalid or expired. Please request a new code.',
-        };
-      }
-
-      const payload = challenge?.payload;
-      this.challenges.delete(normalizedEmail);
-      return {
-        valid: true,
-        payload,
-        supabaseUserId: data.user.id,
-      };
-    }
 
     if (!challenge) {
       if (isDevMock) {

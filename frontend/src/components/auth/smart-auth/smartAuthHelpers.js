@@ -131,7 +131,7 @@ export function getRememberedEmail() {
  */
 export function saveRememberedEmail(email) {
   if (typeof window === 'undefined') return;
-  const cleaned = String(email || '').trim().toLowerCase();
+  const cleaned = String(email || '').trim();
   if (!cleaned) return;
   try {
     window.localStorage.setItem(REMEMBERED_EMAIL_KEY, cleaned);
