@@ -15,9 +15,12 @@ import {
   PlugZap,
   Clock,
   CheckCircle2,
+  Check,
+  CheckCheck,
 } from 'lucide-react';
 import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
 import ConnectingProgressBanner from './ConnectingProgressBanner';
+import TypingIndicatorBubble from './TypingIndicatorBubble';
 import {
   Card,
   CardHeader,
@@ -124,6 +127,8 @@ export default function InquiryConversationPanel({
   sendingReply = false,
   onConnectSession,
   connectingSession = false,
+  typingUser = null,
+  onTypingChange,
   readOnlyNotice,
   onToggleInspector,
   inspectorOpen = false,
@@ -133,6 +138,7 @@ export default function InquiryConversationPanel({
   const [pendingAttachments, setPendingAttachments] = useState([]);
   const [allowFallbackComposer, setAllowFallbackComposer] = useState(false);
   const fileInputRef = useRef(null);
+  const lastTypingEmitRef = useRef(0);
 
   if (!inquiry) return null;
 
@@ -252,6 +258,13 @@ export default function InquiryConversationPanel({
             )}
           </div>
 
+          {sessionStatus === 'ongoing' && (
+            <Badge variant="success" className="normal-case tracking-normal gap-1.5 shrink-0">
+              <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>Online in chat</span>
+            </Badge>
+          )}
+
           {isWaitingForConnect && viewerRole !== 'client' && onConnectSession && (
             <div className="flex items-center gap-2 shrink-0">
               {viewerRole === 'broker' && inquiry.agent_name && (
@@ -349,8 +362,25 @@ export default function InquiryConversationPanel({
               title={propertyLinkLabel}
             />
           )}
-          <Badge variant="success" className="normal-case tracking-normal">
-            ● Live thread
+          <Badge
+            variant={sessionStatus === 'ongoing' ? 'success' : 'outline'}
+            className="normal-case tracking-normal gap-1.5"
+          >
+            <span
+              className={`size-2 rounded-full ${
+                sessionStatus === 'ongoing'
+                  ? 'bg-emerald-500'
+                  : isWaitingForConnect
+                    ? 'bg-amber-500'
+                    : 'bg-slate-400'
+              }`}
+              aria-hidden="true"
+            />
+            {sessionStatus === 'ongoing'
+              ? 'Online in chat'
+              : isWaitingForConnect
+                ? 'Waiting'
+                : 'Ended'}
           </Badge>
           {onToggleInspector && (
             <Button
@@ -546,9 +576,19 @@ export default function InquiryConversationPanel({
                                   </AttachmentGroup>
                                 )}
 
-                                {isOwnMessage && msg.delivery_status && (
-                                  <MessageFooter className="text-primary font-medium">
-                                    {msg.delivery_status === 'read' ? '✓✓ Read' : '✓ Sent'}
+                                {isOwnMessage && (msg.delivery_status || msg.read_at) && (
+                                  <MessageFooter className="text-on-surface-variant font-medium inline-flex items-center gap-1 justify-end">
+                                    {msg.read_at || msg.delivery_status === 'read' ? (
+                                      <>
+                                        <CheckCheck className="size-3.5 text-primary" aria-hidden="true" />
+                                        <span className="text-primary">Seen</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Check className="size-3.5 text-on-surface-variant" aria-hidden="true" />
+                                        <span>Sent</span>
+                                      </>
+                                    )}
                                   </MessageFooter>
                                 )}
                               </MessageContent>
@@ -569,6 +609,8 @@ export default function InquiryConversationPanel({
           </MessageScrollerProvider>
         </div>
       </CardContent>
+
+      <TypingIndicatorBubble name={typingUser} />
 
       {/* Reply Bar with Quick-Reply Chips & File/Photo Attachments */}
       {onSendReply ? (
@@ -667,7 +709,17 @@ export default function InquiryConversationPanel({
                       : 'Type your reply to the client...'
               }
               value={replyText}
-              onChange={(e) => setReplyText(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setReplyText(nextVal);
+                if (onTypingChange && nextVal.trim().length > 0) {
+                  const now = Date.now();
+                  if (now - lastTypingEmitRef.current > 2000) {
+                    lastTypingEmitRef.current = now;
+                    onTypingChange(inquiry.id, true);
+                  }
+                }
+              }}
               className="flex-1 h-11"
             />
             <Button

@@ -61,6 +61,8 @@ export default function InquiryInboxSplitView({
   sendingReply = false,
   onConnectSession,
   connectingSession = false,
+  typingByInquiryId = {},
+  onTypingChange,
   onResetFilters,
   filterToolbar = null,
   onSelectInquiry,
@@ -386,7 +388,11 @@ export default function InquiryInboxSplitView({
                       </span>
                     </div>
                     <p className="text-xs text-on-surface-variant line-clamp-1">
-                      {item.last_message || 'No messages yet'}
+                      {typingByInquiryId[item.id] ? (
+                        <span className="text-primary font-medium">Typing...</span>
+                      ) : (
+                        item.last_message || 'No messages yet'
+                      )}
                     </p>
                   </div>
                 </button>
@@ -428,6 +434,8 @@ export default function InquiryInboxSplitView({
             sendingReply={sendingReply}
             onConnectSession={onConnectSession}
             connectingSession={connectingSession}
+            typingUser={selectedInquiry ? typingByInquiryId[selectedInquiry.id] : null}
+            onTypingChange={onTypingChange}
             inspectorOpen={inspectorOpen}
             onToggleInspector={handleToggleInspector}
             hideHeader

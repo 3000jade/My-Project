@@ -66,6 +66,8 @@ export default function InquiryOverviewShell({
   sendingReply = false,
   onConnectSession,
   connectingSession = false,
+  typingByInquiryId = {},
+  onTypingChange,
   initialSelectedId = null,
   defaultViewMode = 'table',
 }) {
@@ -214,6 +216,8 @@ export default function InquiryOverviewShell({
             sendingReply={sendingReply}
             onConnectSession={onConnectSession}
             connectingSession={connectingSession}
+            typingByInquiryId={typingByInquiryId}
+            onTypingChange={onTypingChange}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
           />

@@ -7,6 +7,7 @@ import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilter
 import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
 import { useToast } from '../../../components/ui';
 import { inquiryService } from '../../../services/inquiryService';
+import { useStaffInquiryTyping } from '../../../hooks/useStaffInquiryTyping';
 import { useAuth } from '../../../context/AuthContext';
 
 export default function AgentInquiries() {
@@ -30,6 +31,7 @@ export default function AgentInquiries() {
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
   const [connectingSession, setConnectingSession] = useState(false);
+  const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping();
 
   const handleConnectSession = async (inquiryId) => {
     setConnectingSession(true);
@@ -245,6 +247,8 @@ export default function AgentInquiries() {
       sendingReply={sendingReply}
       onConnectSession={handleConnectSession}
       connectingSession={connectingSession}
+      typingByInquiryId={typingByInquiryId}
+      onTypingChange={handleTypingChange}
       onOpenItem={(row) => navigate(`/agent/inquiries/${row.id}`)}
       renderQuickView={(inq) => (
         <InquiryConversationPanel

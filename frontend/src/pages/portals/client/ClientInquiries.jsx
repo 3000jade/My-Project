@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import PageHeader from '../../../components/dashboard/PageHeader';
@@ -18,6 +18,7 @@ import {
 import { resolveInquirySessionStatus } from '../../../components/inquiries/InquiryConversationPanel';
 import { clientUserService } from '../../../services/clientUserService';
 import { chatService } from '../../../services/chatService';
+import { inquiryService } from '../../../services/inquiryService';
 
 export default function ClientInquiries() {
   const { id: routeInquiryId } = useParams();
@@ -30,6 +31,8 @@ export default function ClientInquiries() {
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
   const [activeInquiryId, setActiveInquiryId] = useState(routeInquiryId || null);
+  const [typingByInquiryId, setTypingByInquiryId] = useState({});
+  const typingTimersRef = useRef({});
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
@@ -91,6 +94,18 @@ export default function ClientInquiries() {
         const msg = payload?.message;
         if (!msg) return;
         const targetId = String(payload.inquiryId || activeInquiryId);
+        if (msg.sender !== 'client') {
+          if (typingTimersRef.current[targetId]) {
+            clearTimeout(typingTimersRef.current[targetId]);
+            delete typingTimersRef.current[targetId];
+          }
+          setTypingByInquiryId((prev) => {
+            if (!prev[targetId]) return prev;
+            const next = { ...prev };
+            delete next[targetId];
+            return next;
+          });
+        }
         setInquiries((prev) =>
           prev.map((inq) => {
             if (String(inq.id) !== targetId) return inq;
@@ -111,6 +126,30 @@ export default function ClientInquiries() {
             };
           })
         );
+      },
+      onTyping: (payload) => {
+        if (!payload || payload.senderRole === 'client') return;
+        const targetId = String(payload.inquiryId || activeInquiryId);
+        if (payload.isTyping) {
+          const name = payload.senderName || 'Consultant';
+          setTypingByInquiryId((prev) => ({ ...prev, [targetId]: name }));
+          if (typingTimersRef.current[targetId]) clearTimeout(typingTimersRef.current[targetId]);
+          typingTimersRef.current[targetId] = setTimeout(() => {
+            setTypingByInquiryId((prev) => {
+              if (!prev[targetId]) return prev;
+              const next = { ...prev };
+              delete next[targetId];
+              return next;
+            });
+          }, 3000);
+        } else {
+          setTypingByInquiryId((prev) => {
+            if (!prev[targetId]) return prev;
+            const next = { ...prev };
+            delete next[targetId];
+            return next;
+          });
+        }
       },
       onAgentReassigned: (payload) => {
         const nextName = payload?.agent?.fullName || payload?.agent?.name;
@@ -224,6 +263,8 @@ export default function ClientInquiries() {
           initialSelectedId={routeInquiryId || null}
           onSendReply={handleSendReply}
           sendingReply={sendingReply}
+          typingByInquiryId={typingByInquiryId}
+          onTypingChange={(id, isTyping) => inquiryService.sendTyping?.(id, isTyping)}
           onResetFilters={handleResetFilters}
           filterToolbar={filterToolbar}
           onSelectInquiry={setActiveInquiryId}

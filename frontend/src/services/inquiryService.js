@@ -385,6 +385,18 @@ export const inquiryService = {
   },
 
   /**
+   * Broadcast ephemeral typing indicator (fire-and-forget)
+   */
+  async sendTyping(id, isTyping = true) {
+    if (!id) return;
+    try {
+      await apiClient.post(`/inquiries/${id}/typing`, { isTyping: Boolean(isTyping) });
+    } catch {
+      // Typing status is ephemeral; ignore network failures
+    }
+  },
+
+  /**
    * Append private internal note (Staff only)
    */
   async addNote(id, content) {

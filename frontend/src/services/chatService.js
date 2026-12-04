@@ -397,7 +397,11 @@ export const chatService = {
    * Subscribe to visitor-scoped SSE events for an active live chat inquiry.
    * Returns a cleanup function.
    */
-  subscribeLiveChat(inquiryId, liveChatToken, { onMessage, onAgentReassigned, onFallbackOffline, onOpen, onError } = {}) {
+  subscribeLiveChat(
+    inquiryId,
+    liveChatToken,
+    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onOpen, onError } = {}
+  ) {
     if (!inquiryId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
       return () => {};
     }
@@ -425,6 +429,10 @@ export const chatService = {
     };
     es.addEventListener('message', handleIncomingMessage);
     es.addEventListener('inquiry:message', handleIncomingMessage);
+    es.addEventListener('inquiry:typing', (evt) => {
+      const data = parseData(evt);
+      if (data) onTyping?.(data);
+    });
     es.addEventListener('agent_reassigned', (evt) => {
       const data = parseData(evt);
       if (data) onAgentReassigned?.(data);
