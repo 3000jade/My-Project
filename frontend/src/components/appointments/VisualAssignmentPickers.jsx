@@ -26,7 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { formatPesoShort } from '@/utils/appointmentHelpers';
+import { formatPesoShort, getPropertyThumbnail } from '@/utils/appointmentHelpers';
 
 const AVAILABILITY_META = {
   available: { label: 'Available', dot: 'bg-emerald-500', text: 'text-emerald-700' },
@@ -175,6 +175,15 @@ export function PropertyPickerModal({
             {filtered.map((prop) => {
               const isSelected = String(prop.id) === String(selectedPropertyId);
               const isReserved = String(prop.status || '').toLowerCase() === 'reserved';
+              const imageUrl = getPropertyThumbnail(prop);
+              const areaValue = prop.living_area ?? prop.lot_size_area ?? prop.sqm;
+              const areaUnit =
+                prop.living_area != null
+                  ? prop.living_area_units || 'sqm'
+                  : prop.lot_size_area != null
+                    ? prop.lot_size_units || 'sqm'
+                    : 'sqm';
+              const priceLabel = formatPesoShort(prop.price_raw ?? prop.price);
               return (
                 <Button
                   key={prop.id}
@@ -193,9 +202,9 @@ export function PropertyPickerModal({
                   <div className="flex flex-col gap-3.5 w-full">
                     {/* Square Photo inside padded card (matching PropertyCard UI) */}
                     <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-surface-variant border border-outline/60 shrink-0">
-                      {prop.image_url ? (
+                      {imageUrl ? (
                         <img
-                          src={prop.image_url}
+                          src={imageUrl}
                           alt={prop.title}
                           className="size-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                           loading="lazy"
@@ -233,7 +242,9 @@ export function PropertyPickerModal({
                     <div className="flex flex-col gap-2 px-1">
                       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-600">
                         <span className="w-4 h-0.5 bg-orange-500 rounded-full shrink-0" />
-                        <span className="truncate">{prop.property_type || 'Residential'}</span>
+                        <span className="truncate">
+                          {prop.property_type || prop.property_sub_type || prop.property_category || 'Residential'}
+                        </span>
                       </div>
 
                       <div className="flex flex-col gap-1">
@@ -261,10 +272,10 @@ export function PropertyPickerModal({
                             <strong className="font-medium text-on-surface">{prop.baths}</strong> baths
                           </span>
                         )}
-                        {prop.sqm != null && (
+                        {areaValue != null && (
                           <span className="inline-flex items-center gap-1">
                             <Maximize2 className="size-3.5 text-on-surface-variant" />
-                            <strong className="font-medium text-on-surface">{prop.sqm}</strong> sqm
+                            <strong className="font-medium text-on-surface">{areaValue}</strong> {areaUnit}
                           </span>
                         )}
                       </div>
@@ -274,13 +285,13 @@ export function PropertyPickerModal({
                   {/* Footer Price + Selection Status */}
                   <div className="w-full pt-3 border-t border-outline/60 px-1 flex items-center justify-between gap-2">
                     <span className="text-base font-bold text-primary tabular-nums">
-                      {formatPesoShort(prop.price).startsWith('₱') ? (
+                      {priceLabel.startsWith('₱') ? (
                         <>
                           <span className="text-black mr-0.5">₱</span>
-                          {formatPesoShort(prop.price).slice(1)}
+                          {priceLabel.slice(1)}
                         </>
                       ) : (
-                        formatPesoShort(prop.price)
+                        priceLabel
                       )}
                     </span>
                     <Badge

@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ACTION_LABELS } from '@/constants/uiLabels';
 import { propertyService } from '@/services/propertyService';
+import { formatPesoShort, getPropertyThumbnail } from '@/utils/appointmentHelpers';
 import {
   AgentPickerModal,
   PropertyPickerModal,
@@ -126,10 +127,10 @@ export default function VisualReassignModal({
               title={nextPropTitle}
               subtitle={
                 selectedProperty
-                  ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price)}`
+                  ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price_raw ?? selectedProperty.price)}`
                   : nextPropLocation || ''
               }
-              thumbnailUrl={selectedProperty?.image_url || ''}
+              thumbnailUrl={getPropertyThumbnail(selectedProperty)}
               onClick={() => setPropertyModalOpen(true)}
             />
 

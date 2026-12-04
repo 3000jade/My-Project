@@ -103,13 +103,21 @@ export function getInquiryPipelineState(inquiry) {
 }
 
 export function formatPesoShort(amount) {
-  const num = Number(amount);
+  const num =
+    typeof amount === 'string'
+      ? Number(amount.replace(/[^0-9.-]/g, ''))
+      : Number(amount);
   if (!Number.isFinite(num) || num <= 0) return 'Price on request';
   if (num >= 1_000_000) {
     const m = num / 1_000_000;
     return `₱${Number.isInteger(m) ? m : m.toFixed(1)}M`;
   }
   return `₱${num.toLocaleString('en-PH')}`;
+}
+
+export function getPropertyThumbnail(prop) {
+  if (!prop) return '';
+  return prop.mainImage || prop.image || prop.thumbnail || prop.images?.[0] || prop.image_url || '';
 }
 
 export function buildInquirySummary(appointment, linkedInquiry = null) {

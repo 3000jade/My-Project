@@ -28,7 +28,7 @@ import { ACTION_LABELS } from '@/constants/uiLabels';
 import { appointmentService } from '@/services/appointmentService';
 import { inquiryService } from '@/services/inquiryService';
 import { propertyService } from '@/services/propertyService';
-import { formatPesoShort, getInquiryTypeMeta } from '@/utils/appointmentHelpers';
+import { formatPesoShort, getInquiryTypeMeta, getPropertyThumbnail } from '@/utils/appointmentHelpers';
 import {
   AgentPickerModal,
   ClientPickerModal,
@@ -275,10 +275,10 @@ export default function NewAppointmentModal({
                 title={selectedProperty?.title || ''}
                 subtitle={
                   selectedProperty
-                    ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price)}`
+                    ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price_raw ?? selectedProperty.price)}`
                     : ''
                 }
-                thumbnailUrl={selectedProperty?.image_url || ''}
+                thumbnailUrl={getPropertyThumbnail(selectedProperty)}
                 onClick={() => setPropertyModalOpen(true)}
               />
 
