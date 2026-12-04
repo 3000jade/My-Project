@@ -24,6 +24,37 @@ export default function BrokerInquiries() {
   const [agentFilter, setAgentFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
+  const [connectingSession, setConnectingSession] = useState(false);
+
+  const handleConnectSession = async (inquiryId) => {
+    setConnectingSession(true);
+    try {
+      const res = await inquiryService.connectChatSession(inquiryId);
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(inquiryId)
+            ? {
+                ...inq,
+                status: inq.status === 'NEW' || inq.status === 'ASSIGNED' ? 'CONTACTED' : inq.status,
+                chat_session: res?.chatSession || { status: 'ongoing' },
+                messages: res?.systemMessage
+                  ? [...(inq.messages || []), res.systemMessage]
+                  : inq.messages,
+              }
+            : inq
+        )
+      );
+      toast({ title: 'Connected', description: 'Live inquiry session started with the client.' });
+    } catch (err) {
+      toast({
+        title: 'Could not connect',
+        description: err?.response?.data?.error || err?.message || 'Unable to start session.',
+        variant: 'destructive',
+      });
+    } finally {
+      setConnectingSession(false);
+    }
+  };
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
@@ -227,6 +258,8 @@ export default function BrokerInquiries() {
       viewerRole="broker"
       onSendReply={handleSendReply}
       sendingReply={sendingReply}
+      onConnectSession={handleConnectSession}
+      connectingSession={connectingSession}
       onOpenItem={(row) => navigate(`/broker/inquiries/${row.id}`)}
       renderQuickView={(inq) => (
         <InquiryConversationPanel
@@ -234,6 +267,8 @@ export default function BrokerInquiries() {
           viewerRole="broker"
           propertyLinkTo={`/broker/properties/${inq.property_id}/edit`}
           propertyLinkLabel="Edit property"
+          onConnectSession={handleConnectSession}
+          connectingSession={connectingSession}
           readOnlyNotice="Open the full inquiry page to reassign consultant, view AI summary, or inspect audit logs."
         />
       )}

@@ -1,25 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams } from 'react-router-dom';
-import { AlertCircle } from 'lucide-react';
-import PageHeader from '../../../components/dashboard/PageHeader';
-import InquiryFilterToolbar, {
-  sortInquiriesByDate,
-} from '../../../components/inquiries/InquiryFilterToolbar';
-import InquiryInboxSplitView from '../../../components/inquiries/InquiryInboxSplitView';
-import { TableSkeleton } from '../../../components/dashboard/skeletons';
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  ShadcnButton as Button,
-  Toaster,
-  useToast,
-} from '../../../components/ui';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Building2, Clock } from 'lucide-react';
+import StatusBadge from '../../../components/dashboard/StatusBadge';
+import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
+import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
+import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
+import { useToast } from '../../../components/ui';
 import { inquiryService } from '../../../services/inquiryService';
 import { useAuth } from '../../../context/AuthContext';
 
 export default function AgentInquiries() {
   const { id: routeInquiryId } = useParams();
+  const navigate = useNavigate();
   let user = null;
   try {
     user = useAuth()?.user || null;
@@ -37,6 +29,37 @@ export default function AgentInquiries() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
+  const [connectingSession, setConnectingSession] = useState(false);
+
+  const handleConnectSession = async (inquiryId) => {
+    setConnectingSession(true);
+    try {
+      const res = await inquiryService.connectChatSession(inquiryId);
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(inquiryId)
+            ? {
+                ...inq,
+                status: inq.status === 'NEW' || inq.status === 'ASSIGNED' ? 'CONTACTED' : inq.status,
+                chat_session: res?.chatSession || { status: 'ongoing' },
+                messages: res?.systemMessage
+                  ? [...(inq.messages || []), res.systemMessage]
+                  : inq.messages,
+              }
+            : inq
+        )
+      );
+      toast({ title: 'Connected', description: 'Live inquiry session started with the client.' });
+    } catch (err) {
+      toast({
+        title: 'Could not connect',
+        description: err?.response?.data?.error || err?.message || 'Unable to start session.',
+        variant: 'destructive',
+      });
+    } finally {
+      setConnectingSession(false);
+    }
+  };
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
@@ -52,19 +75,26 @@ export default function AgentInquiries() {
     };
 
     try {
-      await inquiryService.addMessage(inquiryId, text, requestId, attachments).catch(() => null);
+      await inquiryService.addMessage(inquiryId, text, requestId, attachments);
       setInquiries((prev) =>
         prev.map((inq) =>
           String(inq.id) === String(inquiryId)
             ? {
                 ...inq,
                 last_message: text,
+                chat_session: { ...(inq.chat_session || {}), status: 'ongoing' },
                 messages: [...(inq.messages || []), optimisticMsg],
               }
             : inq
         )
       );
       toast({ title: 'Reply sent', description: 'Your message was added to the conversation.' });
+    } catch (err) {
+      toast({
+        title: 'Reply failed',
+        description: err?.response?.data?.error || err?.message || 'Could not send reply.',
+        variant: 'destructive',
+      });
     } finally {
       setSendingReply(false);
     }
@@ -129,31 +159,59 @@ export default function AgentInquiries() {
 
   const sorted = sortInquiriesByDate(filtered, sortBy);
 
-  const handleResetFilters = () => {
-    setSearch('');
-    setStatusFilter('ALL');
-    setActiveTab('ALL');
-    setSortBy('newest');
-  };
+  const columns = [
+    {
+      header: 'Client & Inbound Date',
+      render: (row) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-on-surface text-sm truncate">{row.client_name}</p>
+          <p className="text-xs text-on-surface-variant truncate">{row.client_email || row.client_phone}</p>
+          <span className="text-xs text-on-surface-variant tabular-nums">
+            <Clock className="inline size-3 mr-1" />
+            {row.created_at}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: 'Property',
+      render: (row) => (
+        <div className="min-w-0">
+          <p className="font-semibold text-primary text-sm truncate flex items-center gap-1.5">
+            <Building2 className="size-3.5 shrink-0" />
+            <span className="truncate">{row.property_title}</span>
+          </p>
+          <p className="text-xs text-on-surface-variant line-clamp-1 mt-0.5">{row.last_message}</p>
+        </div>
+      ),
+    },
+    {
+      header: 'Status',
+      render: (row) => <StatusBadge status={row.status} />,
+    },
+  ];
 
-  const filterToolbar = (
-    <InquiryFilterToolbar
+  return (
+    <InquiryOverviewShell
+      testId="agent-inquiries-portal"
+      title="Assigned Inquiries"
+      subtitle="Respond to client inquiries, connect to live sessions, and manage your assigned leads."
+      onRefresh={loadInquiries}
+      loading={loading}
+      error={error ? `Failed to load inquiries: ${error}` : null}
+      tabsTestId="agent-queue-tabs"
+      queueTabs={[
+        { value: 'ALL', label: `All (${totalCount})` },
+        { value: 'NEEDS_REPLY', label: `Needs Reply (${needsReplyCount})` },
+        { value: 'ACTIVE', label: `Active (${activeCount})` },
+        { value: 'INACTIVE', label: `Inactive (${inactiveCount})` },
+      ]}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
       searchValue={search}
       onSearchChange={setSearch}
       searchPlaceholder="Search client name, property, or keywords..."
       filters={[
-        {
-          label: 'Queue',
-          value: activeTab,
-          onChange: setActiveTab,
-          placeholder: `All (${totalCount})`,
-          options: [
-            { label: `All (${totalCount})`, value: 'ALL' },
-            { label: `Needs Reply (${needsReplyCount})`, value: 'NEEDS_REPLY' },
-            { label: `Active (${activeCount})`, value: 'ACTIVE' },
-            { label: `Inactive (${inactiveCount})`, value: 'INACTIVE' },
-          ],
-        },
         {
           label: 'Status',
           value: statusFilter,
@@ -171,54 +229,35 @@ export default function AgentInquiries() {
       ]}
       sortBy={sortBy}
       onSortChange={setSortBy}
-      onResetFilters={handleResetFilters}
-      layout="stacked"
-    />
-  );
-
-  return (
-    <div
-      className="flex flex-col gap-4 w-full min-w-0 max-w-full font-sans"
-      data-testid="agent-inquiries-portal"
-    >
-      <Toaster />
-      <PageHeader title="Assigned Inquiries" className="mb-0" />
-
-      {error && (
-        <Alert variant="destructive" className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <AlertCircle className="size-4 shrink-0" />
-            <div>
-              <AlertTitle>Inquiry Sync Error</AlertTitle>
-              <AlertDescription>{`Failed to load inquiries: ${error}`}</AlertDescription>
-            </div>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            onClick={loadInquiries}
-            className="min-h-11 sm:min-h-9"
-          >
-            Retry
-          </Button>
-        </Alert>
-      )}
-
-      {loading ? (
-        <TableSkeleton rows={5} />
-      ) : (
-        <InquiryInboxSplitView
-          items={sorted}
+      onResetFilters={() => {
+        setSearch('');
+        setActiveTab('ALL');
+        setStatusFilter('ALL');
+        setSortBy('newest');
+      }}
+      items={sorted}
+      columns={columns}
+      basePath="/agent/inquiries"
+      viewerRole="agent"
+      initialSelectedId={routeInquiryId || null}
+      defaultViewMode={routeInquiryId ? 'split' : 'table'}
+      onSendReply={handleSendReply}
+      sendingReply={sendingReply}
+      onConnectSession={handleConnectSession}
+      connectingSession={connectingSession}
+      onOpenItem={(row) => navigate(`/agent/inquiries/${row.id}`)}
+      renderQuickView={(inq) => (
+        <InquiryConversationPanel
+          inquiry={inq}
           viewerRole="agent"
-          basePath="/agent/inquiries"
-          initialSelectedId={routeInquiryId || null}
-          onSendReply={handleSendReply}
+          propertyLinkTo={`/agent/properties/${inq.property_id}`}
+          propertyLinkLabel="View property"
+          onSendReply={(text, attachments) => handleSendReply(inq.id, text, attachments)}
           sendingReply={sendingReply}
-          onResetFilters={handleResetFilters}
-          filterToolbar={filterToolbar}
+          onConnectSession={handleConnectSession}
+          connectingSession={connectingSession}
         />
       )}
-    </div>
+    />
   );
 }

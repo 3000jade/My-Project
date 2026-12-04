@@ -12,6 +12,9 @@ import {
   PanelRightOpen,
   PanelRightClose,
   Calendar,
+  PlugZap,
+  Clock,
+  CheckCircle2,
 } from 'lucide-react';
 import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
 import {
@@ -99,6 +102,18 @@ function formatMessageTimestamp(raw) {
   return `${yyyy}-${mm}-${dd} (${day}) • ${time}`;
 }
 
+export function resolveInquirySessionStatus(inquiry) {
+  if (!inquiry) return 'waiting';
+  const explicit = inquiry.chat_session?.status || inquiry.chatSession?.status;
+  if (explicit) return String(explicit).toLowerCase();
+  const st = String(inquiry.status || '').toUpperCase();
+  if (st === 'CLOSED' || st === 'RESOLVED') return 'ended';
+  const msgs = Array.isArray(inquiry.messages) ? inquiry.messages : [];
+  const hasStaffReply = msgs.some((m) => m.sender === 'agent' || m.sender === 'broker');
+  if (st === 'CONTACTED' || st === 'SCHEDULED' || hasStaffReply) return 'ongoing';
+  return 'waiting';
+}
+
 export default function InquiryConversationPanel({
   inquiry,
   viewerRole = 'agent', // 'broker' | 'agent' | 'client'
@@ -106,6 +121,8 @@ export default function InquiryConversationPanel({
   propertyLinkLabel = 'View property',
   onSendReply,
   sendingReply = false,
+  onConnectSession,
+  connectingSession = false,
   readOnlyNotice,
   onToggleInspector,
   inspectorOpen = false,
@@ -118,8 +135,16 @@ export default function InquiryConversationPanel({
   if (!inquiry) return null;
 
   const messages = Array.isArray(inquiry.messages) ? inquiry.messages : [];
+  const sessionStatus = resolveInquirySessionStatus(inquiry);
+  const isWaitingForConnect = sessionStatus === 'waiting';
+  const isSessionEnded = sessionStatus === 'ended';
+  const isComposerLocked =
+    isSessionEnded || (viewerRole === 'client' && isWaitingForConnect);
   const quickReplies = QUICK_REPLIES_BY_ROLE[viewerRole] || QUICK_REPLIES_BY_ROLE.agent;
-  const canSend = Boolean(onSendReply) && (replyText.trim().length > 0 || pendingAttachments.length > 0);
+  const canSend =
+    !isComposerLocked &&
+    Boolean(onSendReply) &&
+    (replyText.trim().length > 0 || pendingAttachments.length > 0);
 
   const handleFileSelect = (e) => {
     const files = Array.from(e.target.files || []);
@@ -175,6 +200,63 @@ export default function InquiryConversationPanel({
 
   return (
     <Card className="bg-surface border border-outline shadow-xs flex flex-col overflow-hidden h-full">
+      {/* Live Session Connection State Bar */}
+      <div
+        data-testid="session-connection-banner"
+        data-session-status={sessionStatus}
+        className={`px-4 py-2.5 border-b flex items-center justify-between gap-3 flex-wrap text-xs shrink-0 ${
+          isWaitingForConnect
+            ? 'bg-amber-50 border-amber-200 text-amber-900'
+            : isSessionEnded
+              ? 'bg-slate-100 border-slate-200 text-slate-600'
+              : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {isWaitingForConnect ? (
+            <>
+              <Clock className="size-4 text-amber-600 shrink-0 animate-pulse" />
+              <span className="font-medium">
+                {viewerRole === 'client'
+                  ? 'Waiting for an agent or broker to connect before starting the session...'
+                  : 'Client is waiting for you to connect and start the session.'}
+              </span>
+            </>
+          ) : isSessionEnded ? (
+            <>
+              <span className="size-2 rounded-full bg-slate-400 shrink-0" />
+              <span className="font-medium">Session Ended</span>
+            </>
+          ) : (
+            <>
+              <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+              <span className="font-medium">
+                Connected{' '}
+                {viewerRole === 'client'
+                  ? inquiry.agent_name
+                    ? `with ${inquiry.agent_name}`
+                    : 'with Brokerage Desk'
+                  : `with ${inquiry.client_name || 'Client'}`}
+              </span>
+            </>
+          )}
+        </div>
+
+        {isWaitingForConnect && viewerRole !== 'client' && onConnectSession && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={connectingSession}
+            onClick={() => onConnectSession(inquiry.id)}
+            data-testid="connect-session-btn"
+            className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
+          >
+            <PlugZap className="size-3.5" />
+            <span>{connectingSession ? 'Connecting...' : 'Connect'}</span>
+          </Button>
+        )}
+      </div>
+
       {/* Pinned Property & Participant Context Strip */}
       {!hideHeader && (
         <CardHeader className="p-4 border-b border-outline bg-background flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
@@ -445,20 +527,22 @@ export default function InquiryConversationPanel({
       {onSendReply ? (
         <div className="border-t border-outline bg-surface p-4 flex flex-col gap-2 shrink-0">
           {/* Quick-reply starter chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            {quickReplies.map((chip) => (
-              <Button
-                key={chip}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setReplyText(chip)}
-                className="rounded-full min-h-9 px-3 text-xs text-on-surface-variant hover:text-primary hover:border-primary"
-              >
-                {chip}
-              </Button>
-            ))}
-          </div>
+          {!isComposerLocked && (
+            <div className="flex flex-wrap items-center gap-2">
+              {quickReplies.map((chip) => (
+                <Button
+                  key={chip}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReplyText(chip)}
+                  className="rounded-full min-h-9 px-3 text-xs text-on-surface-variant hover:text-primary hover:border-primary"
+                >
+                  {chip}
+                </Button>
+              ))}
+            </div>
+          )}
 
           {/* Pending attachment previews */}
           {pendingAttachments.length > 0 && (
@@ -515,6 +599,7 @@ export default function InquiryConversationPanel({
               type="button"
               variant="outline"
               size="icon"
+              disabled={isComposerLocked}
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach photo or file"
               className="size-11 shrink-0"
@@ -524,10 +609,15 @@ export default function InquiryConversationPanel({
             <Input
               type="text"
               aria-label="Reply message"
+              disabled={isComposerLocked}
               placeholder={
-                viewerRole === 'client'
-                  ? 'Write a follow-up question or viewing update...'
-                  : 'Type your reply to the client...'
+                isSessionEnded
+                  ? 'This conversation session has ended.'
+                  : viewerRole === 'client' && isWaitingForConnect
+                    ? 'Waiting for an agent or broker to connect...'
+                    : viewerRole === 'client'
+                      ? 'Write a follow-up question or viewing update...'
+                      : 'Type your reply to the client...'
               }
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}

@@ -13,12 +13,15 @@ import {
   AlertTitle,
   ShadcnButton as Button,
   Toaster,
+  useToast,
 } from '../../../components/ui';
+import { resolveInquirySessionStatus } from '../../../components/inquiries/InquiryConversationPanel';
 import { clientUserService } from '../../../services/clientUserService';
 import { chatService } from '../../../services/chatService';
 
 export default function ClientInquiries() {
   const { id: routeInquiryId } = useParams();
+  const { toast } = useToast();
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -41,7 +44,7 @@ export default function ClientInquiries() {
     };
 
     try {
-      await clientUserService.addInquiryMessage(inquiryId, text).catch(() => null);
+      await clientUserService.addInquiryMessage(inquiryId, text);
       setInquiries((prev) =>
         prev.map((inq) =>
           String(inq.id) === String(inquiryId)
@@ -53,6 +56,12 @@ export default function ClientInquiries() {
             : inq
         )
       );
+    } catch (err) {
+      toast({
+        title: 'Message not sent',
+        description: err?.response?.data?.error || err?.message || 'Unable to send your message. Please try again.',
+        variant: 'destructive',
+      });
     } finally {
       setSendingReply(false);
     }
@@ -86,9 +95,17 @@ export default function ClientInquiries() {
           prev.map((inq) => {
             if (String(inq.id) !== targetId) return inq;
             const existing = Array.isArray(inq.messages) ? inq.messages : [];
-            if (msg.id && existing.some((m) => m.id === msg.id)) return inq;
+            const nextSession =
+              payload.chatSession ||
+              (msg.sender === 'agent' || msg.sender === 'broker' || msg.sender === 'system'
+                ? { ...(inq.chat_session || {}), status: 'ongoing' }
+                : inq.chat_session);
+            if (msg.id && existing.some((m) => m.id === msg.id)) {
+              return { ...inq, chat_session: nextSession };
+            }
             return {
               ...inq,
+              chat_session: nextSession,
               last_message: msg.content || inq.last_message,
               messages: [...existing, msg],
             };
@@ -107,6 +124,22 @@ export default function ClientInquiries() {
     });
     return () => unsubscribe?.();
   }, [activeInquiryId]);
+
+  const activeInquiry = inquiries.find((i) => String(i.id) === String(activeInquiryId)) || null;
+  const isActiveWaiting = activeInquiry && resolveInquirySessionStatus(activeInquiry) === 'waiting';
+
+  useEffect(() => {
+    if (!isActiveWaiting) return;
+    const timer = setInterval(() => {
+      clientUserService
+        .getClientInquiries()
+        .then((list) => {
+          if (Array.isArray(list)) setInquiries(list);
+        })
+        .catch(() => {});
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [isActiveWaiting]);
 
   const filtered = inquiries.filter((inq) => {
     const propTitle = inq.property_title || '';

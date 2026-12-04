@@ -9,7 +9,10 @@ import {
   Building2,
   ExternalLink,
   MessageSquare,
+  PlugZap,
+  CheckCircle2,
 } from 'lucide-react';
+import { resolveInquirySessionStatus } from './InquiryConversationPanel';
 import StatusBadge from '../dashboard/StatusBadge';
 import EmptyState from '../dashboard/EmptyState';
 import { TableSkeleton } from '../dashboard/skeletons';
@@ -32,6 +35,8 @@ export default function InquiryMessagingWorkspace({
   eligibleAgents = [],
   onQuickAssign,
   onSendMessage,
+  onConnectSession,
+  connectingSession = false,
   onAddNote,
   onRefreshSummary,
   refreshingSummary = false,
@@ -248,6 +253,32 @@ export default function InquiryMessagingWorkspace({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
+                {(() => {
+                  const sess = resolveInquirySessionStatus(activeInquiry);
+                  if (sess === 'waiting' && onConnectSession) {
+                    return (
+                      <button
+                        type="button"
+                        disabled={connectingSession}
+                        onClick={() => onConnectSession(activeInquiry.id)}
+                        data-testid="workspace-connect-btn"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                      >
+                        <PlugZap className="w-3.5 h-3.5" />
+                        <span>{connectingSession ? 'Connecting...' : 'Connect'}</span>
+                      </button>
+                    );
+                  }
+                  if (sess === 'ongoing') {
+                    return (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Connected
+                      </span>
+                    );
+                  }
+                  return null;
+                })()}
                 {role === 'broker' && eligibleAgents.length > 0 && onQuickAssign && (
                   <select
                     aria-label={`Quick assign consultant for ${activeInquiry.client_name}`}

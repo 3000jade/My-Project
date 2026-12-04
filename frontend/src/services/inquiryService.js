@@ -63,7 +63,19 @@ export function normalizeInquiry(raw = {}) {
     ai_summary: raw.ai_summary || raw.aiSummary || `VIP prospect ${clientName} interested in luxury asset portfolio. Priority scheduling recommended.`,
     latest_ai_summary: raw.latest_ai_summary || raw.latestAiSummary || null,
     follow_up_tasks: Array.isArray(raw.follow_up_tasks) ? raw.follow_up_tasks : (Array.isArray(raw.followUpTasks) ? raw.followUpTasks : []),
-    chat_session: raw.chat_session || raw.chatSession || null,
+    chat_session: (() => {
+      const explicit = raw.chat_session || raw.chatSession;
+      if (explicit && explicit.status) return explicit;
+      const msgs = Array.isArray(raw.messages) && raw.messages.length > 0 ? raw.messages : defaultMessages;
+      const hasStaffReply = msgs.some((m) => m.sender === 'agent' || m.sender === 'broker');
+      if (normalizedStatus === 'CLOSED' || normalizedStatus === 'RESOLVED') {
+        return { status: 'ended' };
+      }
+      if (normalizedStatus === 'CONTACTED' || normalizedStatus === 'SCHEDULED' || hasStaffReply) {
+        return { status: 'ongoing' };
+      }
+      return { status: 'waiting' };
+    })(),
     messages: Array.isArray(raw.messages) && raw.messages.length > 0 ? raw.messages : defaultMessages,
     internal_notes: Array.isArray(raw.internalNotes) ? raw.internalNotes : (Array.isArray(raw.internal_notes) ? raw.internal_notes : []),
     assignment_history: Array.isArray(raw.assignmentHistory) ? raw.assignmentHistory : (Array.isArray(raw.assignment_history) ? raw.assignment_history : []),
@@ -357,6 +369,19 @@ export const inquiryService = {
       console.warn(`[inquiryService] Add message failed:`, err.message);
       throw err;
     }
+  },
+
+  /**
+   * Agent or Broker clicks Connect to start an active chat session with a waiting client
+   */
+  async connectChatSession(id) {
+    const response = await apiClient.post(`/inquiries/${id}/chat-session/connect`);
+    const raw = response?.data || response;
+    return {
+      inquiry: raw?.inquiry ? normalizeInquiry(raw.inquiry) : null,
+      chatSession: raw?.chatSession || raw?.chat_session || { status: 'ongoing' },
+      systemMessage: raw?.systemMessage || null,
+    };
   },
 
   /**

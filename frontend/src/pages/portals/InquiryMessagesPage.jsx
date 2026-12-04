@@ -22,6 +22,7 @@ export default function InquiryMessagesPage({ role = 'agent' }) {
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshingSummary, setRefreshingSummary] = useState(false);
+  const [connectingSession, setConnectingSession] = useState(false);
   const [unreadIds, setUnreadIds] = useState([]);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('ALL');
@@ -298,6 +299,29 @@ export default function InquiryMessagesPage({ role = 'agent' }) {
         { key: 'AI_CHATBOT', label: `AI Chatbot (${inquiries.filter((i) => i.source === 'ai_chatbot').length})` },
       ];
 
+  const handleConnectSession = async (inquiryId) => {
+    setConnectingSession(true);
+    try {
+      const res = await inquiryService.connectChatSession(inquiryId);
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(inquiryId)
+            ? {
+                ...inq,
+                status: inq.status === 'NEW' || inq.status === 'ASSIGNED' ? 'CONTACTED' : inq.status,
+                chat_session: res?.chatSession || { status: 'ongoing' },
+                messages: res?.systemMessage
+                  ? [...(inq.messages || []), res.systemMessage]
+                  : inq.messages,
+              }
+            : inq
+        )
+      );
+    } finally {
+      setConnectingSession(false);
+    }
+  };
+
   return (
     <div className="space-y-4 max-w-[1440px] mx-auto">
       <PageHeader
@@ -344,6 +368,8 @@ export default function InquiryMessagesPage({ role = 'agent' }) {
         eligibleAgents={eligibleAgents}
         onQuickAssign={isBroker ? handleQuickAssign : undefined}
         onSendMessage={handleSendMessage}
+        onConnectSession={handleConnectSession}
+        connectingSession={connectingSession}
         onAddNote={handleAddNote}
         onRefreshSummary={handleRefreshSummary}
         refreshingSummary={refreshingSummary}

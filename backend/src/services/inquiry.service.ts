@@ -594,9 +594,9 @@ export class InquiryService {
       inquiryId: inquiry.id,
       clientId: params.clientId,
       agentId: routedAgentId,
-      status: routedAgentId ? 'ongoing' : 'waiting',
+      status: 'waiting',
       startedAt: nowIso,
-      connectedAt: routedAgentId ? nowIso : undefined,
+      connectedAt: undefined,
     };
 
     inquiry.chatSession = session;
@@ -1177,6 +1177,7 @@ export class InquiryService {
     inquiryId: string,
     messageData: {
       senderId?: string;
+      senderEmail?: string;
       sender: 'client' | 'agent' | 'broker' | 'system';
       senderName: string;
       content: string;
@@ -1191,7 +1192,7 @@ export class InquiryService {
 
     // ACCESS-01: Verify sender access if senderId is provided
     if (messageData.senderId && messageData.sender !== 'system') {
-      this.assertInquiryAccess(item, messageData.sender, messageData.senderId);
+      this.assertInquiryAccess(item, messageData.sender, messageData.senderId, messageData.senderEmail);
     }
 
     // CHAT-02: Enforce server uniqueness by client-generated requestId for safe retries
@@ -1304,14 +1305,14 @@ export class InquiryService {
    */
   public static async markMessagesRead(
     inquiryId: string,
-    reader: { userId: string; role: 'client' | 'agent' | 'broker' | 'admin' }
+    reader: { userId: string; email?: string; role: 'client' | 'agent' | 'broker' | 'admin' }
   ): Promise<{ updatedCount: number; readAt: string }> {
     const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
 
-    this.assertInquiryAccess(item, reader.role, reader.userId);
+    this.assertInquiryAccess(item, reader.role, reader.userId, reader.email);
     NotificationService.setActiveConversationView(reader.userId, inquiryId);
 
     const readAt = new Date().toISOString();
@@ -1453,6 +1454,98 @@ export class InquiryService {
       reconciledRequestIds,
       serverCursor: new Date().toISOString(),
     };
+  }
+
+  /**
+   * Agent or Broker clicks Connect to start an active chat session with a waiting client
+   */
+  public static async connectChatSession(
+    inquiryId: string,
+    actor: { actorId?: string; actorRole: string; actorName: string }
+  ): Promise<{ inquiry: InquiryItem; chatSession: InquiryChatSession; systemMessage: InquiryMessage }> {
+    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    if (!item) {
+      throw new Error(`Inquiry "${inquiryId}" was not found.`);
+    }
+
+    if (actor.actorId) {
+      this.assertInquiryAccess(item, actor.actorRole, actor.actorId);
+    }
+
+    const nowIso = new Date().toISOString();
+    const session: InquiryChatSession = {
+      id: item.chatSession?.id || `csess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      inquiryId: item.id,
+      clientId: item.clientId || item.client_id,
+      agentId: actor.actorId || item.agentId || item.agent_id,
+      status: 'ongoing',
+      startedAt: item.chatSession?.startedAt || nowIso,
+      connectedAt: nowIso,
+    };
+
+    item.chatSession = session;
+    const existingIdx = (item.chatSessions || []).findIndex((s) => s.id === session.id);
+    if (existingIdx >= 0 && item.chatSessions) {
+      item.chatSessions[existingIdx] = session;
+    } else {
+      item.chatSessions = [...(item.chatSessions || []), session];
+    }
+
+    if (item.status === 'new' || item.status === 'assigned') {
+      item.status = 'contacted';
+    }
+    item.operationalStatus = 'awaiting_client';
+    item.updatedAt = nowIso;
+    if (!item.firstHumanResponseAt) {
+      item.firstHumanResponseAt = nowIso;
+    }
+
+    const systemMessage: InquiryMessage = {
+      id: `msg-sys-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      inquiryId: item.id,
+      sessionId: session.id,
+      sender: 'system',
+      senderId: actor.actorId,
+      sender_name: 'System',
+      senderName: 'System',
+      timestamp: nowIso,
+      content: `${actor.actorName} connected to the conversation.`,
+      is_read: false,
+      delivery_status: 'saved',
+      attachments: [],
+    };
+    item.messages = [...(item.messages || []), systemMessage];
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabaseAdmin.from('inquiry_messages').insert({
+          inquiry_id: inquiryId,
+          sender_id: actor.actorId || null,
+          sender_role: 'system',
+          sender_name: 'System',
+          content: systemMessage.content,
+        });
+        await supabaseAdmin
+          .from('inquiries')
+          .update({
+            status: item.status,
+            updated_at: nowIso,
+          })
+          .eq('id', inquiryId);
+      } catch (err: any) {
+        logger.warn('[InquiryService] Supabase connectChatSession warning:', err.message);
+      }
+    }
+
+    publishInquiryEvent('inquiry:message', {
+      inquiryId: item.id,
+      agentId: item.agentId || item.agent_id || null,
+      operationalStatus: item.operationalStatus,
+      chatSession: session,
+      message: systemMessage,
+    });
+
+    return { inquiry: item, chatSession: session, systemMessage };
   }
 
   /**

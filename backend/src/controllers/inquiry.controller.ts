@@ -361,6 +361,7 @@ export class InquiryController {
 
       const message = await InquiryService.addMessage(id, {
         senderId: user?.id,
+        senderEmail: user?.email,
         sender: senderRole as any,
         senderName,
         content: content.trim(),
@@ -394,6 +395,7 @@ export class InquiryController {
       const user = (req as any).user;
       const result = await InquiryService.markMessagesRead(id, {
         userId: user?.id,
+        email: user?.email,
         role: user?.role || 'client',
       });
 
@@ -441,6 +443,36 @@ export class InquiryController {
       res.status(400).json({
         success: false,
         error: err.message || 'Error updating message.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/inquiries/:id/chat-session/connect
+   * Agent or Broker clicks Connect to start an active session with the waiting client
+   */
+  public static async connectChatSession(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const result = await InquiryService.connectChatSession(id, {
+        actorId: user?.id,
+        actorRole: user?.role || 'agent',
+        actorName: user?.full_name || user?.name || (user?.role === 'broker' ? 'Broker Desk' : 'Consultant'),
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: 'Connected to client inquiry session.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /access denied|not authorized/i.test(err.message) ? 403 : 400;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error connecting to chat session.',
         timestamp: new Date().toISOString(),
       });
     }

@@ -64,6 +64,9 @@ export default function InquiryOverviewShell({
   viewerRole = 'agent',
   onSendReply,
   sendingReply = false,
+  onConnectSession,
+  connectingSession = false,
+  initialSelectedId = null,
   defaultViewMode = 'table',
 }) {
   const [quickViewItem, setQuickViewItem] = useState(null);
@@ -206,8 +209,11 @@ export default function InquiryOverviewShell({
             items={items}
             viewerRole={viewerRole}
             basePath={basePath}
+            initialSelectedId={initialSelectedId}
             onSendReply={onSendReply}
             sendingReply={sendingReply}
+            onConnectSession={onConnectSession}
+            connectingSession={connectingSession}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
           />

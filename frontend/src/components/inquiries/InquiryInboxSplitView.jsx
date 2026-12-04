@@ -13,7 +13,7 @@ import {
   User,
 } from 'lucide-react';
 import StatusBadge from '../dashboard/StatusBadge';
-import InquiryConversationPanel from './InquiryConversationPanel';
+import InquiryConversationPanel, { resolveInquirySessionStatus } from './InquiryConversationPanel';
 import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import {
   Card,
@@ -48,6 +48,8 @@ export default function InquiryInboxSplitView({
   initialSelectedId = null,
   onSendReply,
   sendingReply = false,
+  onConnectSession,
+  connectingSession = false,
   onResetFilters,
   filterToolbar = null,
   onSelectInquiry,
@@ -286,6 +288,7 @@ export default function InquiryInboxSplitView({
             ) : items.map((item) => {
               const isSelected = String(item.id) === String(selectedInquiry?.id);
               const isUnread = (item.status || '').toUpperCase() === 'NEW';
+              const threadSessionStatus = resolveInquirySessionStatus(item);
               const displayTitle =
                 viewerRole === 'client'
                   ? item.property_title || 'Property Inquiry'
@@ -329,7 +332,33 @@ export default function InquiryInboxSplitView({
                       </span>
                     </div>
 
-                    <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                          threadSessionStatus === 'waiting'
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : threadSessionStatus === 'ended'
+                              ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        }`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            threadSessionStatus === 'waiting'
+                              ? 'bg-amber-500'
+                              : threadSessionStatus === 'ended'
+                                ? 'bg-slate-400'
+                                : 'bg-emerald-500'
+                          }`}
+                        />
+                        {threadSessionStatus === 'waiting'
+                          ? 'Waiting'
+                          : threadSessionStatus === 'ended'
+                            ? 'Ended'
+                            : 'Connected'}
+                      </span>
+                    </div>
                     <p className="text-xs text-on-surface-variant line-clamp-1">
                       {item.last_message || 'No messages yet'}
                     </p>
@@ -371,6 +400,8 @@ export default function InquiryInboxSplitView({
                 : undefined
             }
             sendingReply={sendingReply}
+            onConnectSession={onConnectSession}
+            connectingSession={connectingSession}
             inspectorOpen={inspectorOpen}
             onToggleInspector={handleToggleInspector}
             hideHeader

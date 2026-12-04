@@ -97,6 +97,9 @@ router.post('/:id/messages/read', requireAuth, requireRole(['client', 'agent', '
 // Edit or redact message
 router.patch('/:id/messages/:msgId', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.editOrRedactMessage);
 
+// Connect agent/broker to start client chat session
+router.post('/:id/chat-session/connect', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.connectChatSession);
+
 // End communication chat session episode
 router.post('/:id/chat-session/end', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.endChatSession);
 
