@@ -30,6 +30,10 @@ import ChatComparisonCard from './ChatComparisonCard';
 import ChatNearbyCard from './ChatNearbyCard';
 import ChatHandoffForm from './ChatHandoffForm';
 import ChatLiveAgentCarousel from './ChatLiveAgentCarousel';
+import ChatWaitingStatusCard from './ChatWaitingStatusCard';
+import ChatEndedSummaryCard from './ChatEndedSummaryCard';
+import TypingIndicatorBubble from '@/components/inquiries/TypingIndicatorBubble';
+import { inquiryService } from '../../services/inquiryService';
 
 const PROPERTY_ROUTE_REGEX = /^\/(?:properties|listing)\/([^/?#]+)/i;
 const LIVE_SESSION_STORAGE_KEY = 'hsr_live_chat_session';
@@ -155,6 +159,11 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
   const [selectedLiveAgent, setSelectedLiveAgent] = useState(null);
   const [offlineNotice, setOfflineNotice] = useState('');
   const [liveConnectionState, setLiveConnectionState] = useState('connected');
+  const [busyAgentIds, setBusyAgentIds] = useState([]);
+  const [confirmingEndChat, setConfirmingEndChat] = useState(false);
+  const [endingLiveChat, setEndingLiveChat] = useState(false);
+  const [typingAgentName, setTypingAgentName] = useState(null);
+  const [endedByName, setEndedByName] = useState('');
   const [liveSession, setLiveSession] = useState(() => {
     try {
       const raw = typeof window !== 'undefined' ? window.sessionStorage?.getItem(LIVE_SESSION_STORAGE_KEY) : null;
@@ -169,6 +178,9 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
 
   const messagesContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
+  const composerInputRef = useRef(null);
+  const typingTimerRef = useRef(null);
+  const lastTypingEmitRef = useRef(0);
   const abortControllerRef = useRef(null);
   const activeStreamMsgIdRef = useRef(null);
   const skipNextLiveFetchRef = useRef(false);
@@ -229,7 +241,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
       return;
     }
     const timer = setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({
+      messagesEndRef.current?.scrollIntoView?.({
         behavior: getPreferredScrollBehavior(),
       });
     }, 60);
@@ -283,6 +295,27 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
               if (cancelled || !payload?.message) return;
               const m = payload.message;
               setLiveConnectionState('connected');
+              if (m.sender !== 'client') {
+                setTypingAgentName(null);
+              }
+              if (
+                payload.chatSession?.status === 'ongoing' ||
+                m.sender === 'agent' ||
+                m.sender === 'broker' ||
+                m.sender === 'system'
+              ) {
+                setLiveSession((prev) => {
+                  if (!prev || prev.status === 'connected') return prev;
+                  const next = { ...prev, status: 'connected' };
+                  try {
+                    window.sessionStorage?.setItem(LIVE_SESSION_STORAGE_KEY, JSON.stringify(next));
+                  } catch {
+                    // ignore
+                  }
+                  return next;
+                });
+                setTimeout(() => composerInputRef.current?.focus?.(), 50);
+              }
               setMessages((prev) => {
                 if (prev.some((existing) => existing.id === m.id)) return prev;
                 return [
@@ -345,6 +378,51 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                 },
               ]);
             },
+            onTyping: (payload) => {
+              if (cancelled || !payload || payload.senderRole === 'client') return;
+              if (payload.isTyping) {
+                setTypingAgentName(payload.senderName || 'Agent');
+                if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
+                typingTimerRef.current = setTimeout(() => setTypingAgentName(null), 3000);
+              } else {
+                setTypingAgentName(null);
+              }
+            },
+            onChatClosed: (payload) => {
+              if (cancelled) return;
+              setTypingAgentName(null);
+              setEndedByName(payload?.endedBy?.name || 'Agent');
+              setLiveSession((prev) => {
+                if (!prev) return prev;
+                const next = { ...prev, status: 'ended' };
+                try {
+                  window.sessionStorage?.setItem(LIVE_SESSION_STORAGE_KEY, JSON.stringify(next));
+                } catch {
+                  // ignore
+                }
+                return next;
+              });
+              if (payload?.message) {
+                const m = payload.message;
+                setMessages((prev) =>
+                  prev.some((existing) => existing.id === m.id)
+                    ? prev
+                    : [
+                        ...prev,
+                        {
+                          id: m.id || createMessageId('closed'),
+                          type: 'ai',
+                          senderName: m.sender_name || 'System',
+                          text: m.content,
+                          cards: [],
+                          comparison: null,
+                          nearby: null,
+                          followUpSuggestions: [],
+                        },
+                      ]
+                );
+              }
+            },
             onOpen: () => {
               if (cancelled) return;
               setLiveConnectionState('connected');
@@ -369,6 +447,10 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
   const toggleChat = () => setIsOpen((prev) => !prev);
 
   const handleEndLiveChat = () => {
+    setConfirmingEndChat(false);
+    setEndingLiveChat(false);
+    setTypingAgentName(null);
+    setEndedByName('');
     setLiveSession(null);
     setLivePanelState('idle');
     setShowEscalationForm(false);
@@ -378,6 +460,37 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
       window.sessionStorage?.removeItem(LIVE_SESSION_STORAGE_KEY);
     } catch {
       // ignore
+    }
+  };
+
+  const handleConfirmEndLiveChat = async () => {
+    if (!liveSession?.inquiryId || endingLiveChat) return;
+    setEndingLiveChat(true);
+    try {
+      if (typeof chatService.endLiveChat === 'function') {
+        await chatService.endLiveChat(
+          liveSession.inquiryId,
+          liveSession.liveChatToken,
+          'Client ended live chat'
+        );
+      }
+      setConfirmingEndChat(false);
+      setTypingAgentName(null);
+      setEndedByName('you');
+      setLiveSession((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, status: 'ended' };
+        try {
+          window.sessionStorage?.setItem(LIVE_SESSION_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    } catch {
+      handleEndLiveChat();
+    } finally {
+      setEndingLiveChat(false);
     }
   };
 
@@ -724,18 +837,24 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                           : 'AI Assistant'}
                       </h3>
                       <Badge variant="secondary" className="w-fit bg-[#CCFBF1] text-[#0F766E] border-transparent">
-                        {liveSession ? 'Online' : 'Automated'}
+                        {liveSession
+                          ? liveSession.status === 'waiting'
+                            ? 'Waiting'
+                            : liveSession.status === 'ended'
+                              ? 'Session Ended'
+                              : 'Online in chat'
+                          : 'Automated'}
                       </Badge>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
-                    {liveSession ? (
+                    {liveSession && liveSession.status !== 'ended' ? (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={handleEndLiveChat}
+                        onClick={() => setConfirmingEndChat(true)}
                         className="min-h-11 sm:min-h-9 rounded-lg text-white hover:text-white hover:bg-white/15 text-xs font-semibold"
                       >
                         End Chat
@@ -1035,6 +1154,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                   >
                     <ChatLiveAgentCarousel
                       agents={liveAgents}
+                      busyAgentIds={busyAgentIds}
                       isLoading={isLoadingAgents}
                       isExpanded={isExpanded}
                       onSelectAgent={(agent) => {
@@ -1095,12 +1215,16 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                         setShowEscalationForm(false);
                         setLivePanelState('idle');
                         setSelectedLiveAgent(null);
-                        setAttachedProperty(null);
+                        setConfirmingEndChat(false);
+                        setEndedByName('');
                         const nextSession = {
                           inquiryId: sessionData.inquiryId,
                           referenceCode: sessionData.referenceCode,
                           agent: sessionData.agent,
                           liveChatToken: sessionData.liveChatToken,
+                          status: 'waiting',
+                          startedAt: new Date().toISOString(),
+                          attachedProperty,
                         };
                         skipNextLiveFetchRef.current = true;
                         setLiveSession(nextSession);
@@ -1115,11 +1239,11 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                         setMessages((prev) => [
                           ...prev,
                           {
-                            id: createMessageId('live-connected'),
+                            id: createMessageId('live-waiting'),
                             type: 'ai',
                             text: sessionData.agent?.name
-                              ? `You are now connected with ${sessionData.agent.name} (Ref: ${sessionData.referenceCode || sessionData.inquiryId}).`
-                              : `Your live chat request is saved (Ref: ${sessionData.referenceCode || sessionData.inquiryId}).`,
+                              ? `Request sent to ${sessionData.agent.name} (Ref: ${sessionData.referenceCode || sessionData.inquiryId}). Waiting for them to connect...`
+                              : `Your live chat request is saved (Ref: ${sessionData.referenceCode || sessionData.inquiryId}). Waiting for an agent to connect...`,
                             cards: [],
                             comparison: null,
                             nearby: null,
@@ -1206,6 +1330,76 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                     </div>
                   )}
 
+                  {/* Waiting / Ended / Typing / End-Confirmation Strips */}
+                  {liveSession?.status === 'waiting' && (
+                    <ChatWaitingStatusCard
+                      agentName={liveSession.agent?.name}
+                      startedAt={liveSession.startedAt}
+                      onReturnToAgents={() => {
+                        if (liveSession.agent?.id) {
+                          setBusyAgentIds((prev) =>
+                            prev.includes(String(liveSession.agent.id))
+                              ? prev
+                              : [...prev, String(liveSession.agent.id)]
+                          );
+                        }
+                        const savedProp = liveSession.attachedProperty || attachedProperty;
+                        handleEndLiveChat();
+                        openHandoff(savedProp);
+                      }}
+                      onSendGeneralInquiry={() => {
+                        const savedProp = liveSession.attachedProperty || attachedProperty;
+                        handleEndLiveChat();
+                        setAttachedProperty(savedProp);
+                        setOfflineNotice('Send a general inquiry and an agent will follow up by email.');
+                        setLivePanelState('handoff_offline');
+                        setShowEscalationForm(true);
+                      }}
+                    />
+                  )}
+
+                  {liveSession?.status === 'ended' && (
+                    <ChatEndedSummaryCard
+                      endedByName={endedByName}
+                      inquiryId={liveSession.inquiryId}
+                      isLoggedIn={!liveSession.liveChatToken}
+                      onStartNewChat={handleEndLiveChat}
+                    />
+                  )}
+
+                  {confirmingEndChat && liveSession && liveSession.status !== 'ended' && (
+                    <div
+                      data-testid="end-chat-confirm-bar"
+                      className="mx-4 my-2 p-3 rounded-xl border border-outline bg-surface-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs shrink-0"
+                    >
+                      <span className="font-medium text-on-surface">
+                        End this live chat? Your conversation history will be saved.
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setConfirmingEndChat(false)}
+                          className="h-8 px-3"
+                        >
+                          Keep Chatting
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={endingLiveChat}
+                          onClick={handleConfirmEndLiveChat}
+                          className="h-8 px-3 bg-primary hover:bg-primary-hover text-white"
+                        >
+                          {endingLiveChat ? 'Ending...' : 'Confirm End Chat'}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  <TypingIndicatorBubble name={typingAgentName} />
+
                   {/* Rounded Input Composer */}
                   <div
                     className={cn(
@@ -1218,12 +1412,38 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                       className={cn('flex items-center gap-2', expandedInnerClass)}
                     >
                       <Input
+                        ref={composerInputRef}
                         value={inputValue}
-                        onChange={(e) => setInputValue(e.target.value)}
+                        disabled={
+                          liveSession?.status === 'waiting' ||
+                          liveSession?.status === 'ended'
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setInputValue(val);
+                          if (
+                            liveSession?.inquiryId &&
+                            liveSession.status === 'connected' &&
+                            val.trim().length > 0 &&
+                            typeof inquiryService?.sendTyping === 'function'
+                          ) {
+                            const now = Date.now();
+                            if (now - lastTypingEmitRef.current > 2000) {
+                              lastTypingEmitRef.current = now;
+                              inquiryService.sendTyping(liveSession.inquiryId, true);
+                            }
+                          }
+                        }}
                         maxLength={MAX_CHAT_MESSAGE_LENGTH}
                         aria-label="Message AI Assistant"
                         className="flex-1 bg-[#F8FAFC] border-[#E2E8F0] rounded-full px-4 text-sm text-[#1E293B] placeholder:text-[#64748B] focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20"
-                        placeholder="Ask about homes, prices, or areas..."
+                        placeholder={
+                          liveSession?.status === 'waiting'
+                            ? `Waiting for ${liveSession.agent?.name || 'agent'} to connect...`
+                            : liveSession?.status === 'ended'
+                              ? 'This live chat session has ended.'
+                              : 'Ask about homes, prices, or areas...'
+                        }
                         type="text"
                       />
                       {isStreaming ? (
