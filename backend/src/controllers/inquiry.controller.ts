@@ -479,6 +479,40 @@ export class InquiryController {
   }
 
   /**
+   * POST /api/inquiries/:id/typing
+   * Ephemeral typing indicator broadcast over SSE
+   */
+  public static async emitTyping(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      await InquiryService.emitTyping(
+        id,
+        {
+          actorId: user?.id,
+          actorRole: user?.role || 'client',
+          actorName: user?.full_name || user?.name || (user?.role === 'client' ? 'Client' : 'Consultant'),
+          actorEmail: user?.email,
+        },
+        Boolean(req.body?.isTyping)
+      );
+
+      res.status(200).json({
+        success: true,
+        data: { ok: true },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /access denied|not authorized/i.test(err.message) ? 403 : 400;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error broadcasting typing status.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
    * POST /api/inquiries/:id/chat-session/end
    * End communication episode without inactivating inquiry (LIFE-01)
    */

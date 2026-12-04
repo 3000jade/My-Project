@@ -100,6 +100,9 @@ router.patch('/:id/messages/:msgId', requireAuth, requireRole(['client', 'agent'
 // Connect agent/broker to start client chat session
 router.post('/:id/chat-session/connect', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.connectChatSession);
 
+// Broadcast ephemeral typing indicator
+router.post('/:id/typing', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.emitTyping);
+
 // End communication chat session episode
 router.post('/:id/chat-session/end', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.endChatSession);
 

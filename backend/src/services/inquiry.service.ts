@@ -1542,10 +1542,42 @@ export class InquiryService {
       agentId: item.agentId || item.agent_id || null,
       operationalStatus: item.operationalStatus,
       chatSession: session,
+      connectedBy: {
+        id: actor.actorId || null,
+        name: actor.actorName,
+        role: actor.actorRole,
+      },
       message: systemMessage,
     });
 
     return { inquiry: item, chatSession: session, systemMessage };
+  }
+
+  /**
+   * Broadcast ephemeral typing indicator over SSE to authorized participants
+   */
+  public static async emitTyping(
+    inquiryId: string,
+    actor: { actorId?: string; actorRole: string; actorName: string; actorEmail?: string },
+    isTyping: boolean
+  ): Promise<void> {
+    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    if (!item) {
+      throw new Error(`Inquiry "${inquiryId}" was not found.`);
+    }
+
+    if (actor.actorId || actor.actorEmail) {
+      this.assertInquiryAccess(item, actor.actorRole, actor.actorId, actor.actorEmail);
+    }
+
+    publishInquiryEvent('inquiry:typing', {
+      inquiryId: item.id,
+      agentId: item.agentId || item.agent_id || null,
+      senderRole: actor.actorRole,
+      senderName: actor.actorName,
+      isTyping: Boolean(isTyping),
+      timestamp: new Date().toISOString(),
+    });
   }
 
   /**

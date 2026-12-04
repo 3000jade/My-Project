@@ -21,6 +21,8 @@ const visitorSubscribers = new Map<string, Set<Response>>();
 const VISITOR_SAFE_EVENTS = new Set([
   'message',
   'inquiry:message',
+  'inquiry:typing',
+  'inquiry:session',
   'agent_reassigned',
   'fallback_offline',
   'chat_closed',
