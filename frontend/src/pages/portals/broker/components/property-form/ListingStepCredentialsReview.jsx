@@ -6,7 +6,6 @@ import {
   AlertCircle,
   Trash2,
   User,
-  Lock,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -435,9 +434,8 @@ export default function ListingStepCredentialsReview({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="prc-license" className="text-sm font-semibold text-[#1E293B] flex items-center gap-1.5">
-                <span>PRC License No.</span>
-                {isAgentUser && <Lock className="size-3.5 text-[#64748B]" aria-hidden="true" />}
+              <FieldLabel htmlFor="prc-license" className="text-sm font-semibold text-[#1E293B]">
+                PRC License No.
               </FieldLabel>
               <Input
                 id="prc-license"

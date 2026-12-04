@@ -207,7 +207,7 @@ export default function ListingStepLocation({
                 Property Location
               </CardTitle>
               <CardDescription className="text-sm text-[#64748B]">
-                Pick the region, province, city, and barangay so buyers can search accurately.
+                {formData.title?.trim() || 'Untitled Listing'}
               </CardDescription>
             </div>
           </div>
