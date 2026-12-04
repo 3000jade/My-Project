@@ -253,17 +253,30 @@ export default function InquiryConversationPanel({
           </div>
 
           {isWaitingForConnect && viewerRole !== 'client' && onConnectSession && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={connectingSession}
-              onClick={() => onConnectSession(inquiry.id)}
-              data-testid="connect-session-btn"
-              className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
-            >
-              <PlugZap className="size-3.5" />
-              <span>{connectingSession ? 'Connecting...' : 'Connect'}</span>
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              {viewerRole === 'broker' && inquiry.agent_name && (
+                <span className="hidden sm:inline text-amber-800 font-medium">
+                  Assigned to {inquiry.agent_name}
+                </span>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                disabled={connectingSession}
+                onClick={() => onConnectSession(inquiry.id)}
+                data-testid="connect-session-btn"
+                className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
+              >
+                <PlugZap className="size-3.5" />
+                <span>
+                  {connectingSession
+                    ? 'Connecting...'
+                    : viewerRole === 'broker' && inquiry.agent_name
+                      ? 'Take Over & Connect'
+                      : 'Connect'}
+                </span>
+              </Button>
+            </div>
           )}
         </div>
       )}
@@ -287,19 +300,42 @@ export default function InquiryConversationPanel({
           </div>
 
           <div className="flex items-center gap-2 min-w-0">
-            <User className="size-4 text-on-surface-variant shrink-0" />
             {viewerRole === 'client' ? (
-              <span className="text-on-surface-variant truncate">
-                Consultant:{' '}
-                <strong className="text-on-surface">
-                  {inquiry.agent_name || 'Awaiting agent assignment'}
-                </strong>
-              </span>
+              <div className="flex items-center gap-2 min-w-0 rounded-lg bg-surface border border-outline px-2.5 py-1.5">
+                <div className="relative shrink-0">
+                  <Avatar size="sm">
+                    <AvatarFallback className="bg-teal-100 text-primary font-semibold text-xs">
+                      {getInitials(inquiry.agent_name || 'HS')}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 size-2 rounded-full ring-2 ring-surface ${
+                      sessionStatus === 'ongoing'
+                        ? 'bg-emerald-500'
+                        : isWaitingForConnect
+                          ? 'bg-amber-500'
+                          : 'bg-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="min-w-0 flex items-center gap-2">
+                  <span className="font-semibold text-on-surface truncate">
+                    {inquiry.agent_name || 'Awaiting specialist'}
+                  </span>
+                  <Badge variant="outline" className="normal-case tracking-normal text-xs">
+                    {inquiry.agent_name ? 'Licensed Agent' : 'Brokerage Desk'}
+                  </Badge>
+                </div>
+              </div>
             ) : (
-              <span className="text-on-surface-variant truncate">
-                <strong className="text-on-surface">{inquiry.client_name}</strong>
-                {inquiry.client_email ? ` • ${inquiry.client_email}` : ''}
-              </span>
+              <>
+                <User className="size-4 text-on-surface-variant shrink-0" />
+                <span className="text-on-surface-variant truncate">
+                  <strong className="text-on-surface">{inquiry.client_name}</strong>
+                  {inquiry.client_email ? ` • ${inquiry.client_email}` : ''}
+                </span>
+              </>
             )}
           </div>
         </div>

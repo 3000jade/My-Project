@@ -41,6 +41,17 @@ function getInitials(name = '') {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+function formatWaitBadge(createdAt) {
+  if (!createdAt) return 'Waiting';
+  const start = new Date(createdAt).getTime();
+  if (Number.isNaN(start)) return 'Waiting';
+  const mins = Math.max(0, Math.floor((Date.now() - start) / 60000));
+  if (mins < 1) return 'Waiting <1m';
+  if (mins < 60) return `Waiting ${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  return `Waiting ${hrs}h`;
+}
+
 export default function InquiryInboxSplitView({
   items = [],
   viewerRole = 'agent',
@@ -77,8 +88,17 @@ export default function InquiryInboxSplitView({
     }
   }, [items, selectedId]);
 
+  const prioritizedItems =
+    viewerRole === 'client'
+      ? items
+      : [...items].sort((a, b) => {
+          const aWait = resolveInquirySessionStatus(a) === 'waiting' ? 0 : 1;
+          const bWait = resolveInquirySessionStatus(b) === 'waiting' ? 0 : 1;
+          return aWait - bWait;
+        });
+
   const selectedInquiry =
-    items.find((i) => String(i.id) === String(selectedId)) || items[0] || null;
+    prioritizedItems.find((i) => String(i.id) === String(selectedId)) || prioritizedItems[0] || null;
 
   useEffect(() => {
     onSelectInquiry?.(selectedInquiry?.id || null);
@@ -285,7 +305,7 @@ export default function InquiryInboxSplitView({
                   </Button>
                 )}
               </Empty>
-            ) : items.map((item) => {
+            ) : prioritizedItems.map((item) => {
               const isSelected = String(item.id) === String(selectedInquiry?.id);
               const isUnread = (item.status || '').toUpperCase() === 'NEW';
               const threadSessionStatus = resolveInquirySessionStatus(item);
@@ -304,6 +324,10 @@ export default function InquiryInboxSplitView({
                   type="button"
                   onClick={() => handleSelectThread(item)}
                   className={`w-full text-left p-3 rounded-lg border transition-colors min-h-11 flex items-start gap-3 focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 ${
+                    threadSessionStatus === 'waiting' && viewerRole !== 'client'
+                      ? 'border-l-4 border-l-amber-400'
+                      : ''
+                  } ${
                     isSelected
                       ? 'bg-tertiary-container/50 border-primary'
                       : 'bg-surface border-transparent hover:bg-surface-variant/70'
@@ -353,7 +377,9 @@ export default function InquiryInboxSplitView({
                           }`}
                         />
                         {threadSessionStatus === 'waiting'
-                          ? 'Waiting'
+                          ? viewerRole !== 'client'
+                            ? formatWaitBadge(item.created_at)
+                            : 'Waiting'
                           : threadSessionStatus === 'ended'
                             ? 'Ended'
                             : 'Connected'}
