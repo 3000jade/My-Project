@@ -393,6 +393,16 @@ export const chatService = {
     return res?.data?.data || res?.data || res;
   },
 
+  async endLiveChat(inquiryId, liveChatToken, reason) {
+    const headers = liveChatToken ? { 'x-live-chat-token': liveChatToken } : {};
+    const res = await apiClient.post(
+      `/chat/live/${encodeURIComponent(inquiryId)}/end`,
+      { reason },
+      { headers }
+    );
+    return res?.data?.data || res?.data || res;
+  },
+
   /**
    * Subscribe to visitor-scoped SSE events for an active live chat inquiry.
    * Returns a cleanup function.
@@ -400,7 +410,7 @@ export const chatService = {
   subscribeLiveChat(
     inquiryId,
     liveChatToken,
-    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onOpen, onError } = {}
+    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onChatClosed, onOpen, onError } = {}
   ) {
     if (!inquiryId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
       return () => {};
@@ -440,6 +450,10 @@ export const chatService = {
     es.addEventListener('fallback_offline', (evt) => {
       const data = parseData(evt);
       if (data) onFallbackOffline?.(data);
+    });
+    es.addEventListener('chat_closed', (evt) => {
+      const data = parseData(evt);
+      if (data) onChatClosed?.(data);
     });
     es.onopen = () => {
       onOpen?.();

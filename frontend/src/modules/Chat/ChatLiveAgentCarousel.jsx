@@ -38,6 +38,7 @@ function getInitials(name = '') {
  */
 export default function ChatLiveAgentCarousel({
   agents = [],
+  busyAgentIds = [],
   isLoading = false,
   isExpanded = false,
   onSelectAgent,
@@ -162,7 +163,9 @@ export default function ChatLiveAgentCarousel({
           data-lenis-prevent="true"
           className="flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth motion-reduce:scroll-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {agents.map((agent, idx) => (
+          {agents.map((agent, idx) => {
+            const isBusy = busyAgentIds.includes(String(agent.id));
+            return (
             <motion.div
               key={agent.id}
               initial={{ opacity: 0, y: 8 }}
@@ -171,7 +174,7 @@ export default function ChatLiveAgentCarousel({
               whileHover={{ y: -2 }}
               className={`${cardWidthClass} shrink-0 snap-center sm:snap-start`}
             >
-              <Card className="h-full rounded-xl border border-[#E2E8F0] bg-white shadow-xs hover:shadow-md transition-shadow motion-reduce:transition-none">
+              <Card className={`h-full rounded-xl border border-[#E2E8F0] bg-white shadow-xs hover:shadow-md transition-shadow motion-reduce:transition-none ${isBusy ? 'opacity-75' : ''}`}>
               <CardContent className="p-4 flex flex-col gap-4">
                 {/* Top Identity Row */}
                 <div className="flex items-start gap-3">
@@ -199,9 +202,9 @@ export default function ChatLiveAgentCarousel({
                         <ShieldCheck className="size-3.5 text-[#0F766E]" aria-hidden="true" />
                         Verified Agent
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                        <span className="size-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
-                        Online now
+                      <span className={`inline-flex items-center gap-1 text-xs font-medium ${isBusy ? 'text-amber-700' : 'text-emerald-700'}`}>
+                        <span className={`size-1.5 rounded-full ${isBusy ? 'bg-amber-500' : 'bg-[#10B981]'}`} aria-hidden="true" />
+                        {isBusy ? 'Busy' : 'Online now'}
                       </span>
                     </div>
                   </div>
@@ -231,7 +234,8 @@ export default function ChatLiveAgentCarousel({
               </CardContent>
             </Card>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       )}
 
