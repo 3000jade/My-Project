@@ -499,6 +499,7 @@ export default function AgentInquiries() {
       basePath="/agent/inquiries"
       viewerRole="agent"
       initialSelectedId={routeInquiryId || null}
+      onSelectInquiry={(id) => navigate(`/agent/inquiries/${id}`)}
       defaultViewMode="split"
       onSendReply={handleSendReply}
       sendingReply={sendingReply}

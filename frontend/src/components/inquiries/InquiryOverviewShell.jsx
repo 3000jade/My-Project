@@ -78,6 +78,7 @@ export default function InquiryOverviewShell({
   invitingBroker = false,
   onJoinBroker,
   joiningBroker = false,
+  onSelectInquiry,
 }) {
   const [quickViewItem, setQuickViewItem] = useState(null);
   const viewMode = defaultViewMode;
@@ -232,6 +233,7 @@ export default function InquiryOverviewShell({
             onTypingChange={onTypingChange}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
+            onSelectInquiry={onSelectInquiry}
             reassignedByInquiryId={reassignedByInquiryId}
             onInviteBroker={onInviteBroker}
             invitingBroker={invitingBroker}

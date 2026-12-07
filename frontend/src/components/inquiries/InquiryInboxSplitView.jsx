@@ -288,6 +288,7 @@ export default function InquiryInboxSplitView({
   const handleSelectThread = (item) => {
     setSelectedId(item.id);
     setMobileShowChat(true);
+    onSelectInquiry?.(item.id);
   };
 
   const handleToggleInspector = () => {
@@ -606,7 +607,7 @@ export default function InquiryInboxSplitView({
     <>
       <div
         data-testid="inquiry-split-shell"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-8.5rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden lg:divide-x lg:divide-outline"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-10.5rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden lg:divide-x lg:divide-outline"
       >
         {/* Pane 1: Conversation Thread List */}
         <div
