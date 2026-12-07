@@ -622,7 +622,7 @@ export default function InquiryConversationPanel({
                     disabled={invitingBroker}
                     onClick={() => onInviteBroker(inquiry.id)}
                     data-testid="invite-broker-btn"
-                    className="h-8 px-3 bg-surface border-outline text-on-surface hover:border-primary hover:text-primary font-semibold gap-1.5"
+                    className="min-h-11 sm:min-h-10 px-3 bg-surface border-outline text-on-surface hover:border-primary hover:text-primary font-semibold gap-1.5"
                   >
                     <UserPlus className="size-3.5" aria-hidden="true" />
                     <span>{invitingBroker ? 'Inviting...' : 'Invite Broker'}</span>
@@ -637,7 +637,7 @@ export default function InquiryConversationPanel({
                     disabled={joiningBroker}
                     onClick={() => onJoinBroker(inquiry.id)}
                     data-testid="join-broker-btn"
-                    className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5"
+                    className="min-h-11 sm:min-h-10 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5"
                   >
                     <UserPlus className="size-3.5" aria-hidden="true" />
                     <span>{joiningBroker ? 'Joining...' : 'Join Chat'}</span>
@@ -691,7 +691,7 @@ export default function InquiryConversationPanel({
                     : onConnectSession(inquiry.id)
                 }
                 data-testid="connect-session-btn"
-                className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
+                className="min-h-11 sm:min-h-10 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
               >
                 <PlugZap className="size-3.5" />
                 <span>

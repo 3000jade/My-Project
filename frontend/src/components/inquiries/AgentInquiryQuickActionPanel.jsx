@@ -271,10 +271,10 @@ export default function AgentInquiryQuickActionPanel({
           <Select value={activeAction} onValueChange={setActiveAction}>
             <SelectTrigger
               aria-label="Select quick action"
-              className="h-10 w-full bg-primary text-white border-primary hover:bg-primary/90 text-sm font-medium [&_svg]:text-white"
+              className="min-h-10 w-full bg-surface text-on-surface border-outline hover:border-primary/50 text-sm font-medium"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <ActiveActionIcon className="size-4 text-white shrink-0" />
+                <ActiveActionIcon className="size-4 text-primary shrink-0" />
                 <SelectValue />
               </span>
             </SelectTrigger>
