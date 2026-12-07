@@ -286,15 +286,17 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
 
       {/* Navigation Groups */}
       <SidebarContent
-        className="px-4 py-4 gap-6 group-data-[collapsible=icon]:px-2 custom-scrollbar"
+        className="px-3 py-3 gap-4 group-data-[collapsible=icon]:px-2 custom-scrollbar"
         data-lenis-prevent="true"
       >
         {sections.map((section) => (
           <SidebarGroup key={section.title} className="p-0">
-            <SidebarGroupLabel className="text-xs font-semibold text-tertiary-container/80 uppercase tracking-wider px-2">
-              {section.title}
-            </SidebarGroupLabel>
-            <SidebarMenu className="gap-2">
+            {section.title && section.items.length > 1 && (
+              <SidebarGroupLabel className="text-xs font-semibold text-tertiary-container/80 uppercase tracking-wider px-2">
+                {section.title}
+              </SidebarGroupLabel>
+            )}
+            <SidebarMenu className="gap-1">
               {section.items.map((link) => {
                 const Icon = link.icon;
                 const isProperties = link.label === 'Properties';

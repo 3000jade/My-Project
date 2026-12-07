@@ -176,7 +176,7 @@ export default function DashboardLayout({ role = 'broker', title = 'Property Lis
     <DashboardThemeProvider role={effectiveRole}>
       <DashboardTitleContext.Provider value={{ pageTitle, setPageTitle }}>
         <TooltipProvider>
-          <SidebarProvider style={{ '--sidebar-width': '18rem', '--sidebar-width-icon': '4rem' }}>
+          <SidebarProvider style={{ '--sidebar-width': '16rem', '--sidebar-width-icon': '4rem' }}>
             <DashboardLayoutContent role={effectiveRole} title={title} />
           </SidebarProvider>
         </TooltipProvider>
