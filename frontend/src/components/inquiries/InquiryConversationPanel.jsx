@@ -40,6 +40,16 @@ import {
 import { Avatar, AvatarImage, AvatarFallback, AvatarBadge } from '../ui/avatar';
 import PublicAgentProfileModal from '../ui/modals/PublicAgentProfileModal';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../ui/alert-dialog';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -245,6 +255,7 @@ export default function InquiryConversationPanel({
   const [quickResponseCategory, setQuickResponseCategory] = useState('general');
   const [agentProfileOpen, setAgentProfileOpen] = useState(false);
   const [activeClientForm, setActiveClientForm] = useState(null);
+  const [pendingTakeoverAction, setPendingTakeoverAction] = useState(null);
   const fileInputRef = useRef(null);
   const lastTypingEmitRef = useRef(0);
 
@@ -302,6 +313,8 @@ export default function InquiryConversationPanel({
   const isAgentOnline = Boolean(inquiry.agent_online);
   const isClientOnline = Boolean(inquiry.client_online);
   const isWaitingForConnect = sessionStatus === 'waiting';
+  const requiresTakeoverConfirm =
+    viewerRole === 'broker' && Boolean(inquiry.agent_name) && isWaitingForConnect;
   const isSessionEnded = sessionStatus === 'ended';
   const isComposerLocked =
     isSessionEnded || (viewerRole === 'client' && isWaitingForConnect && !hasAssignedAgent);
@@ -356,6 +369,15 @@ export default function InquiryConversationPanel({
         ? `Sent attachment: ${attachmentsToSend[0].name}`
         : `Sent ${attachmentsToSend.length} attachments`);
 
+    if (requiresTakeoverConfirm && onConnectSession) {
+      setPendingTakeoverAction({ type: 'reply', text: fallbackText, attachments: attachmentsToSend });
+      return;
+    }
+
+    await executeSendReply(fallbackText, attachmentsToSend);
+  };
+
+  const executeSendReply = async (fallbackText, attachmentsToSend) => {
     setSendError('');
     try {
       if (viewerRole !== 'client' && isWaitingForConnect && onConnectSession) {
@@ -374,6 +396,19 @@ export default function InquiryConversationPanel({
         err?.message ||
         'Could not send your message. Please try again.'
       );
+    }
+  };
+
+  const handleConfirmTakeover = async () => {
+    const action = pendingTakeoverAction;
+    setPendingTakeoverAction(null);
+    if (!action) return;
+    if (action === 'connect') {
+      await onConnectSession?.(inquiry.id);
+      return;
+    }
+    if (action.type === 'reply') {
+      await executeSendReply(action.text, action.attachments);
     }
   };
 
@@ -650,7 +685,11 @@ export default function InquiryConversationPanel({
                 type="button"
                 size="sm"
                 disabled={connectingSession}
-                onClick={() => onConnectSession(inquiry.id)}
+                onClick={() =>
+                  requiresTakeoverConfirm
+                    ? setPendingTakeoverAction('connect')
+                    : onConnectSession(inquiry.id)
+                }
                 data-testid="connect-session-btn"
                 className="h-8 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
               >
@@ -1407,6 +1446,31 @@ export default function InquiryConversationPanel({
           </DialogContent>
         </Dialog>
       )}
+
+      <AlertDialog
+        open={Boolean(pendingTakeoverAction)}
+        onOpenChange={(open) => {
+          if (!open) setPendingTakeoverAction(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Take over thread from {inquiry.agent_name}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This client inquiry is currently assigned to {inquiry.agent_name} and waiting for a
+              response. Confirming will connect the session under your account.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmTakeover}>
+              Confirm Take Over
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
