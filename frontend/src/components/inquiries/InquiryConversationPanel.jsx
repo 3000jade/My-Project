@@ -328,6 +328,21 @@ export default function InquiryConversationPanel({
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
+    const maxFiles = 5;
+    const maxBytes = 10 * 1024 * 1024;
+    if (pendingAttachments.length + files.length > maxFiles) {
+      setSendError(`You can attach up to ${maxFiles} files per message.`);
+      e.target.value = '';
+      return;
+    }
+    const oversized = files.find((f) => f.size > maxBytes);
+    if (oversized) {
+      setSendError(`"${oversized.name}" exceeds the 10 MB attachment limit.`);
+      e.target.value = '';
+      return;
+    }
+
+    setSendError('');
     const mapped = files.map((file, index) => ({
       id: `att-${Date.now()}-${index}`,
       name: file.name,
@@ -1423,7 +1438,7 @@ export default function InquiryConversationPanel({
 
       {viewerRole !== 'client' && (
         <Dialog open={quickResponseOpen} onOpenChange={setQuickResponseOpen}>
-          <DialogContent className="w-full max-w-lg bg-surface border border-outline text-on-surface rounded-2xl shadow-2xl p-0 overflow-hidden flex flex-col max-h-[85vh]">
+          <DialogContent className="w-full max-w-lg bg-surface border border-outline text-on-surface rounded-2xl shadow-lg p-0 overflow-hidden flex flex-col max-h-[85vh]">
             <DialogHeader className="px-6 py-4 border-b border-outline bg-background space-y-1">
               <div className="flex items-center gap-2.5">
                 <div className="size-9 rounded-xl bg-teal-100 text-primary flex items-center justify-center shrink-0">
@@ -1466,7 +1481,9 @@ export default function InquiryConversationPanel({
                     type="button"
                     variant="outline"
                     onClick={() => {
-                      setReplyText(prompt.text);
+                      setReplyText((prev) =>
+                        prev.trim() ? `${prev.trimEnd()}\n\n${prompt.text}` : prompt.text
+                      );
                       setQuickResponseOpen(false);
                     }}
                     className="h-auto w-full p-3.5 flex-col items-start justify-start gap-1 text-left whitespace-normal normal-case tracking-normal font-normal rounded-xl"

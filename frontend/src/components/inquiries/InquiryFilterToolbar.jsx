@@ -228,14 +228,16 @@ export default function InquiryFilterToolbar({
                   {filter.label ? `${filter.label}: ` : ''}
                   {matched?.label || filter.value}
                 </span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => filter.onChange('ALL')}
                   aria-label={`Remove ${filter.label || 'filter'}`}
-                  className="rounded-full p-0.5 hover:bg-surface-variant cursor-pointer"
+                  className="size-6 rounded-full p-0 hover:bg-surface-variant"
                 >
                   <X className="size-3" />
-                </button>
+                </Button>
               </Badge>
             );
           })}

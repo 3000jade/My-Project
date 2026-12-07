@@ -620,7 +620,7 @@ export default function InquiryInboxSplitView({
             </span>
             <Badge
               variant="outline"
-              className="bg-orange-100 text-orange-800 border-orange-200 font-semibold tabular-nums text-xs"
+              className="bg-amber-50 text-amber-700 border-amber-200 font-semibold tabular-nums text-xs"
             >
               {prioritizedItems.length}
             </Badge>
@@ -833,7 +833,7 @@ export default function InquiryInboxSplitView({
                 onClick={() => setInspectorOpen(false)}
                 data-testid="close-inspector-btn"
                 aria-label="Close details panel"
-                className="size-9 text-on-surface-variant hover:text-on-surface"
+                className="min-h-11 min-w-11 text-on-surface-variant hover:text-on-surface"
               >
                 <X className="size-4" aria-hidden="true" />
               </Button>
