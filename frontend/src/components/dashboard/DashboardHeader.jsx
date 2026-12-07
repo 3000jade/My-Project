@@ -334,32 +334,34 @@ export default function DashboardHeader({
         <span className="hidden sm:block h-6 w-px bg-[#E2E8F0] shrink-0" aria-hidden="true" />
 
         {/* Global Search Console with Clear Button and Keyboard Shortcut */}
-        <div className="relative w-full max-w-md min-w-0">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-slate-400 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search properties, clients, or inquiries..."
-            aria-label="Search properties, clients, or inquiries"
-            className="w-full h-10 pl-10 pr-14 sm:pr-20 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B] placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/20 focus-visible:border-[#0F766E] transition-colors"
-          />
-          <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="p-1 text-slate-400 hover:text-slate-600 rounded-md transition-colors"
-                aria-label="Clear search"
-              >
-                <X className="size-4" />
-              </button>
-            )}
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-mono text-slate-400 bg-white border border-[#E2E8F0] rounded shadow-2xs">
-              ⌘K
-            </kbd>
+        {!location.pathname.includes('/inquiries') && (
+          <div className="relative w-full max-w-md min-w-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search properties, clients, or inquiries..."
+              aria-label="Search properties, clients, or inquiries"
+              className="w-full h-10 pl-10 pr-14 sm:pr-20 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B] placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/20 focus-visible:border-[#0F766E] transition-colors"
+            />
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="p-1 text-slate-400 hover:text-slate-600 rounded-md transition-colors"
+                  aria-label="Clear search"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+              <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-mono text-slate-400 bg-white border border-[#E2E8F0] rounded shadow-2xs">
+                ⌘K
+              </kbd>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Right: Inbox, Notifications & User Avatar Profile Dropdown */}

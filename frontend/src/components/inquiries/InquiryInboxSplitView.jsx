@@ -604,7 +604,7 @@ export default function InquiryInboxSplitView({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch min-w-0 h-[calc(100dvh-7.5rem)] lg:h-[calc(100dvh-7rem)] min-h-96">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch min-w-0 h-[calc(100dvh-8.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-96">
         {/* Pane 1: Conversation Thread List */}
         <Card
           className={`lg:col-span-4 xl:col-span-3 bg-surface border border-outline-variant/80 shadow-sm flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden lg:flex' : 'flex'
