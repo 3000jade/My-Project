@@ -960,7 +960,7 @@ export default function UnifiedInquiryFormModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-3xl bg-surface border border-outline text-on-surface rounded-2xl shadow-2xl p-0 overflow-hidden flex flex-col max-h-[90vh]">
+      <DialogContent className="w-full max-w-3xl bg-surface border border-outline text-on-surface rounded-xl shadow-lg p-0 overflow-hidden flex flex-col max-h-[90vh]">
         <DialogHeader className="px-6 py-4 border-b border-outline bg-background space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="size-9 rounded-xl bg-teal-100 text-primary flex items-center justify-center shrink-0">

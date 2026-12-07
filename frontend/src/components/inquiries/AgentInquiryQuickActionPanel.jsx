@@ -250,17 +250,17 @@ export default function AgentInquiryQuickActionPanel({
       {/* Quick Action Tabs */}
       <div className="flex flex-col gap-3">
         <Tabs value={activeAction} onValueChange={setActiveAction} className="w-full">
-          <TabsList className="grid w-full grid-cols-4 h-auto p-1 bg-background border border-outline">
-            <TabsTrigger value="details" className="min-h-9 px-1.5 text-xs font-semibold">
+          <TabsList className="grid w-full grid-cols-4 h-auto p-1 rounded-xl bg-background border border-outline">
+            <TabsTrigger value="details" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
               Details
             </TabsTrigger>
-            <TabsTrigger value="form" className="min-h-9 px-1.5 text-xs font-semibold">
+            <TabsTrigger value="form" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
               Forms
             </TabsTrigger>
-            <TabsTrigger value="schedule" className="min-h-9 px-1.5 text-xs font-semibold">
+            <TabsTrigger value="schedule" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
               Schedule
             </TabsTrigger>
-            <TabsTrigger value="suggest" className="min-h-9 px-1.5 text-xs font-semibold">
+            <TabsTrigger value="suggest" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
               Suggest{selectedCount > 0 ? ` (${selectedCount})` : ''}
             </TabsTrigger>
           </TabsList>

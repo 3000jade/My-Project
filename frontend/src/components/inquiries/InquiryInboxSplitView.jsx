@@ -638,7 +638,7 @@ export default function InquiryInboxSplitView({
           )}
           <div
             data-lenis-prevent="true"
-            className="flex flex-col divide-y divide-outline/60 bg-surface flex-1 min-h-0 overflow-y-auto custom-scrollbar"
+            className="p-2 flex flex-col gap-1 bg-surface flex-1 min-h-0 overflow-y-auto custom-scrollbar"
           >
             {items.length === 0 ? (
               <Empty className="p-6">
@@ -685,7 +685,7 @@ export default function InquiryInboxSplitView({
                   type="button"
                   variant="ghost"
                   onClick={() => handleSelectThread(item)}
-                  className={`relative overflow-hidden w-full shrink-0 h-auto text-left px-4 py-3.5 rounded-none normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
+                  className={`relative overflow-hidden w-full shrink-0 h-auto text-left px-3.5 py-3 rounded-xl normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
                     } ${reassignedNotice
                       ? 'bg-slate-100/90'
                       : isSelected
@@ -800,7 +800,7 @@ export default function InquiryInboxSplitView({
               variant="outline"
               size="sm"
               onClick={() => setMobileShowChat(false)}
-              className="min-h-11 px-3"
+              className="min-h-11 px-3 rounded-xl"
             >
               <ArrowLeft data-icon="inline-start" />
               <span>All Conversations</span>
@@ -811,7 +811,7 @@ export default function InquiryInboxSplitView({
                 variant="outline"
                 size="sm"
                 onClick={handleToggleInspector}
-                className="min-h-11 px-3 gap-1.5"
+                className="min-h-11 px-3 gap-1.5 rounded-xl"
               >
                 <PanelRightOpen className="size-4" aria-hidden="true" />
                 <span>Details</span>
@@ -864,7 +864,7 @@ export default function InquiryInboxSplitView({
                 onClick={() => setInspectorOpen(false)}
                 data-testid="close-inspector-btn"
                 aria-label="Close details panel"
-                className="min-h-11 min-w-11 text-on-surface-variant hover:text-on-surface"
+                className="min-h-11 min-w-11 rounded-full text-on-surface-variant hover:text-on-surface"
               >
                 <X className="size-4" aria-hidden="true" />
               </Button>

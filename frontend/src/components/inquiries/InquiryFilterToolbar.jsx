@@ -134,14 +134,14 @@ export default function InquiryFilterToolbar({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-10 gap-1.5 normal-case tracking-normal font-medium"
+                      className="h-10 rounded-xl gap-1.5 normal-case tracking-normal font-medium"
                     />
                   }
                 >
                   <SlidersHorizontal className="size-3.5" />
                   <span>Filters</span>
                   {activeCount > 0 && (
-                    <Badge variant="primary" className="px-1.5 py-0 text-[10px] tabular-nums">
+                    <Badge variant="primary" className="px-1.5 py-0 text-xs tabular-nums">
                       {activeCount}
                     </Badge>
                   )}
@@ -170,7 +170,7 @@ export default function InquiryFilterToolbar({
 
                     {filters.map((filter, idx) => (
                       <div key={idx} className="flex flex-col gap-1.5">
-                        <Label className="text-[11px] font-semibold text-on-surface-variant">
+                        <Label className="text-xs font-semibold text-on-surface-variant">
                           {filter.label || filter.placeholder || `Filter ${idx + 1}`}
                         </Label>
                         <Select value={filter.value} onValueChange={filter.onChange}>
@@ -198,7 +198,7 @@ export default function InquiryFilterToolbar({
               <Select value={sortBy} onValueChange={onSortChange}>
                 <SelectTrigger
                   aria-label="Sort inquiries"
-                  className="h-10 min-w-[140px] rounded-lg border border-outline bg-surface px-3 text-xs font-medium"
+                  className="h-10 min-w-36 rounded-xl border border-outline bg-surface px-3 text-xs font-medium"
                 >
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>

@@ -57,7 +57,14 @@ import {
   DialogTitle,
 } from '../ui/dialog';
 import { Label } from '../ui/label';
-import { NativeSelect, NativeSelectOption } from '../ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
 import { getInquiryTypeMeta } from '@/utils/appointmentHelpers';
 import {
   MessageScrollerProvider,
@@ -643,7 +650,7 @@ export default function InquiryConversationPanel({
                     disabled={invitingBroker}
                     onClick={() => onInviteBroker(inquiry.id)}
                     data-testid="invite-broker-btn"
-                    className="min-h-11 sm:min-h-10 px-3 bg-surface border-outline text-on-surface hover:border-primary hover:text-primary font-semibold gap-1.5"
+                    className="min-h-11 sm:min-h-10 px-3 rounded-xl bg-surface border-outline text-on-surface hover:border-primary hover:text-primary font-semibold gap-1.5"
                   >
                     <UserPlus className="size-3.5" aria-hidden="true" />
                     <span>{invitingBroker ? 'Inviting...' : 'Invite Broker'}</span>
@@ -658,7 +665,7 @@ export default function InquiryConversationPanel({
                     disabled={joiningBroker}
                     onClick={() => onJoinBroker(inquiry.id)}
                     data-testid="join-broker-btn"
-                    className="min-h-11 sm:min-h-10 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5"
+                    className="min-h-11 sm:min-h-10 px-3 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5"
                   >
                     <UserPlus className="size-3.5" aria-hidden="true" />
                     <span>{joiningBroker ? 'Joining...' : 'Join Chat'}</span>
@@ -712,7 +719,7 @@ export default function InquiryConversationPanel({
                     : onConnectSession(inquiry.id)
                 }
                 data-testid="connect-session-btn"
-                className="min-h-11 sm:min-h-10 px-3 bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
+                className="min-h-11 sm:min-h-10 px-3 rounded-xl bg-primary hover:bg-primary/90 text-white font-semibold gap-1.5 shrink-0"
               >
                 <PlugZap className="size-3.5" />
                 <span>
@@ -734,7 +741,7 @@ export default function InquiryConversationPanel({
               onClick={onToggleInspector}
               data-testid="toggle-inspector-btn"
               aria-label={inspectorOpen ? 'Hide inquiry details' : 'Show inquiry details'}
-              className="hidden lg:inline-flex min-h-10 px-2.5 gap-1.5 shrink-0"
+              className="hidden lg:inline-flex min-h-10 px-3 gap-1.5 rounded-xl shrink-0"
             >
               {inspectorOpen ? (
                 <PanelRightClose className="size-4" aria-hidden="true" />
@@ -1345,7 +1352,7 @@ export default function InquiryConversationPanel({
               disabled={isComposerLocked}
               onClick={() => fileInputRef.current?.click()}
               aria-label="Attach photo or file"
-              className="size-11 shrink-0"
+              className="size-11 rounded-full shrink-0"
             >
               <Paperclip className="size-4" />
             </Button>
@@ -1358,7 +1365,7 @@ export default function InquiryConversationPanel({
                 onClick={() => setQuickResponseOpen(true)}
                 aria-label="Quick Message"
                 title="Quick Message"
-                className="size-11 shrink-0"
+                className="size-11 rounded-full shrink-0"
               >
                 <MessageSquareText className="size-4 text-primary" />
               </Button>
@@ -1389,12 +1396,12 @@ export default function InquiryConversationPanel({
                   }
                 }
               }}
-              className="flex-1 h-11"
+              className="flex-1 h-11 rounded-xl"
             />
             <Button
               type="submit"
               disabled={sendingReply || !canSend}
-              className="h-11 px-5 shrink-0"
+              className="h-11 px-5 rounded-xl shrink-0"
             >
               <Send data-icon="inline-start" />
               <span>{sendingReply ? 'Sending...' : 'Send'}</span>
@@ -1438,7 +1445,7 @@ export default function InquiryConversationPanel({
 
       {viewerRole !== 'client' && (
         <Dialog open={quickResponseOpen} onOpenChange={setQuickResponseOpen}>
-          <DialogContent className="w-full max-w-lg bg-surface border border-outline text-on-surface rounded-2xl shadow-lg p-0 overflow-hidden flex flex-col max-h-[85vh]">
+          <DialogContent className="w-full max-w-lg bg-surface border border-outline text-on-surface rounded-xl shadow-lg p-0 overflow-hidden flex flex-col max-h-[85vh]">
             <DialogHeader className="px-6 py-4 border-b border-outline bg-background space-y-1">
               <div className="flex items-center gap-2.5">
                 <div className="size-9 rounded-xl bg-teal-100 text-primary flex items-center justify-center shrink-0">
@@ -1460,18 +1467,27 @@ export default function InquiryConversationPanel({
                 <Label htmlFor="quick-response-category-modal" className="text-sm font-medium">
                   Category
                 </Label>
-                <NativeSelect
-                  id="quick-response-category-modal"
+                <Select
                   value={quickResponseCategory}
-                  onChange={(e) => setQuickResponseCategory(e.target.value)}
-                  className="w-full h-10 text-sm"
+                  onValueChange={setQuickResponseCategory}
                 >
-                  {Object.entries(STAFF_QUICK_RESPONSES).map(([key, cfg]) => (
-                    <NativeSelectOption key={key} value={key}>
-                      {cfg.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                  <SelectTrigger
+                    id="quick-response-category-modal"
+                    aria-label="Category"
+                    className="w-full h-10 rounded-lg text-sm"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {Object.entries(STAFF_QUICK_RESPONSES).map(([key, cfg]) => (
+                        <SelectItem key={key} value={key}>
+                          {cfg.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex flex-col gap-2">

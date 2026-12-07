@@ -185,7 +185,7 @@ export default function InquiryOverviewShell({
                 <TabsTrigger
                   key={tab.value}
                   value={tab.value}
-                  className="min-h-10 px-1 pb-2.5 pt-1 text-xs font-semibold rounded-none bg-transparent shadow-none border-b-2 border-transparent text-on-surface-variant hover:text-on-surface data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-primary data-[state=active]:text-primary"
+                  className="relative min-h-10 px-2.5 pb-2.5 pt-1 text-xs font-semibold rounded-t-lg bg-transparent shadow-none text-on-surface-variant hover:text-on-surface data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-primary after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full data-[state=active]:after:bg-primary"
                 >
                   {tab.label}
                 </TabsTrigger>
