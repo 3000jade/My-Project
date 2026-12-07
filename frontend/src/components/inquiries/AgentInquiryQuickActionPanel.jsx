@@ -21,14 +21,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { PropertyPickerModal } from '@/components/appointments/VisualAssignmentPickers';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { propertyService } from '@/services/propertyService';
 import {
   CLIENT_RECORDS_UPDATED_EVENT,
@@ -41,13 +34,6 @@ import {
 import AgentInquiryFormModal from './AgentInquiryFormModal';
 import QuickActionListingTab from './QuickActionListingTab';
 import QuickActionScheduleTab from './QuickActionScheduleTab';
-
-const QUICK_ACTION_ICONS = {
-  details: ClipboardList,
-  form: FileText,
-  schedule: CalendarPlus,
-  suggest: Search,
-};
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -67,7 +53,6 @@ export default function AgentInquiryQuickActionPanel({
   const [activeAction, setActiveAction] = useState('details');
   const [activeFormModal, setActiveFormModal] = useState(null);
   const [suggestPickerOpen, setSuggestPickerOpen] = useState(false);
-  const ActiveActionIcon = QUICK_ACTION_ICONS[activeAction] || ClipboardList;
   const [catalog, setCatalog] = useState([]);
   const [selectedCount, setSelectedCount] = useState(
     () => loadInquirySuggestions(inquiry?.id).length
@@ -262,55 +247,24 @@ export default function AgentInquiryQuickActionPanel({
         )}
       </div>
 
-      {/* Quick Action Dropdown */}
+      {/* Quick Action Tabs */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-            Quick Action
-          </span>
-          <Select value={activeAction} onValueChange={setActiveAction}>
-            <SelectTrigger
-              aria-label="Select quick action"
-              className="min-h-10 w-full bg-surface text-on-surface border-outline hover:border-primary/50 text-sm font-medium"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <ActiveActionIcon className="size-4 text-primary shrink-0" />
-                <SelectValue />
-              </span>
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectGroup>
-                <SelectItem value="details">
-                  <span className="flex items-center gap-2">
-                    <ClipboardList className="size-4 text-primary shrink-0" />
-                    <span>Client Inquiry Details</span>
-                  </span>
-                </SelectItem>
-                <SelectItem value="form">
-                  <span className="flex items-center gap-2">
-                    <FileText className="size-4 text-primary shrink-0" />
-                    <span>Inquiry Form</span>
-                  </span>
-                </SelectItem>
-                <SelectItem value="schedule">
-                  <span className="flex items-center gap-2">
-                    <CalendarPlus className="size-4 text-primary shrink-0" />
-                    <span>Appointment Scheduling</span>
-                  </span>
-                </SelectItem>
-                <SelectItem value="suggest">
-                  <span className="flex items-center gap-2">
-                    <Search className="size-4 text-primary shrink-0" />
-                    <span className="tabular-nums">
-                      Suggest Properties
-                      {selectedCount > 0 ? ` (${selectedCount}/${MAX_SUGGESTED_PROPERTIES})` : ''}
-                    </span>
-                  </span>
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
+        <Tabs value={activeAction} onValueChange={setActiveAction} className="w-full">
+          <TabsList className="grid w-full grid-cols-4 h-auto p-1 bg-background border border-outline">
+            <TabsTrigger value="details" className="min-h-9 px-1.5 text-xs font-semibold">
+              Details
+            </TabsTrigger>
+            <TabsTrigger value="form" className="min-h-9 px-1.5 text-xs font-semibold">
+              Forms
+            </TabsTrigger>
+            <TabsTrigger value="schedule" className="min-h-9 px-1.5 text-xs font-semibold">
+              Schedule
+            </TabsTrigger>
+            <TabsTrigger value="suggest" className="min-h-9 px-1.5 text-xs font-semibold">
+              Suggest{selectedCount > 0 ? ` (${selectedCount})` : ''}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <div className="border-t border-outline pt-3 flex flex-col gap-3 flex-1 min-h-0">
           {activeAction === 'details' && (

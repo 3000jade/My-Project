@@ -477,12 +477,9 @@ export default function AgentInquiries() {
           placeholder: 'All Statuses',
           options: [
             { label: 'All Statuses', value: 'ALL' },
-            { label: 'Awaiting Response', value: 'AWAITING_RESPONSE' },
-            { label: 'In Progress', value: 'IN_PROGRESS' },
             { label: 'Scheduled', value: 'SCHEDULED' },
             { label: 'Reserved', value: 'RESERVED' },
             { label: 'Closed', value: 'CLOSED' },
-            { label: 'Reopened', value: 'REOPENED' },
           ],
         },
       ]}
