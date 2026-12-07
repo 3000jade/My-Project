@@ -195,7 +195,29 @@ export default function InquiryOverviewShell({
         {viewMode === 'table' && filterToolbarEl}
 
         {loading ? (
-          <TableSkeleton rows={5} />
+          viewMode === 'split' ? (
+            <div
+              data-testid="split-inbox-skeleton"
+              className="grid grid-cols-1 lg:grid-cols-12 h-[calc(100dvh-10.5rem)] min-h-96 rounded-xl border border-outline bg-surface overflow-hidden lg:divide-x lg:divide-outline animate-pulse motion-reduce:animate-none"
+            >
+              <div className="lg:col-span-4 xl:col-span-3 p-4 flex flex-col gap-3">
+                <div className="h-9 rounded-lg bg-slate-200/70" />
+                <div className="h-16 rounded-lg bg-slate-200/60" />
+                <div className="h-16 rounded-lg bg-slate-200/60" />
+                <div className="h-16 rounded-lg bg-slate-200/60" />
+              </div>
+              <div className="hidden lg:flex lg:col-span-5 xl:col-span-6 p-4 flex-col justify-between">
+                <div className="h-10 rounded-lg bg-slate-200/70" />
+                <div className="h-12 rounded-lg bg-slate-200/60" />
+              </div>
+              <div className="hidden lg:flex lg:col-span-3 p-4 flex-col gap-3">
+                <div className="h-24 rounded-lg bg-slate-200/60" />
+                <div className="h-10 rounded-lg bg-slate-200/70" />
+              </div>
+            </div>
+          ) : (
+            <TableSkeleton rows={5} />
+          )
         ) : viewMode === 'split' ? (
           <InquiryInboxSplitView
             items={items}
