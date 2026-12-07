@@ -188,7 +188,7 @@ export default function AgentInquiryQuickActionPanel({
       data-testid="agent-inquiry-quick-action-panel"
     >
       {/* Full Client Details at Top */}
-      <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-2.5">
+      <div className="pb-3 border-b border-outline flex flex-col gap-2.5">
         <div className="flex items-center gap-3">
           <Avatar size="lg">
             <AvatarFallback className="bg-teal-100 text-primary font-semibold">

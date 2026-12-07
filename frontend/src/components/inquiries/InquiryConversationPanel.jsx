@@ -247,6 +247,7 @@ export default function InquiryConversationPanel({
   invitingBroker = false,
   onJoinBroker,
   joiningBroker = false,
+  embedded = false,
 }) {
   const [replyText, setReplyText] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState([]);
@@ -412,8 +413,13 @@ export default function InquiryConversationPanel({
     }
   };
 
+  const OuterContainer = embedded ? 'div' : Card;
+  const outerClassName = embedded
+    ? 'bg-surface flex flex-col overflow-hidden h-full'
+    : 'bg-surface border border-outline shadow-xs flex flex-col overflow-hidden h-full';
+
   return (
-    <Card className="bg-surface border border-outline shadow-xs flex flex-col overflow-hidden h-full">
+    <OuterContainer className={outerClassName}>
       {/* Live Session / Assigned Agent Info Bar */}
       {viewerRole === 'client' ? (
         <div
@@ -1471,6 +1477,6 @@ export default function InquiryConversationPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </OuterContainer>
   );
 }

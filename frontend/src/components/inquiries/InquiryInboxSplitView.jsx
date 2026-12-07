@@ -604,10 +604,13 @@ export default function InquiryInboxSplitView({
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch min-w-0 h-[calc(100dvh-8.5rem)] lg:h-[calc(100dvh-8.5rem)] min-h-96">
+      <div
+        data-testid="inquiry-split-shell"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-8.5rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden lg:divide-x lg:divide-outline"
+      >
         {/* Pane 1: Conversation Thread List */}
-        <Card
-          className={`lg:col-span-4 xl:col-span-3 bg-surface border border-outline-variant/80 shadow-sm flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden lg:flex' : 'flex'
+        <div
+          className={`lg:col-span-4 xl:col-span-3 bg-surface flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden lg:flex' : 'flex'
             }`}
         >
           <div className="px-4 py-3 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
@@ -626,9 +629,9 @@ export default function InquiryInboxSplitView({
               {filterToolbar}
             </div>
           )}
-          <CardContent
+          <div
             data-lenis-prevent="true"
-            className="p-3 sm:p-3 flex flex-col gap-2 bg-background/60 flex-1 min-h-0 overflow-y-scroll custom-scrollbar"
+            className="flex flex-col divide-y divide-outline/60 bg-surface flex-1 min-h-0 overflow-y-auto custom-scrollbar"
           >
             {items.length === 0 ? (
               <Empty className="p-6">
@@ -675,14 +678,14 @@ export default function InquiryInboxSplitView({
                   type="button"
                   variant="ghost"
                   onClick={() => handleSelectThread(item)}
-                  className={`w-full shrink-0 h-auto text-left px-4 py-3.5 rounded-xl border border-r-2 border-b-2 normal-case tracking-normal font-normal whitespace-normal transition-all duration-500 min-h-11 flex items-start justify-start gap-3 shadow-sm hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
+                  className={`w-full shrink-0 h-auto text-left px-4 py-3 rounded-none normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
                     } ${reassignedNotice
-                      ? 'bg-slate-100/90 border-slate-300 border-r-slate-300 border-b-slate-300'
+                      ? 'bg-slate-100/90'
                       : isSelected
-                        ? 'bg-teal-50/70 border-primary/40 border-r-primary/35 border-b-primary/35 hover:bg-teal-50/80'
+                        ? 'bg-teal-50/70 hover:bg-teal-50/80'
                         : threadSessionStatus === 'waiting' && viewerRole !== 'client'
-                          ? 'bg-amber-50/35 border-amber-200 border-r-amber-300/80 border-b-amber-300/80 hover:bg-amber-50/60'
-                          : 'bg-surface border-outline border-r-slate-200/90 border-b-slate-200/90 hover:bg-surface'
+                          ? 'bg-amber-50/35 hover:bg-amber-50/60'
+                          : 'bg-surface hover:bg-background/70'
                     }`}
                 >
                   <Avatar size={viewerRole === 'client' ? 'lg' : 'default'} className="mt-0.5 shrink-0">
@@ -738,7 +741,7 @@ export default function InquiryInboxSplitView({
               );
             })}
             {remainingCount > 0 && (
-              <div className="pt-1 shrink-0">
+              <div className="p-3 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
@@ -750,8 +753,8 @@ export default function InquiryInboxSplitView({
                 </Button>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
         {/* Pane 2: Active Chat Thread */}
         <div
@@ -802,6 +805,7 @@ export default function InquiryInboxSplitView({
             inspectorOpen={inspectorOpen}
             onToggleInspector={handleToggleInspector}
             hideHeader
+            embedded
             reassignedNotice={
               selectedInquiry ? reassignedByInquiryId[String(selectedInquiry.id)] || null : null
             }
@@ -814,7 +818,7 @@ export default function InquiryInboxSplitView({
 
         {/* Pane 3: Desktop Collapsible Context Inspector */}
         {inspectorOpen && selectedInquiry && (
-          <Card className="hidden lg:flex lg:col-span-3 bg-surface border border-outline-variant/80 shadow-sm flex-col overflow-hidden min-w-0 h-full">
+          <div className="hidden lg:flex lg:col-span-3 bg-surface flex-col overflow-hidden min-w-0 h-full">
             <div className="px-4 py-3 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
                 {viewerRole === 'agent' || viewerRole === 'broker'
@@ -833,10 +837,10 @@ export default function InquiryInboxSplitView({
                 <X className="size-4" aria-hidden="true" />
               </Button>
             </div>
-            <CardContent className="p-3 sm:p-3 flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar">
+            <div className="p-4 flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar">
               {renderInspectorContent(selectedInquiry)}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         )}
       </div>
 
