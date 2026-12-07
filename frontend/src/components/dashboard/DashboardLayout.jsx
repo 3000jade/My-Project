@@ -116,7 +116,7 @@ function DashboardLayoutContent({ role, title }) {
           onMenuClick={toggleSidebar}
         />
 
-        <main className="flex-1 p-4 sm:p-6 w-full space-y-4 sm:space-y-6">
+        <main className="flex-1 flex flex-col gap-6 p-4 md:p-6 lg:p-8 w-full min-w-0">
           {incomingLiveChat && (
             <div
               role="status"

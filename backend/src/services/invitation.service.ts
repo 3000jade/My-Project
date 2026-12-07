@@ -16,6 +16,7 @@ export interface AgentInvitation {
   status: 'pending' | 'used' | 'revoked' | 'expired';
   expires_at: string;
   invited_by?: string;
+  broker_id?: string;
   brokerage_id?: string;
   team_id?: string | null;
   can_create_listings?: boolean;
@@ -65,8 +66,12 @@ export class InvitationService {
   /**
    * Helper to derive full invitation URL
    */
-  public static getInviteUrl(token: string): string {
+  public static getInviteUrl(token: string, role?: string, email?: string): string {
     const origin = Array.isArray(config.clientOrigin) ? config.clientOrigin[0] : config.clientOrigin;
+    if (String(role || '').toLowerCase() === 'client') {
+      const emailParam = email ? `?email=${encodeURIComponent(email)}` : '';
+      return `${origin}/register${emailParam}`;
+    }
     return `${origin}/register/agent?token=${token}`;
   }
 
@@ -126,6 +131,7 @@ export class InvitationService {
       status: 'pending',
       expires_at: expiresAt.toISOString(),
       invited_by: safeInvitedBy || undefined,
+      broker_id: safeInvitedBy || undefined,
       brokerage_id: brokerageId,
       team_id: teamId,
       can_create_listings: canCreateListings,
@@ -196,7 +202,7 @@ export class InvitationService {
     }
 
     // Dispatch invitation email via GmailService
-    const inviteUrl = this.getInviteUrl(token);
+    const inviteUrl = this.getInviteUrl(token, role, normalizedEmail);
     try {
       const emailResult = await GmailService.sendAgentInvitationEmail({
         to: normalizedEmail,
@@ -230,15 +236,21 @@ export class InvitationService {
   /**
    * List all agent invitations with optional status filtering
    */
-  public static async listInvitations(statusFilter?: string): Promise<AgentInvitation[]> {
+  public static async listInvitations(statusFilter?: string, brokerId?: string): Promise<AgentInvitation[]> {
     let list: AgentInvitation[] = [];
 
     if (isSupabaseConfigured) {
       try {
-        let { data, error } = await supabaseAdmin
+        let query = supabaseAdmin
           .from('agent_invitations')
-          .select('id, email, status, delivery_status, expires_at, invited_by, full_name, phone, role, broker_agency, message, created_at, updated_at')
+          .select('id, email, status, delivery_status, expires_at, invited_by, broker_id, full_name, phone, role, broker_agency, message, created_at, updated_at')
           .order('created_at', { ascending: false });
+
+        if (brokerId) {
+          query = query.or(`broker_id.eq.${brokerId},invited_by.eq.${brokerId}`);
+        }
+
+        let { data, error } = await query;
 
         if (error && (error.message?.includes('delivery_status') || error.code === '42703')) {
           const fallback = await supabaseAdmin
@@ -281,6 +293,10 @@ export class InvitationService {
       });
     }
     list.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+    if (brokerId) {
+      list = list.filter((i: any) => (i.broker_id || i.invited_by) === brokerId);
+    }
 
     if (statusFilter && statusFilter.toUpperCase() !== 'ALL') {
       const target = statusFilter.toLowerCase();
@@ -471,7 +487,7 @@ export class InvitationService {
       }
     }
 
-    const inviteUrl = this.getInviteUrl(inv.token);
+    const inviteUrl = this.getInviteUrl(inv.token, inv.role, inv.email);
     try {
       const emailResult = await GmailService.sendAgentInvitationEmail({
         to: inv.email,

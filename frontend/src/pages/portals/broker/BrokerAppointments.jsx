@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
-import { toast } from 'sonner';
+import { Toaster, useToast } from '@/components/ui/toast';
 import { useDashboardHeaderTitle } from '@/components/dashboard/DashboardLayout';
 import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
 import { Card, CardContent } from '@/components/ui/card';
@@ -16,9 +16,11 @@ import AppointmentsPanel from '@/components/appointments/AppointmentsPanel';
 import AvailabilitySchedulePanel from '@/components/appointments/AvailabilitySchedulePanel';
 import { appointmentService } from '@/services/appointmentService';
 import { agentService } from '@/services/agentService';
+import { useStaffInquiryTyping } from '@/hooks/useStaffInquiryTyping';
 
 export default function BrokerAppointments() {
   useDashboardHeaderTitle('Appointments');
+  const { toast } = useToast();
 
   const [appointments, setAppointments] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -38,7 +40,11 @@ export default function BrokerAppointments() {
       setAgents(normalizedAgents);
       setSelectedAgentId((prev) => prev || normalizedAgents[0]?.id || '');
     } catch (err) {
-      toast.error(err?.response?.data?.error || err?.message || 'Unable to load appointments.');
+      toast({
+        title: 'Failed to load appointments',
+        description: err?.response?.data?.error || err?.message || 'Unable to load appointments.',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }
@@ -48,10 +54,19 @@ export default function BrokerAppointments() {
     loadData();
   }, [loadData]);
 
+  useStaffInquiryTyping({
+    onStatusChange: (payload) => {
+      if (payload?.appointment || payload?.status === 'scheduled') {
+        loadData();
+      }
+    },
+  });
+
   const selectedAgent = agents.find((a) => String(a.id) === String(selectedAgentId));
 
   return (
     <PageContainer variant="portal">
+      <Toaster />
       <SectionStack gap="6">
         <AppointmentsPanel
           role="broker"

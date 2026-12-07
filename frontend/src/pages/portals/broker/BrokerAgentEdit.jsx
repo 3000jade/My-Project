@@ -1,15 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { 
-  ArrowLeft, Save, AlertCircle, ChevronRight,
-  User, Mail, Phone, Award, Shield, FileText, Upload, Trash2
+  ArrowLeft, Save, AlertCircle,
+  User, Mail, Phone, Award, Shield, FileText, Upload
 } from 'lucide-react';
 import { agentService } from '../../../services/agentService';
-import { Card, CardContent, useToast, Toaster } from '../../../components/ui';
+import { Card, CardHeader, CardTitle, CardContent, useToast, Toaster } from '../../../components/ui';
 import { Button } from '../../../components/ui/button';
+import { Badge } from '../../../components/ui/badge';
+import { Input } from '../../../components/ui/input';
+import { Textarea } from '../../../components/ui/textarea';
+import { Label } from '../../../components/ui/label';
+import { Checkbox } from '../../../components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../../components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
+import {
+  PageContainer,
+  SectionStack,
+  BentoGrid,
+  BentoMain,
+  BentoRail,
+} from '../../../components/ui/layout/LayoutPrimitives';
 import { Alert, AlertDescription } from '../../../components/ui/alert';
 import { PhoneNumberInput } from '../../../components/ui/phone-input';
-import { cn } from '../../../utils/cn';
 
 const SECTIONS = [
   { id: 'personal', title: 'Personal Info', icon: User },
@@ -50,7 +69,6 @@ export default function BrokerAgentEdit() {
     },
     accessTier: 'standard_agent',
     commissionTier: '4.0%',
-    experience_years: 5,
     emergencyContactName: '',
     emergencyContactPhone: '',
     internalNotes: '',
@@ -127,7 +145,6 @@ export default function BrokerAgentEdit() {
         prc_validity: formData.prc_validity,
         dhsud_accreditation_no: formData.dhsud_accreditation_no,
         dhsud_validity: formData.dhsud_validity,
-        experience_years: Number(formData.experience_years || 0),
         date_of_birth: formData.dateOfBirth || null,
         gender: formData.gender || null,
         can_create_listings: Boolean(formData.can_create_listings),
@@ -155,465 +172,518 @@ export default function BrokerAgentEdit() {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-lg border border-[#E2E8F0] p-16 text-center space-y-3 max-w-5xl mx-auto shadow-2xs">
-        <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-[#0F766E] border-t-transparent"></div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-          Loading agent profile details...
-        </p>
-      </div>
+      <PageContainer className="p-4 md:p-6">
+        <Card className="bg-surface border-outline rounded-xl shadow-2xs p-12 text-center space-y-3 max-w-5xl mx-auto">
+          <div className="inline-block animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
+          <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+            Loading agent profile details...
+          </p>
+        </Card>
+      </PageContainer>
     );
   }
 
+  const avatarFallback = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80';
+  const activeSecMeta = SECTIONS.find((s) => s.id === activeSection) || SECTIONS[0];
+
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full" data-testid="broker-agent-edit">
-      <Toaster position="top-right" />
+    <PageContainer className="p-4 md:p-6" data-testid="broker-agent-edit">
+      <SectionStack gap="4">
+        <Toaster position="top-right" />
 
-      <div>
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-2">
-          <div className="flex items-center gap-2">
-            <Button asChild variant="outline" className="h-11 px-4 bg-white border-[#E2E8F0] text-[#1E293B] gap-1.5 normal-case">
-              <Link to={`/broker/agents/${id}`}>
-                <ArrowLeft className="size-4 text-[#64748B]" />
-                <span>Cancel</span>
-              </Link>
-            </Button>
-            <Button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="h-11 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 normal-case"
-            >
-              <Save className="size-4" />
-              <span>{saving ? 'Saving...' : 'Save Changes'}</span>
-            </Button>
-          </div>
-        </div>
-      </div>
+        {/* Hero Identity Card (Matching /broker/agents/:id) */}
+        <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+          <CardContent className="p-4 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <img
+                src={formData.avatar || avatarFallback}
+                alt={formData.name || 'Agent'}
+                className="w-14 h-14 rounded-full object-cover border border-outline shrink-0"
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-bold text-on-surface truncate">
+                    {formData.name || 'Unnamed Agent'}
+                  </h1>
+                  <Badge variant="outline" className="text-xs font-medium">
+                    {formData.role || 'Real Estate Agent'}
+                  </Badge>
+                  {formData.prc_license_no && (
+                    <Badge className="bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-50 text-xs font-sans tabular-nums">
+                      PRC {formData.prc_license_no}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-on-surface-variant">
+                  {formData.email && (
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Mail className="size-3.5 text-primary shrink-0" />
+                      <span className="truncate">{formData.email}</span>
+                    </span>
+                  )}
+                  {formData.phone && (
+                    <span className="inline-flex items-center gap-1.5 font-sans tabular-nums">
+                      <Phone className="size-3.5 text-primary shrink-0" />
+                      <span>{formData.phone}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-      {/* Main 2-Column Edit Grid (Screen 4) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-        
-        {/* Left Section Navigation (Responsive: Horizontal scroll on mobile, Vertical list on desktop) */}
-        <Card data-testid="broker-card" className="md:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-[#E2E8F0] dark:border-slate-800 shadow-xs">
-          <CardContent className="p-2 sm:p-3">
-          <div className="flex md:flex-col items-center md:items-stretch gap-1.5 overflow-x-auto md:overflow-x-visible scrollbar-none whitespace-nowrap md:whitespace-normal">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button asChild variant="outline" className="h-9 px-3 bg-surface border-outline text-on-surface gap-2 normal-case text-xs">
+                <Link to={`/broker/agents/${id}`}>
+                  <ArrowLeft className="size-4 text-on-surface-variant" />
+                  <span>Cancel</span>
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="h-9 px-4 bg-primary hover:bg-primary-hover text-white gap-2 normal-case text-xs"
+              >
+                <Save className="size-4" />
+                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Segmented Pill Tabs */}
+        <Tabs value={activeSection} onValueChange={setActiveSection} className="w-full">
+          <TabsList className="w-full sm:w-auto justify-start bg-surface-variant p-1 rounded-lg overflow-x-auto">
             {SECTIONS.map((sec) => {
               const Icon = sec.icon;
-              const isSelected = activeSection === sec.id;
-
               return (
-                <button
-                  key={sec.id}
-                  type="button"
-                  onClick={() => setActiveSection(sec.id)}
-                  className={cn(
-                    "flex items-center gap-2 sm:gap-3 px-3 py-2 md:py-2.5 rounded-md text-xs font-semibold text-left transition-colors cursor-pointer shrink-0 md:shrink md:w-full",
-                    isSelected
-                      ? "bg-[#0F766E] text-white shadow-2xs font-bold"
-                      : "text-[#64748B] hover:text-[#1E293B] hover:bg-slate-50"
-                  )}
-                >
-                  <Icon className={cn("w-4 h-4 shrink-0", isSelected ? "text-white" : "text-[#64748B]")} />
+                <TabsTrigger key={sec.id} value={sec.id} className="gap-2 normal-case tracking-normal text-xs shrink-0">
+                  <Icon className="size-3.5" />
                   <span>{sec.title}</span>
-                </button>
+                </TabsTrigger>
               );
             })}
-          </div>
-          </CardContent>
-        </Card>
+          </TabsList>
+        </Tabs>
 
-        {/* Right Section Content Card (8-Cols on Desktop) */}
-        <Card data-testid="broker-card" className="md:col-span-8 min-w-0 bg-white dark:bg-slate-900 rounded-xl border border-[#E2E8F0] dark:border-slate-800 shadow-xs">
-          <CardContent className="p-6 flex flex-col gap-6">
-          {error && (
-            <Alert variant="destructive" className="flex items-center gap-2 text-xs">
-              <AlertCircle className="size-4 shrink-0" />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          {/* SECTION 1: Personal Information (Screen 4) */}
-          {activeSection === 'personal' && (
-            <div className="space-y-5">
-              <div className="pb-3 border-b border-[#E2E8F0]">
-                <h2 className="text-base font-bold text-[#1E293B]">Personal Information</h2>
-                <p className="text-xs text-[#64748B]">Manage agent identity, photo, and biographical details.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Full Legal Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) => handleChange('name', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Designated Role *
-                  </label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => handleChange('role', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E] cursor-pointer"
+        {/* 4 / 8 Asymmetric BentoGrid (Matching /broker/agents/:id) */}
+        <BentoGrid className="gap-4 lg:gap-6 items-start">
+          {/* Left Rail: Photo & Governance Summary */}
+          <BentoRail className="gap-4">
+            <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+              <CardHeader className="px-4 py-4 border-b border-outline">
+                <CardTitle className="text-sm font-semibold text-on-surface">Profile Photo</CardTitle>
+              </CardHeader>
+              <CardContent className="p-4 flex items-center gap-4">
+                <img
+                  src={formData.avatar || avatarFallback}
+                  alt={formData.name || 'Agent'}
+                  className="w-16 h-16 rounded-full object-cover border border-outline shrink-0"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 px-3 bg-surface border-outline text-on-surface gap-1.5 text-xs normal-case"
                   >
-                    <option value="Real Estate Agent">Real Estate Agent</option>
-                    <option value="Senior Real Estate Agent">Senior Real Estate Agent</option>
-                    <option value="Associate Broker">Associate Broker</option>
-                    <option value="Property Consultant">Property Consultant</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Years of Active Practice
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="60"
-                    value={formData.experience_years}
-                    onChange={(e) => handleChange('experience_years', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                    placeholder="e.g. 5"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Date of Birth (Optional)
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.dateOfBirth || ''}
-                    onChange={(e) => handleChange('dateOfBirth', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Gender (Optional)
-                  </label>
-                  <select
-                    value={formData.gender || ''}
-                    onChange={(e) => handleChange('gender', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E] cursor-pointer"
+                    <Upload className="size-3.5 text-primary" />
+                    <span>Change Photo</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => handleChange('avatar', '')}
+                    className="h-9 px-3 text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-xs normal-case"
                   >
-                    <option value="">Not specified</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Prefer not to say">Prefer not to say</option>
-                  </select>
+                    Remove
+                  </Button>
                 </div>
-              </div>
+              </CardContent>
+            </Card>
 
-              {/* Profile Photo Controls (Matching Screen 4) */}
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-2">
-                  Profile Photo
-                </label>
-                <div className="flex items-center gap-4">
-                  <img
-                    src={formData.avatar || 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80'}
-                    alt={formData.name}
-                    className="w-16 h-16 rounded-full object-cover border-2 border-[#E2E8F0] shadow-2xs"
-                  />
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#E2E8F0] rounded-lg text-xs font-semibold shadow-2xs cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-[#0F766E]" />
-                      <span>Change Photo</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleChange('avatar', '')}
-                      className="px-3 py-1.5 text-rose-600 hover:text-rose-700 text-xs font-semibold cursor-pointer"
-                    >
-                      Remove
-                    </button>
+            <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+              <CardHeader className="px-4 py-4 border-b border-outline">
+                <CardTitle className="text-sm font-semibold text-on-surface">Governance Summary</CardTitle>
+              </CardHeader>
+              <CardContent className="p-4 space-y-3 text-xs">
+                <div className="p-3 bg-background rounded-lg border border-outline flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant font-medium">Role</span>
+                  <span className="font-semibold text-on-surface text-right">{formData.role || 'Real Estate Agent'}</span>
+                </div>
+                <div className="p-3 bg-background rounded-lg border border-outline flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant font-medium">Access Level</span>
+                  <span className="font-semibold text-on-surface">
+                    {formData.accessTier === 'senior_agent'
+                      ? 'Senior Agent'
+                      : formData.accessTier === 'team_lead'
+                        ? 'Associate Broker'
+                        : 'Agent'}
+                  </span>
+                </div>
+                <div className="p-3 bg-background rounded-lg border border-outline flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant font-medium">PRC License</span>
+                  <span className="font-sans tabular-nums font-semibold text-on-surface">
+                    {formData.prc_license_no || 'Not provided'}
+                  </span>
+                </div>
+                <div className="p-3 bg-background rounded-lg border border-outline flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant font-medium">Listings Access</span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant={formData.can_create_listings ? 'default' : 'secondary'} className="text-xs">
+                      {formData.can_create_listings ? 'Can Create' : 'View Only'}
+                    </Badge>
                   </div>
                 </div>
-              </div>
+              </CardContent>
+            </Card>
+          </BentoRail>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                  Professional Bio
-                </label>
-                <textarea
-                  rows={3}
-                  value={formData.bio}
-                  onChange={(e) => handleChange('bio', e.target.value)}
-                  className="w-full p-3 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* SECTION 2: Contact Information */}
-          {activeSection === 'contact' && (
-            <div className="space-y-5">
-              <div className="pb-3 border-b border-[#E2E8F0]">
-                <h2 className="text-base font-bold text-[#1E293B]">Contact Information</h2>
-                <p className="text-xs text-[#64748B]">Primary communication details and territory location.</p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                  Email Address *
-                </label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => handleChange('email', e.target.value)}
-                  className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                  Mobile Number *
-                </label>
-                <PhoneNumberInput
-                  value={formData.phone}
-                  onChange={(val) => handleChange('phone', val)}
-                  inputClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
-                  selectClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                  Office Location / Territory
-                </label>
-                <input
-                  type="text"
-                  value={formData.location}
-                  onChange={(e) => handleChange('location', e.target.value)}
-                  className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* SECTION 3: Professional Licenses */}
-          {activeSection === 'licenses' && (
-            <div className="space-y-5">
-              <div className="pb-3 border-b border-[#E2E8F0]">
-                <h2 className="text-base font-bold text-[#1E293B]">Professional Licenses</h2>
-                <p className="text-xs text-[#64748B]">PRC and DHSUD regulatory licensing accreditation data.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    PRC License Number
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.prc_license_no}
-                    onChange={(e) => handleChange('prc_license_no', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs font-mono text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    PRC Expiration Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.prc_validity}
-                    onChange={(e) => handleChange('prc_validity', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    DHSUD Accreditation Number
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.dhsud_accreditation_no}
-                    onChange={(e) => handleChange('dhsud_accreditation_no', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs font-mono text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    DHSUD Expiration Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.dhsud_validity}
-                    onChange={(e) => handleChange('dhsud_validity', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* SECTION 4: Role & Access */}
-          {activeSection === 'access' && (
-            <div className="space-y-5">
-              <div className="pb-3 border-b border-[#E2E8F0]">
-                <h2 className="text-base font-bold text-[#1E293B]">Role & Access Permissions</h2>
-                <p className="text-xs text-[#64748B]">Configure listing creation privileges, access tier, and commission split.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Level
-                  </label>
-                  <select
-                    value={formData.accessTier || 'standard_agent'}
-                    onChange={(e) => handleChange('accessTier', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs font-medium text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  >
-                    <option value="standard_agent">Agent</option>
-                    <option value="senior_agent">Senior Agent</option>
-                    <option value="team_lead">Associate Broker</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] space-y-3">
-                <p className="text-xs font-bold text-[#1E293B]">
-                  Listing Permissions
+          {/* Right Main Form Card */}
+          <BentoMain>
+            <Card data-testid="broker-card" className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+              <CardHeader className="px-4 py-4 md:px-6 border-b border-outline">
+                <CardTitle className="text-base font-semibold text-on-surface">{activeSecMeta.title}</CardTitle>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {activeSection === 'personal' && 'Manage agent identity and biographical details.'}
+                  {activeSection === 'contact' && 'Primary communication details and territory location.'}
+                  {activeSection === 'licenses' && 'PRC and DHSUD regulatory licensing accreditation data.'}
+                  {activeSection === 'access' && 'Configure listing creation privileges and access level.'}
+                  {activeSection === 'additional' && 'Emergency contact person and internal brokerage administrative notes.'}
                 </p>
-                <div className="flex flex-wrap items-center gap-6">
-                  <label className="flex items-center gap-2 text-xs text-[#1E293B] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formData.can_create_listings)}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setFormData((prev) => ({
-                          ...prev,
-                          can_create_listings: checked,
-                          permission_grants: {
-                            ...(prev.permission_grants || {}),
-                            create_listings: checked,
-                          },
-                        }));
-                      }}
-                      className="w-4 h-4 accent-[#0F766E] cursor-pointer shrink-0"
-                    />
-                    <span>Create listings</span>
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-[#1E293B] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formData.permission_grants?.edit_listings)}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          permission_grants: {
-                            ...(prev.permission_grants || {}),
-                            edit_listings: e.target.checked,
-                          },
-                        }))
-                      }
-                      className="w-4 h-4 accent-[#0F766E] cursor-pointer shrink-0"
-                    />
-                    <span>Edit listings</span>
-                  </label>
+              </CardHeader>
+
+              <CardContent className="p-4 md:p-6 flex flex-col gap-6">
+                {error && (
+                  <Alert variant="destructive" className="flex items-center gap-2 text-xs">
+                    <AlertCircle className="size-4 shrink-0" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+
+                {/* SECTION 1: Personal Information */}
+                {activeSection === 'personal' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-name" className="text-xs font-semibold text-on-surface">
+                          Full Legal Name *
+                        </Label>
+                        <Input
+                          id="agent-name"
+                          type="text"
+                          value={formData.name}
+                          onChange={(e) => handleChange('name', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs text-on-surface"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-role" className="text-xs font-semibold text-on-surface">
+                          Designated Role *
+                        </Label>
+                        <Select value={formData.role} onValueChange={(val) => handleChange('role', val)}>
+                          <SelectTrigger id="agent-role" className="h-9 bg-surface border-outline text-xs text-on-surface">
+                            <SelectValue placeholder="Select role" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Real Estate Agent">Real Estate Agent</SelectItem>
+                            <SelectItem value="Senior Real Estate Agent">Senior Real Estate Agent</SelectItem>
+                            <SelectItem value="Associate Broker">Associate Broker</SelectItem>
+                            <SelectItem value="Property Consultant">Property Consultant</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-dob" className="text-xs font-semibold text-on-surface">
+                          Date of Birth (Optional)
+                        </Label>
+                        <Input
+                          id="agent-dob"
+                          type="date"
+                          value={formData.dateOfBirth || ''}
+                          onChange={(e) => handleChange('dateOfBirth', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs font-sans tabular-nums text-on-surface"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-gender" className="text-xs font-semibold text-on-surface">
+                          Gender (Optional)
+                        </Label>
+                        <Select
+                          value={formData.gender || '__unspecified__'}
+                          onValueChange={(val) => handleChange('gender', val === '__unspecified__' ? '' : val)}
+                        >
+                          <SelectTrigger id="agent-gender" className="h-9 bg-surface border-outline text-xs text-on-surface">
+                            <SelectValue placeholder="Not specified" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__unspecified__">Not specified</SelectItem>
+                            <SelectItem value="Female">Female</SelectItem>
+                            <SelectItem value="Male">Male</SelectItem>
+                            <SelectItem value="Prefer not to say">Prefer not to say</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="agent-bio" className="text-xs font-semibold text-on-surface">
+                        Professional Bio
+                      </Label>
+                      <Textarea
+                        id="agent-bio"
+                        rows={3}
+                        value={formData.bio}
+                        onChange={(e) => handleChange('bio', e.target.value)}
+                        className="bg-surface border-outline text-xs text-on-surface"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* SECTION 2: Contact Information */}
+                {activeSection === 'contact' && (
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="agent-email" className="text-xs font-semibold text-on-surface">
+                        Email Address *
+                      </Label>
+                      <Input
+                        id="agent-email"
+                        type="email"
+                        value={formData.email}
+                        onChange={(e) => handleChange('email', e.target.value)}
+                        className="h-9 bg-surface border-outline text-xs text-on-surface"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-on-surface">
+                        Mobile Number *
+                      </Label>
+                      <PhoneNumberInput
+                        value={formData.phone}
+                        onChange={(val) => handleChange('phone', val)}
+                        inputClassName="h-9 bg-surface border-outline rounded-lg text-xs text-on-surface"
+                        selectClassName="h-9 bg-surface border-outline rounded-lg text-xs text-on-surface"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="agent-location" className="text-xs font-semibold text-on-surface">
+                        Territory Location
+                      </Label>
+                      <Input
+                        id="agent-location"
+                        type="text"
+                        value={formData.location || ''}
+                        onChange={(e) => handleChange('location', e.target.value)}
+                        className="h-9 bg-surface border-outline text-xs text-on-surface"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* SECTION 3: Professional Licenses */}
+                {activeSection === 'licenses' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-prc" className="text-xs font-semibold text-on-surface">
+                          PRC License Number
+                        </Label>
+                        <Input
+                          id="agent-prc"
+                          type="text"
+                          value={formData.prc_license_no}
+                          onChange={(e) => handleChange('prc_license_no', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs font-sans tabular-nums text-on-surface"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-prc-exp" className="text-xs font-semibold text-on-surface">
+                          PRC Expiration Date
+                        </Label>
+                        <Input
+                          id="agent-prc-exp"
+                          type="date"
+                          value={formData.prc_validity}
+                          onChange={(e) => handleChange('prc_validity', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs font-sans tabular-nums text-on-surface"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-dhsud" className="text-xs font-semibold text-on-surface">
+                          DHSUD Accreditation Number
+                        </Label>
+                        <Input
+                          id="agent-dhsud"
+                          type="text"
+                          value={formData.dhsud_accreditation_no}
+                          onChange={(e) => handleChange('dhsud_accreditation_no', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs font-sans tabular-nums text-on-surface"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-dhsud-exp" className="text-xs font-semibold text-on-surface">
+                          DHSUD Expiration Date
+                        </Label>
+                        <Input
+                          id="agent-dhsud-exp"
+                          type="date"
+                          value={formData.dhsud_validity}
+                          onChange={(e) => handleChange('dhsud_validity', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs font-sans tabular-nums text-on-surface"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SECTION 4: Role & Access */}
+                {activeSection === 'access' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-tier" className="text-xs font-semibold text-on-surface">
+                          Level
+                        </Label>
+                        <Select
+                          value={formData.accessTier || 'standard_agent'}
+                          onValueChange={(val) => handleChange('accessTier', val)}
+                        >
+                          <SelectTrigger id="agent-tier" className="h-9 bg-surface border-outline text-xs text-on-surface">
+                            <SelectValue placeholder="Select level" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="standard_agent">Agent</SelectItem>
+                            <SelectItem value="senior_agent">Senior Agent</SelectItem>
+                            <SelectItem value="team_lead">Associate Broker</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-lg bg-background border border-outline space-y-3">
+                      <p className="text-xs font-semibold text-on-surface">
+                        Listing Permissions
+                      </p>
+                      <div className="flex flex-wrap items-center gap-6">
+                        <label htmlFor="perm-create-listings" className="flex items-center gap-2 text-xs text-on-surface cursor-pointer">
+                          <Checkbox
+                            id="perm-create-listings"
+                            checked={Boolean(formData.can_create_listings)}
+                            onCheckedChange={(checked) => {
+                              const nextChecked = Boolean(checked);
+                              setFormData((prev) => ({
+                                ...prev,
+                                can_create_listings: nextChecked,
+                                permission_grants: {
+                                  ...(prev.permission_grants || {}),
+                                  create_listings: nextChecked,
+                                },
+                              }));
+                            }}
+                          />
+                          <span>Create listings</span>
+                        </label>
+                        <label htmlFor="perm-edit-listings" className="flex items-center gap-2 text-xs text-on-surface cursor-pointer">
+                          <Checkbox
+                            id="perm-edit-listings"
+                            checked={Boolean(formData.permission_grants?.edit_listings)}
+                            onCheckedChange={(checked) =>
+                              setFormData((prev) => ({
+                                ...prev,
+                                permission_grants: {
+                                  ...(prev.permission_grants || {}),
+                                  edit_listings: Boolean(checked),
+                                },
+                              }))
+                            }
+                          />
+                          <span>Edit listings</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* SECTION 5: Operational & Emergency Contact Information */}
+                {activeSection === 'additional' && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="agent-emergency-name" className="text-xs font-semibold text-on-surface">
+                          Emergency Contact Name
+                        </Label>
+                        <Input
+                          id="agent-emergency-name"
+                          type="text"
+                          value={formData.emergencyContactName || ''}
+                          onChange={(e) => handleChange('emergencyContactName', e.target.value)}
+                          className="h-9 bg-surface border-outline text-xs text-on-surface"
+                          placeholder="e.g. Maria Rossi (Spouse)"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-on-surface">
+                          Emergency Contact Number
+                        </Label>
+                        <PhoneNumberInput
+                          value={formData.emergencyContactPhone || ''}
+                          onChange={(val) => handleChange('emergencyContactPhone', val)}
+                          inputClassName="h-9 bg-surface border-outline rounded-lg text-xs text-on-surface"
+                          selectClassName="h-9 bg-surface border-outline rounded-lg text-xs text-on-surface"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="agent-internal-notes" className="text-xs font-semibold text-on-surface">
+                        Internal Brokerage Notes
+                      </Label>
+                      <Textarea
+                        id="agent-internal-notes"
+                        rows={3}
+                        value={formData.internalNotes || ''}
+                        onChange={(e) => handleChange('internalNotes', e.target.value)}
+                        className="bg-surface border-outline text-xs text-on-surface"
+                        placeholder="Confidential brokerage supervisory notes regarding agent performance or roster assignment..."
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Footer Save Action Bar */}
+                <div className="pt-4 border-t border-outline flex items-center justify-between gap-2">
+                  <Button asChild variant="outline" className="h-9 px-4 bg-surface border-outline text-on-surface text-xs normal-case">
+                    <Link to={`/broker/agents/${id}`}>Cancel</Link>
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="h-9 px-4 bg-primary hover:bg-primary-hover text-white gap-2 text-xs normal-case"
+                  >
+                    <Save className="size-4" />
+                    <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                  </Button>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {/* SECTION 5: Operational & Emergency Contact Information */}
-          {activeSection === 'additional' && (
-            <div className="space-y-5">
-              <div className="pb-3 border-b border-[#E2E8F0]">
-                <h2 className="text-base font-bold text-[#1E293B]">Emergency & Operational Notes</h2>
-                <p className="text-xs text-[#64748B]">Emergency contact person and internal brokerage administrative notes.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Emergency Contact Name
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.emergencyContactName || ''}
-                    onChange={(e) => handleChange('emergencyContactName', e.target.value)}
-                    className="w-full h-10 px-3.5 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                    placeholder="e.g. Maria Rossi (Spouse)"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                    Emergency Contact Number
-                  </label>
-                  <PhoneNumberInput
-                    value={formData.emergencyContactPhone || ''}
-                    onChange={(val) => handleChange('emergencyContactPhone', val)}
-                    inputClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
-                    selectClassName="h-10 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E293B] mb-1">
-                  Internal Brokerage Notes
-                </label>
-                <textarea
-                  rows={3}
-                  value={formData.internalNotes || ''}
-                  onChange={(e) => handleChange('internalNotes', e.target.value)}
-                  className="w-full p-3 bg-white border border-[#E2E8F0] rounded-lg text-xs text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E]"
-                  placeholder="Confidential brokerage supervisory notes regarding agent performance or roster assignment..."
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Footer Save Action Bar */}
-          <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
-            <Link
-              to={`/broker/agents/${id}`}
-              className="px-4 py-2 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#E2E8F0] rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors shadow-2xs"
-            >
-              Cancel
-            </Link>
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={saving}
-              className="px-5 py-2 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save Changes'}</span>
-            </button>
-          </div>
-
-          </CardContent>
-        </Card>
-
-      </div>
-    </div>
+              </CardContent>
+            </Card>
+          </BentoMain>
+        </BentoGrid>
+      </SectionStack>
+    </PageContainer>
   );
 }

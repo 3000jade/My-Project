@@ -2,7 +2,6 @@ import apiClient from './apiClient';
 import propertyService from './propertyService';
 import profileService from './profileService';
 import { mockProperties } from '../mockData/mockProperties';
-import { mockInquiries } from '../mockData/mockInquiries';
 
 const CLIENT_STORAGE_KEYS = {
   SAVED_PROPERTIES: 'cp_client_saved_properties_mock',
@@ -98,6 +97,13 @@ export const clientUserService = {
   },
 
   /**
+   * Permanently delete current client account
+   */
+  async deleteAccount(confirmation) {
+    return profileService.deleteAccount(confirmation);
+  },
+
+  /**
    * Get client saved properties
    */
   async getSavedProperties() {
@@ -150,102 +156,33 @@ export const clientUserService = {
   },
 
   /**
-   * Get client submitted inquiries
+   * Get client submitted inquiries from live backend
    */
   async getClientInquiries() {
-    let hasAuthToken = false;
-    try {
-      hasAuthToken = Boolean(localStorage.getItem('cp_auth_token'));
-    } catch {
-      hasAuthToken = false;
-    }
-
-    try {
-      const { inquiryService } = await import('./inquiryService');
-      const liveList = await inquiryService.getMyInquiries();
-      if (Array.isArray(liveList) && (liveList.length > 0 || hasAuthToken)) {
-        return liveList;
-      }
-    } catch {
-      // fallback for unauthenticated/offline mock mode
-    }
-
-    const stored = safeGetStorage(CLIENT_STORAGE_KEYS.INQUIRIES, null);
-    if (Array.isArray(stored)) {
-      return stored;
-    }
-
-    // Default inquiries customized for the client
-    const initial = mockInquiries.slice(0, 3).map((inq, idx) => ({
-      ...inq,
-      client_name: 'Sophia Isabella Laurel',
-      client_email: 'client@pt.com',
-      client_phone: '+63 917 555 8899',
-      status: idx === 0 ? 'NEW' : idx === 1 ? 'ASSIGNED' : 'SCHEDULED',
-      created_at: inq.created_at || '2026-10-10 14:30',
-      messages: Array.isArray(inq.messages) ? inq.messages : [
-        {
-          id: `msg-init-${idx}`,
-          sender: 'client',
-          sender_name: 'Sophia Isabella Laurel',
-          timestamp: 'Yesterday',
-          content: inq.message || inq.inquiry_text || 'Interested in this property listing.',
-          message: inq.message || inq.inquiry_text || 'Interested in this property listing.',
-        }
-      ],
-      messageHistory: Array.isArray(inq.messageHistory) ? inq.messageHistory : [],
-    }));
-
-    safeSetStorage(CLIENT_STORAGE_KEYS.INQUIRIES, initial);
-    return initial;
+    const { inquiryService } = await import('./inquiryService');
+    const liveList = await inquiryService.getMyInquiries();
+    return Array.isArray(liveList) ? liveList : [];
   },
 
   /**
-   * Append a client message or reply to an inquiry thread
+   * Append a client message or reply to an inquiry thread (live backend)
    */
-  async addInquiryMessage(inquiryId, messageText) {
-    try {
-      const { inquiryService } = await import('./inquiryService');
-      if (inquiryService?.addMessage) {
-        const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-        const reply = await inquiryService.addMessage(inquiryId, messageText, requestId);
-        if (reply) {
-          const inquiries = await this.getClientInquiries();
-          const target = inquiries.find((i) => String(i.id) === String(inquiryId));
-          if (target) {
-            target.messages = [...(target.messages || []), reply];
-            target.last_message = messageText;
-            safeSetStorage(CLIENT_STORAGE_KEYS.INQUIRIES, inquiries);
-            return target;
-          }
-        }
-      }
-    } catch {
-      // offline fallback
-    }
-
-    // Local state fallback
-    const list = await this.getClientInquiries();
-    const target = list.find((i) => String(i.id) === String(inquiryId));
-    if (!target) {
-      throw new Error(`Inquiry ${inquiryId} not found.`);
-    }
-
-    const newMessage = {
-      id: `msg-${Date.now()}`,
-      sender: 'client',
-      sender_name: 'Sophia Isabella Laurel',
-      timestamp: 'Just now',
-      content: messageText,
-      message: messageText,
+  async addInquiryMessage(inquiryId, messageText, attachments = [], requestId = null) {
+    const resolvedRequestId =
+      requestId || `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const { inquiryService } = await import('./inquiryService');
+    const reply = await inquiryService.addMessage(
+      inquiryId,
+      messageText,
+      resolvedRequestId,
+      attachments
+    );
+    return {
+      inquiry: null,
+      message: reply
+        ? { ...reply, requestId: reply.requestId || resolvedRequestId }
+        : null,
     };
-
-    target.messages = [...(target.messages || []), newMessage];
-    target.messageHistory = [...(target.messageHistory || []), newMessage];
-    target.last_message = messageText;
-
-    safeSetStorage(CLIENT_STORAGE_KEYS.INQUIRIES, list);
-    return target;
   },
 };
 

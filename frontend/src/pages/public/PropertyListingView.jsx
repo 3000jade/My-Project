@@ -1977,7 +1977,6 @@ export default function PropertyListingView() {
           phone: agent.phone,
           avatar: agent.avatar,
           bio: property?.agent?.bio || 'Dedicated real estate specialist verified by Human Shelter Realty.',
-          experience_years: property?.agent?.experience_years || 6,
           brokerage_name: agent.brokerage || 'Human Shelter Realty',
           team_name: property?.agent?.team_name || 'Luxury Portfolio Division',
           verification_status: 'VERIFIED',

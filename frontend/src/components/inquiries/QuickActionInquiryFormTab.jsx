@@ -14,12 +14,14 @@ import { Textarea } from '@/components/ui/textarea';
 import InquirySummaryModal from '@/components/appointments/InquirySummaryModal';
 import {
   CLIENT_RECORDS_UPDATED_EVENT,
+  createEmptyReservationKyc,
   extractAutoFillFromInquiry,
   getSubmittedClientRecord,
   loadInquiryFormDraft,
   saveInquiryFormDraft,
   submitClientInquiryRecord,
 } from './inquiryAutoFillHelper';
+import Stage3ReservationKycForm from './Stage3ReservationKycForm';
 
 const FINANCING_OPTIONS = [
   'Spot Cash',
@@ -59,6 +61,7 @@ function buildInitialDraft(inquiry, property) {
     purchaseTimeline: '1–3 Months',
     natureOfInquiry: ['Schedule a Site Viewing / Tripping'],
     clientMessage: inquiry?.last_message || inquiry?.message || '',
+    reservationKyc: createEmptyReservationKyc(inquiry),
   };
 }
 
@@ -78,6 +81,8 @@ export default function QuickActionInquiryFormTab({
   const [reservationRequested, setReservationRequested] = useState(false);
   const [convertingClient, setConvertingClient] = useState(false);
   const [convertedToClient, setConvertedToClient] = useState(false);
+  const [formStage, setFormStage] = useState('client_form');
+  const [savingKyc, setSavingKyc] = useState(false);
 
   useEffect(() => {
     setFormState(buildInitialDraft(inquiry, property));
@@ -86,6 +91,25 @@ export default function QuickActionInquiryFormTab({
     setReservationRequested(false);
     setConvertedToClient(inquiry?.status === 'closed');
   }, [inquiry?.id, inquiry?.status]);
+
+  useEffect(() => {
+    let active = true;
+    if (!inquiry?.id) return undefined;
+    inquiryService.getReservationKyc?.(inquiry.id)?.then((remoteKyc) => {
+      if (!active || !remoteKyc) return;
+      setFormState((prev) => ({
+        ...prev,
+        reservationKyc: {
+          ...createEmptyReservationKyc(inquiry),
+          ...(prev.reservationKyc || {}),
+          ...remoteKyc,
+        },
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [inquiry?.id]);
 
   useEffect(() => {
     const sync = () => setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
@@ -99,6 +123,68 @@ export default function QuickActionInquiryFormTab({
       if (inquiry?.id) saveInquiryFormDraft(inquiry.id, next);
       return next;
     });
+  };
+
+  const updateKycField = (key, value) => {
+    setFormState((prev) => {
+      const next = {
+        ...prev,
+        reservationKyc: {
+          ...createEmptyReservationKyc(inquiry),
+          ...(prev.reservationKyc || {}),
+          [key]: value,
+        },
+      };
+      if (inquiry?.id) saveInquiryFormDraft(inquiry.id, next);
+      return next;
+    });
+  };
+
+  const handleSaveKyc = async () => {
+    if (!inquiry || savingKyc) return;
+    const kyc = {
+      ...createEmptyReservationKyc(inquiry),
+      ...(formState.reservationKyc || {}),
+    };
+    if (!kyc.legalFirstName.trim() || !kyc.legalLastName.trim()) {
+      toast.error('Legal First Name and Legal Last Name are required.');
+      return;
+    }
+    if (!kyc.dateOfBirth || !kyc.placeOfBirth.trim()) {
+      toast.error('Date of Birth and Place of Birth are required.');
+      return;
+    }
+    if (kyc.civilStatus === 'Married' && !kyc.spouseFullName.trim()) {
+      toast.error("Spouse's Full Legal Name is required when Civil Status is Married.");
+      return;
+    }
+    if (!kyc.tin.trim() || !kyc.govIdNumber1.trim() || !kyc.permanentAddress.trim()) {
+      toast.error('TIN, Government ID Number 1, and Permanent Address are required.');
+      return;
+    }
+
+    setSavingKyc(true);
+    try {
+      let persisted = kyc;
+      if (inquiryService.saveReservationKyc) {
+        try {
+          persisted = await inquiryService.saveReservationKyc(inquiry.id, kyc);
+        } catch (apiErr) {
+          if (apiErr?.response?.status === 400) {
+            throw new Error(apiErr.response?.data?.error || 'Please check Stage 3 KYC fields.');
+          }
+        }
+      }
+      const nextFormState = { ...formState, reservationKyc: persisted };
+      setFormState(nextFormState);
+      const saved = submitClientInquiryRecord(inquiry, nextFormState, property);
+      setSubmittedRecord(saved);
+      toast.success('Stage 3 Reservation & KYC submitted for Broker review.');
+    } catch (err) {
+      toast.error(err?.message || 'Unable to submit Stage 3 Reservation & KYC.');
+    } finally {
+      setSavingKyc(false);
+    }
   };
 
   const handleAutoFill = () => {
@@ -230,6 +316,7 @@ export default function QuickActionInquiryFormTab({
         nature_of_inquiry: formState.natureOfInquiry,
         client_message: formState.clientMessage,
       },
+      reservationKyc: formState.reservationKyc || null,
     }),
     [formState]
   );
@@ -256,20 +343,44 @@ export default function QuickActionInquiryFormTab({
       className="flex flex-col gap-3"
       data-testid="quick-action-form-tab"
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-          Client Form
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleAutoFill}
-          className="min-h-9 px-2.5 gap-1.5 text-xs"
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div
+          className="inline-flex items-center rounded-lg border border-outline bg-background p-0.5 gap-1"
+          role="group"
+          aria-label="Inquiry Form Stage Switcher"
         >
-          <Sparkles className="size-3.5 text-primary" />
-          <span>Auto-Fill from Chat</span>
-        </Button>
+          <Button
+            type="button"
+            variant={formStage === 'client_form' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setFormStage('client_form')}
+            className="min-h-8 px-2.5 text-xs"
+          >
+            Client Form
+          </Button>
+          <Button
+            type="button"
+            variant={formStage === 'stage3_kyc' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setFormStage('stage3_kyc')}
+            className="min-h-8 px-2.5 text-xs"
+          >
+            Stage 3: Reservation &amp; KYC
+          </Button>
+        </div>
+
+        {formStage === 'client_form' && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleAutoFill}
+            className="min-h-9 px-2.5 gap-1.5 text-xs"
+          >
+            <Sparkles className="size-3.5 text-primary" />
+            <span>Auto-Fill from Chat</span>
+          </Button>
+        )}
       </div>
 
       {submittedRecord && (
@@ -317,7 +428,16 @@ export default function QuickActionInquiryFormTab({
         </div>
       )}
 
-      {/* Editable Client & Inquiry Form */}
+      {formStage === 'stage3_kyc' ? (
+        <Stage3ReservationKycForm
+          kycState={formState.reservationKyc || createEmptyReservationKyc(inquiry)}
+          onChange={updateKycField}
+          onSaveKyc={handleSaveKyc}
+          saving={savingKyc}
+        />
+      ) : (
+        <>
+          {/* Editable Client & Inquiry Form */}
       <div className="flex flex-col gap-2.5">
         <div className="flex flex-col gap-1">
           <Label htmlFor="qa-form-fullname" className="text-xs font-medium">
@@ -455,15 +575,17 @@ export default function QuickActionInquiryFormTab({
         </div>
       </div>
 
+          <Button type="submit" className="w-full min-h-11">
+            <Save data-icon="inline-start" />
+            <span>
+              {submittedRecord ? 'Update & Resubmit to Broker' : 'Submit & Save Client Details'}
+            </span>
+          </Button>
+        </>
+      )}
+
       {/* Action Buttons */}
       <div className="flex flex-col gap-2 pt-1">
-        <Button type="submit" className="w-full min-h-11">
-          <Save data-icon="inline-start" />
-          <span>
-            {submittedRecord ? 'Update & Resubmit to Broker' : 'Submit & Save Client Details'}
-          </span>
-        </Button>
-
         <Button
           type="button"
           variant="outline"

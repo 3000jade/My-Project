@@ -71,7 +71,7 @@ export default function SessionMetricsStrip({
               isSelected && 'border-primary ring-1 ring-primary/20'
             )}
           >
-            <CardHeader className="flex flex-row items-center justify-between px-4 pt-2 pb-0">
+            <CardHeader className="flex flex-row items-center justify-between px-4 pt-3 pb-0">
               <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                 {card.title}
               </span>
@@ -79,7 +79,7 @@ export default function SessionMetricsStrip({
                 <Icon className="size-4" />
               </span>
             </CardHeader>
-            <CardContent className="px-4 pb-2 pt-0">
+            <CardContent className="px-4 pb-3 pt-0">
               {loading ? (
                 <Skeleton className="h-7 w-14 my-1" />
               ) : (

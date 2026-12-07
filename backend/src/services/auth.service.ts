@@ -1,6 +1,10 @@
+import crypto from 'crypto';
 import { supabase, supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
+import { config } from '../config';
 import logger from '../utils/logger';
 import { SessionService } from './session.service';
+import { GmailService } from './gmail.service';
+import { LoginLockoutService } from './loginLockout.service';
 
 export interface AuthResult {
   user: {
@@ -15,6 +19,44 @@ export interface AuthResult {
 }
 
 export class AuthService {
+  // shortcut: In-memory recovery tokens assume a single backend process. Move to Redis/Supabase before horizontal scaling.
+  private static passwordResetTokens = new Map<
+    string,
+    { userId: string; email: string; expiresAt: number }
+  >();
+  private static readonly RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+  public static issuePasswordResetToken(userId: string, email: string): string {
+    const now = Date.now();
+    for (const [k, v] of this.passwordResetTokens.entries()) {
+      if (now > v.expiresAt) this.passwordResetTokens.delete(k);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    this.passwordResetTokens.set(token, {
+      userId,
+      email: email.trim().toLowerCase(),
+      expiresAt: now + this.RESET_TOKEN_TTL_MS,
+    });
+    return token;
+  }
+
+  public static resetPasswordTokensForTesting(): void {
+    this.passwordResetTokens.clear();
+  }
+
+  private static validateStrongPassword(password: string): void {
+    if (
+      !password ||
+      password.length < 8 ||
+      !/[A-Z]/.test(password) ||
+      !/\d/.test(password) ||
+      !/[^A-Za-z0-9]/.test(password)
+    ) {
+      throw new Error(
+        'Password must be at least 8 characters and include an uppercase letter, a number, and a special symbol.'
+      );
+    }
+  }
   /**
    * Authenticate a user using Email and Password via Supabase
    */
@@ -28,13 +70,16 @@ export class AuthService {
         throw new Error('Authentication service is not configured.');
       }
       logger.warn('[AuthService] Supabase not configured. Returning local development mock session.');
-      const role = email.includes('admin')
-        ? 'admin'
-        : email.includes('broker')
-          ? 'broker'
-          : email.includes('agent')
-            ? 'agent'
-            : 'client';
+      const role =
+        email.includes('sales_admin') || email.includes('sales-admin')
+          ? 'sales_admin'
+          : email.includes('admin')
+            ? 'admin'
+            : email.includes('broker')
+              ? 'broker'
+              : email.includes('agent')
+                ? 'agent'
+                : 'client';
       const result: AuthResult = {
         user: {
           id: `dev-mock-uid-${role}`,
@@ -245,40 +290,77 @@ export class AuthService {
   }
 
   /**
-   * Send password recovery email (neutral error behavior to prevent account enumeration)
+   * Send branded password recovery email via Google Mail API
    */
   public static async resetPasswordForEmail(
     email: string,
-    redirectTo?: string
+    redirectTo?: string,
+    recipientName?: string,
+    userId?: string
   ): Promise<{ success: boolean; message: string }> {
-    if (!email) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) {
       throw new Error('Email is required.');
     }
 
-    if (!isSupabaseConfigured) {
-      logger.warn(`[AuthService] Mock mode: password reset requested for ${email}`);
+    if (!isSupabaseConfigured && process.env.NODE_ENV !== 'production') {
+      logger.warn(`[AuthService] Mock mode: password reset requested for ${normalizedEmail}`);
       return {
         success: true,
-        message: 'If an account exists with this email, password reset instructions have been sent.',
+        message: 'Password reset instructions have been sent to your email.',
       };
     }
 
-    try {
-      await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: redirectTo || 'http://localhost:5173/reset-password',
-      });
-    } catch (err: any) {
-      logger.warn('[AuthService] Password reset warning:', err.message);
+    if (!GmailService.isGoogleApiConfigured()) {
+      throw new Error('Password reset email service is not configured. Please try again shortly.');
+    }
+
+    let resolvedUserId = userId;
+    let resolvedName = recipientName;
+    if (isSupabaseConfigured && !resolvedUserId) {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('id, full_name')
+        .ilike('email', normalizedEmail)
+        .maybeSingle();
+      if (profile?.id) {
+        resolvedUserId = profile.id;
+        resolvedName = resolvedName || profile.full_name;
+      }
+    }
+
+    if (!resolvedUserId) {
+      throw new Error('No account found for this email address.');
+    }
+
+    const defaultOrigin = Array.isArray(config.clientOrigin)
+      ? config.clientOrigin[0]
+      : config.clientOrigin;
+    const baseResetUrl = (redirectTo || `${defaultOrigin}/reset-password`).trim();
+    const token = this.issuePasswordResetToken(resolvedUserId, normalizedEmail);
+    const separator = baseResetUrl.includes('?') ? '&' : '?';
+    const resetUrl = `${baseResetUrl}${separator}token=${encodeURIComponent(token)}`;
+
+    const delivery = await GmailService.sendPasswordResetEmail({
+      to: normalizedEmail,
+      recipientName: resolvedName,
+      resetUrl,
+      expiresInMinutes: 60,
+    });
+
+    if (!delivery.success) {
+      this.passwordResetTokens.delete(token);
+      throw new Error('Unable to send password reset email right now. Please try again shortly.');
     }
 
     return {
       success: true,
-      message: 'If an account exists with this email, password reset instructions have been sent.',
+      message: 'Password reset instructions have been sent to your email.',
     };
   }
 
   /**
-   * Update user password using recovery session token
+   * Update user password using single-use recovery token (or legacy Supabase recovery JWT)
    */
   public static async updateUserPassword(
     newPassword: string,
@@ -288,8 +370,27 @@ export class AuthService {
       throw new Error('Invalid or expired password reset token.');
     }
 
-    if (!newPassword || newPassword.length < 8) {
-      throw new Error('Password must be at least 8 characters long.');
+    this.validateStrongPassword(newPassword);
+
+    const pendingRecord = this.passwordResetTokens.get(token);
+    if (pendingRecord) {
+      if (Date.now() > pendingRecord.expiresAt) {
+        this.passwordResetTokens.delete(token);
+        throw new Error('Password reset link has expired. Please request a new one.');
+      }
+
+      if (isSupabaseConfigured) {
+        const { error } = await supabaseAdmin.auth.admin.updateUserById(pendingRecord.userId, {
+          password: newPassword,
+        });
+        if (error) {
+          throw new Error(error.message || 'Failed to update password.');
+        }
+      }
+
+      this.passwordResetTokens.delete(token);
+      LoginLockoutService.clearAttempts(pendingRecord.email);
+      return { success: true, userId: pendingRecord.userId };
     }
 
     if (!isSupabaseConfigured) {
@@ -297,7 +398,7 @@ export class AuthService {
       return { success: true };
     }
 
-    // Verify recovery JWT first to obtain the authenticated user ID; never fall back to shared client state
+    // Fallback for legacy Supabase recovery JWT links
     const { data: userData, error: verifyErr } = await supabase.auth.getUser(token);
     if (verifyErr || !userData?.user?.id) {
       throw new Error('Invalid or expired password reset token.');
@@ -309,6 +410,10 @@ export class AuthService {
     });
     if (error) {
       throw new Error(error.message || 'Failed to update password.');
+    }
+
+    if (userData.user.email) {
+      LoginLockoutService.clearAttempts(userData.user.email);
     }
 
     return { success: true, userId };

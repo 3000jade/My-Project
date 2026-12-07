@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { ProfileController } from '../controllers/profile.controller';
 import { requireAuth } from '../middleware/auth.middleware';
 import { validateBody } from '../middleware/validate.middleware';
-import { updateProfileSchema } from '../schemas/profile.schema';
+import { updateProfileSchema, deleteAccountSchema } from '../schemas/profile.schema';
 
 const router = Router();
 
@@ -17,5 +17,11 @@ router.get('/', requireAuth, ProfileController.getProfile);
  * Update current user profile
  */
 router.put('/', requireAuth, validateBody(updateProfileSchema), ProfileController.updateProfile);
+
+/**
+ * DELETE /api/profile
+ * Permanently delete current client user's account
+ */
+router.delete('/', requireAuth, validateBody(deleteAccountSchema), ProfileController.deleteAccount);
 
 export default router;

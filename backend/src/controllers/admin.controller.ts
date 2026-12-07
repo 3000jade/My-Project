@@ -5,6 +5,7 @@ import { config } from '../config';
 import { SessionService } from '../services/session.service';
 import { AuditService } from '../services/audit.service';
 import { GmailService } from '../services/gmail.service';
+import { AccountDeletionService, AccountDeletionError } from '../services/accountDeletion.service';
 import { AuthenticatedRequest, invalidateAuthCache } from '../middleware/auth.middleware';
 import type { ApiResponse } from '../types/api';
 
@@ -49,13 +50,13 @@ export class AdminController {
       const cleanEmail = String(email || '').trim().toLowerCase();
       const cleanName = String(fullName || '').trim();
       const cleanPhone = String(phone || '').trim();
-      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent';
+      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent' | 'client' | 'sales_admin';
       const cleanSupervisingBrokerId = String(supervising_broker_id || '').trim() || null;
 
-      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent'].includes(cleanRole)) {
+      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent', 'client', 'sales_admin'].includes(cleanRole)) {
         res.status(400).json({
           success: false,
-          error: 'Full name, valid email, phone, and role (broker or agent) are required.',
+          error: 'Full name, valid email, phone, and role (broker, agent, client, or sales_admin) are required.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -517,7 +518,7 @@ export class AdminController {
       const rawId = req.params.id;
       const id = Array.isArray(rawId) ? rawId[0] : rawId;
       const { role } = req.body;
-      const validRoles = ['client', 'agent', 'broker', 'admin'];
+      const validRoles = ['client', 'agent', 'broker', 'sales_admin', 'admin'];
 
       if (!id || !role || !validRoles.includes(role)) {
         res.status(400).json({
@@ -572,6 +573,142 @@ export class AdminController {
       res.status(500).json({
         success: false,
         error: err.message || 'Failed to update user role.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PATCH /api/admin/users/:id/credentials
+   * Update a Sales Admin's login credentials and profile contact details
+   */
+  public static async updateUserCredentials(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const { fullName, email, phone = '', password = '' } = req.body || {};
+
+      if (!id) {
+        res.status(400).json({
+          success: false,
+          error: 'User ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (req.user && req.user.id === id) {
+        res.status(403).json({
+          success: false,
+          error: 'Cannot edit your own credentials from User Management.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const cleanName = String(fullName || '').trim();
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanPhone = String(phone || '').trim();
+      const cleanPassword = typeof password === 'string' ? password.trim() : '';
+      const nowIso = new Date().toISOString();
+
+      if (isSupabaseConfigured) {
+        const { data: target, error: targetErr } = await supabaseAdmin
+          .from('profiles')
+          .select('id, role, email')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (targetErr) throw new Error(targetErr.message);
+        if (!target) {
+          res.status(404).json({
+            success: false,
+            error: 'User not found.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+        if (target.role !== 'sales_admin') {
+          res.status(400).json({
+            success: false,
+            error: 'Credential editing here is restricted to Sales Admin accounts.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        if (cleanEmail !== String(target.email || '').toLowerCase()) {
+          const { data: dup } = await supabaseAdmin
+            .from('profiles')
+            .select('id')
+            .eq('email', cleanEmail)
+            .neq('id', id)
+            .maybeSingle();
+
+          if (dup) {
+            res.status(409).json({
+              success: false,
+              error: 'Another account is already using that email address.',
+              timestamp: new Date().toISOString(),
+            });
+            return;
+          }
+        }
+
+        const authPayload: Record<string, any> = {
+          email: cleanEmail,
+          email_confirm: true,
+          user_metadata: { full_name: cleanName },
+        };
+        if (cleanPassword) {
+          authPayload.password = cleanPassword;
+        }
+
+        const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(id, authPayload);
+        if (authErr) throw new Error(authErr.message);
+
+        const { error: profErr } = await supabaseAdmin
+          .from('profiles')
+          .update({
+            full_name: cleanName,
+            email: cleanEmail,
+            phone: cleanPhone || null,
+            updated_at: nowIso,
+          })
+          .eq('id', id);
+
+        if (profErr) throw new Error(profErr.message);
+      }
+
+      invalidateAuthCache(id);
+
+      void AuditService.recordEvent({
+        eventType: 'admin.sales_admin_credentials_updated',
+        actorId: req.user?.id || 'admin',
+        actorType: 'human',
+        targetType: 'user_profile',
+        targetId: id,
+        outcome: 'success',
+        reason: cleanPassword ? 'Updated profile and password' : 'Updated profile details',
+        newValues: { full_name: cleanName, email: cleanEmail, passwordChanged: Boolean(cleanPassword) },
+      });
+
+      res.status(200).json({
+        success: true,
+        data: {
+          id,
+          full_name: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
+          passwordChanged: Boolean(cleanPassword),
+        },
+        message: 'Sales Admin credentials updated successfully.',
+        timestamp: nowIso,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to update Sales Admin credentials.',
         timestamp: new Date().toISOString(),
       });
     }
@@ -1010,6 +1147,258 @@ export class AdminController {
       res.status(500).json({
         success: false,
         error: err.message || 'Failed to sign out all users.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * DELETE /api/admin/users/:id
+   * Permanently delete a non-admin user account (client, agent, or broker)
+   */
+  public static async deleteUser(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+
+      if (!id) {
+        res.status(400).json({
+          success: false,
+          error: 'User ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (req.user && req.user.id === id) {
+        res.status(403).json({
+          success: false,
+          error: 'Self-deletion forbidden: Administrators cannot delete their own account.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (isSupabaseConfigured) {
+        const { data: targetProfile, error: lookupError } = await supabaseAdmin
+          .from('profiles')
+          .select('role')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (lookupError) {
+          res.status(500).json({
+            success: false,
+            error: `Failed to verify target user role: ${lookupError.message}`,
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        if (!targetProfile) {
+          res.status(404).json({
+            success: false,
+            error: 'User account not found.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        if (targetProfile.role === 'admin') {
+          res.status(403).json({
+            success: false,
+            error: 'Administrators cannot delete other administrator accounts.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+      }
+
+      const result = await AccountDeletionService.deleteUserAccount({
+        targetUserId: id,
+        actorId: req.user?.id || 'admin',
+        reason,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: 'User account permanently deleted.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const statusCode = err instanceof AccountDeletionError ? err.statusCode : 500;
+      res.status(statusCode).json({
+        success: false,
+        error: err.message || 'Failed to delete user account.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * GET /api/v1/admin/brokers/:id/workspace
+   * Returns a broker's profile summary, supervised agents, brokerage listings, and metrics.
+   */
+  public static async getBrokerWorkspace(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id || '').trim();
+      if (!id) {
+        res.status(400).json({
+          success: false,
+          error: 'Broker ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (!isSupabaseConfigured) {
+        const mockBroker = {
+          id,
+          email: 'broker@pt.com',
+          full_name: 'Principal Broker',
+          fullName: 'Principal Broker',
+          role: 'broker',
+          verification_status: 'VERIFIED',
+          status: 'active',
+          prc_license_no: '0012345',
+          created_at: new Date(Date.now() - 20 * 86400000).toISOString(),
+        };
+        const mockAgents = [
+          {
+            id: 'usr-agent-1',
+            email: 'agent@pt.com',
+            full_name: 'Licensed Agent Vance',
+            fullName: 'Licensed Agent Vance',
+            role: 'agent',
+            supervising_broker_id: id,
+            verification_status: 'VERIFIED',
+            status: 'active',
+            prc_license_no: '0098765',
+            created_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+          },
+        ];
+        const mockListings = [
+          {
+            id: 'prop-mock-1',
+            title: 'Alabang Hills Modern Residence',
+            property_type: 'House & Lot',
+            price: 28500000,
+            status: 'Available',
+            city: 'Muntinlupa',
+            created_at: new Date(Date.now() - 5 * 86400000).toISOString(),
+          },
+        ];
+        res.status(200).json({
+          success: true,
+          data: {
+            broker: mockBroker,
+            agents: mockAgents,
+            listings: mockListings,
+            metrics: {
+              totalAgents: mockAgents.length,
+              verifiedAgents: 1,
+              pendingAgents: 0,
+              totalListings: mockListings.length,
+              availableListings: 1,
+            },
+          },
+          message: 'Broker workspace loaded (development mock).',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const { data: brokerRow, error: brokerError } = await supabaseAdmin
+        .from('profiles')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (brokerError) {
+        throw new Error(brokerError.message);
+      }
+
+      if (!brokerRow) {
+        res.status(404).json({
+          success: false,
+          error: 'Broker account not found.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (brokerRow.role !== 'broker') {
+        res.status(400).json({
+          success: false,
+          error: 'The requested user is not a broker account.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const [agentsResult, listingsResult] = await Promise.all([
+        supabaseAdmin
+          .from('profiles')
+          .select('*')
+          .eq('role', 'agent')
+          .eq('supervising_broker_id', id)
+          .order('created_at', { ascending: false }),
+        supabaseAdmin
+          .from('properties')
+          .select('id, title, property_type, price, status, city, created_at')
+          .eq('broker_id', id)
+          .order('created_at', { ascending: false })
+          .limit(100),
+      ]);
+
+      if (agentsResult.error) {
+        throw new Error(agentsResult.error.message);
+      }
+
+      const agents = (agentsResult.data || []).map((a: any) => ({
+        ...a,
+        fullName: a.full_name || a.fullName || 'Unnamed',
+      }));
+
+      const listings = listingsResult.error ? [] : (listingsResult.data || []);
+
+      const verifiedAgents = agents.filter(
+        (a: any) => String(a.verification_status || '').toUpperCase() === 'VERIFIED'
+      ).length;
+      const pendingAgents = agents.filter((a: any) => {
+        const status = String(a.verification_status || '').toUpperCase();
+        return status === 'PENDING' || (!a.prc_license_no && status !== 'SUSPENDED');
+      }).length;
+      const availableListings = listings.filter(
+        (p: any) => String(p.status || '').toLowerCase() === 'available'
+      ).length;
+
+      res.status(200).json({
+        success: true,
+        data: {
+          broker: {
+            ...brokerRow,
+            fullName: brokerRow.full_name || brokerRow.fullName || 'Unnamed',
+          },
+          agents,
+          listings,
+          metrics: {
+            totalAgents: agents.length,
+            verifiedAgents,
+            pendingAgents,
+            totalListings: listings.length,
+            availableListings,
+          },
+        },
+        message: 'Broker workspace loaded successfully.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to load broker workspace.',
         timestamp: new Date().toISOString(),
       });
     }

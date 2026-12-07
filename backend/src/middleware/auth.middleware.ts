@@ -149,7 +149,7 @@ export const requireAuth = async (
     // Authoritative profile loading from database
     const { data: profile, error: profileErr } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, full_name, email, verification_status')
+      .select('id, role, full_name, email, verification_status, supervising_broker_id')
       .eq('id', data.user.id)
       .single();
 
@@ -188,6 +188,9 @@ export const requireAuth = async (
     const userObj = data.user as any;
     userObj.role = role;
     userObj.profile = profile;
+    userObj.supervising_broker_id = profile.supervising_broker_id || null;
+    userObj.workspaceBrokerId =
+      role === 'broker' ? profile.id : role === 'agent' ? (profile.supervising_broker_id || null) : null;
     userObj.fullName = profile.full_name || data.user.user_metadata?.full_name || profile.email?.split('@')[0] || 'User';
     userObj.verification_status = profile.verification_status;
     setAuthCacheEntry(tokenHash, userObj);
@@ -232,13 +235,17 @@ export const optionalAuth = async (
       if (data?.user) {
         const { data: profile } = await supabaseAdmin
           .from('profiles')
-          .select('id, role, full_name, email, verification_status')
+          .select('id, role, full_name, email, verification_status, supervising_broker_id')
           .eq('id', data.user.id)
           .single();
 
         const userObj = data.user as any;
-        userObj.role = profile?.role || 'client';
+        const role = profile?.role || 'client';
+        userObj.role = role;
         userObj.profile = profile;
+        userObj.supervising_broker_id = profile?.supervising_broker_id || null;
+        userObj.workspaceBrokerId =
+          role === 'broker' ? profile?.id : role === 'agent' ? (profile?.supervising_broker_id || null) : null;
         userObj.verification_status = profile?.verification_status;
         req.user = userObj;
       }

@@ -12,9 +12,15 @@ import apiClient from './apiClient';
 export function normalizeAppointment(raw = {}) {
   const statusStr = String(raw.status || 'REQUESTED').toUpperCase();
   const normalizedStatus = statusStr === 'PENDING' ? 'REQUESTED' : statusStr;
-  const validStatus = ['REQUESTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'].includes(
-    normalizedStatus
-  )
+  const validStatus = [
+    'REQUESTED',
+    'PENDING_APPROVAL',
+    'CONFIRMED',
+    'COMPLETED',
+    'CANCELLED',
+    'REJECTED',
+    'NO_SHOW',
+  ].includes(normalizedStatus)
     ? normalizedStatus
     : 'REQUESTED';
 
@@ -48,6 +54,7 @@ export function normalizeAppointment(raw = {}) {
     notes: raw.notes || '',
     internal_notes: raw.internal_notes || '',
     cancellation_reason: raw.cancellation_reason || null,
+    rejection_reason: raw.rejection_reason || null,
     reschedule_reason: raw.reschedule_reason || null,
     has_conflict: Boolean(raw.has_conflict),
     conflict_reason: raw.conflict_reason || null,
@@ -161,6 +168,18 @@ export const appointmentService = {
       ...data,
       appointment: data?.appointment ? normalizeAppointment(data.appointment) : null,
     };
+  },
+
+  /**
+   * Fetch privacy-safe agent availability & booked time slots for client date pickers
+   */
+  async getAgentSchedule(agentId, params = {}) {
+    if (!agentId) return null;
+    const response = await apiClient.get(
+      `/appointments/agent-schedule/${encodeURIComponent(agentId)}`,
+      { params }
+    );
+    return response?.data || response || null;
   },
 
   /**

@@ -74,9 +74,16 @@ const defaultActivities: ActivityItem[] = [
 ];
 
 export class DashboardService {
-  static async getSummary({ role, agentId }: QueryDashboardInput) {
+  static async getSummary({
+    role,
+    agentId,
+    brokerId,
+    isAdmin,
+  }: QueryDashboardInput & { brokerId?: string | null; isAdmin?: boolean }) {
     try {
-      // Parallel fetch across domain services
+      const effectiveBrokerId = isAdmin ? undefined : (brokerId || undefined);
+
+      // Parallel fetch across domain services, strictly scoped to workspace
       const [
         propRes,
         inquiries,
@@ -84,33 +91,55 @@ export class DashboardService {
         agents,
         sales
       ] = await Promise.all([
-        PropertyService.findProperties({ limit: 100 }),
-        InquiryService.listInquiries({}),
-        AppointmentService.listAppointments({}),
-        AgentService.listAgents(),
-        SaleService.listSales({ status: 'ALL', limit: 100 }),
+        PropertyService.findProperties({
+          limit: 100,
+          role: isAdmin ? 'admin' : role,
+          agentId: role === 'agent' ? agentId : undefined,
+          brokerId: effectiveBrokerId,
+        } as any),
+        InquiryService.listInquiries({
+          agentId: role === 'agent' ? agentId : undefined,
+          brokerId: effectiveBrokerId,
+        }),
+        AppointmentService.listAppointments({
+          agentId: role === 'agent' ? agentId : undefined,
+          brokerId: effectiveBrokerId,
+        } as any),
+        AgentService.listAgents(
+          effectiveBrokerId ? { supervising_broker_id: effectiveBrokerId } as any : undefined
+        ),
+        SaleService.listSales(
+          { status: 'ALL', limit: 100, brokerId: effectiveBrokerId } as any,
+          isAdmin ? 'admin' : role,
+          agentId,
+          effectiveBrokerId
+        ),
       ]);
 
       const properties = propRes.properties || [];
 
       if (role === 'agent') {
-        const targetAgentId = agentId || 'agent-1';
+        const targetAgentId = agentId || '';
 
-        const agentProps = properties.filter(
-          p => p.agentId === targetAgentId || (p as any).agent_id === targetAgentId
-        );
-        const scopedProps = agentProps.length > 0 ? agentProps : properties.slice(0, 3);
+        const scopedProps = targetAgentId
+          ? properties.filter(
+              p => p.agentId === targetAgentId || (p as any).agent_id === targetAgentId || (p as any).createdBy === targetAgentId
+            )
+          : [];
 
-        const agentInqs = inquiries.filter(
-          i => i.agentId === targetAgentId || (i as any).agent_id === targetAgentId
-        );
-        const scopedInqs = agentInqs.length > 0 ? agentInqs : inquiries.slice(0, 4);
+        const scopedInqs = targetAgentId
+          ? inquiries.filter(
+              i => i.agentId === targetAgentId || (i as any).agent_id === targetAgentId
+            )
+          : [];
 
-        const agentAppts = appointments.filter(a => a.agent_id === targetAgentId);
-        const scopedAppts = agentAppts.length > 0 ? agentAppts : appointments.slice(0, 4);
+        const scopedAppts = targetAgentId
+          ? appointments.filter(a => a.agent_id === targetAgentId)
+          : [];
 
-        const agentSalesList = sales.filter(s => s.agent_id === targetAgentId);
-        const scopedSales = agentSalesList.length > 0 ? agentSalesList : sales.slice(0, 3);
+        const scopedSales = targetAgentId
+          ? sales.filter(s => s.agent_id === targetAgentId)
+          : [];
 
         const totalProperties = scopedProps.length;
         const availableProperties = scopedProps.filter(

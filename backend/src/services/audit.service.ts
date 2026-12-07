@@ -79,7 +79,7 @@ export class AuditService {
       actorName: input.actorName || (isGuest ? 'Guest Visitor' : input.actorType),
       actorType: input.actorType,
       actorRole: isGuest ? 'guest' : input.actorRole,
-      brokerageId: input.brokerageId || 'human-shelter-main',
+      brokerageId: input.brokerageId || '',
       inquiryId: input.inquiryId,
       targetType: input.targetType,
       targetId: input.targetId,
@@ -93,13 +93,17 @@ export class AuditService {
 
     if (isSupabaseConfigured && remoteAuditTableAvailable) {
       try {
+        const isBrokerUuid = Boolean(
+          record.brokerageId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.brokerageId)
+        );
         const { error } = await supabaseAdmin.from('audit_events').insert({
           event_type: record.eventType,
           actor_id: record.actorId,
           actor_name: record.actorName,
           actor_type: record.actorType,
           actor_role: record.actorRole,
-          brokerage_id: record.brokerageId,
+          brokerage_id: record.brokerageId || 'workspace',
+          ...(isBrokerUuid ? { broker_id: record.brokerageId } : {}),
           inquiry_id: record.inquiryId && record.inquiryId.length > 20 ? record.inquiryId : null,
           target_type: record.targetType,
           target_id: record.targetId,
@@ -189,6 +193,24 @@ export class AuditService {
         } else if (e.eventType === 'inquiry.viewing_scheduled') {
           title = 'Private Viewing Scheduled';
           description = `Viewing scheduled for ${e.newValues?.appointmentTime || 'requested date'}.`;
+        } else if (e.eventType === 'inquiry.form_sent') {
+          title = 'Inquiry Form Sent';
+          description = `${e.newValues?.formTitle || 'Inquiry form'} shared by ${e.actorName || 'your advisor'}.`;
+        } else if (e.eventType === 'inquiry.form_submitted') {
+          const ft = String(e.newValues?.formType || 'general');
+          title = ft === 'schedule' ? 'Schedule Form Submitted' : ft === 'reservation' ? 'Reservation Form Submitted' : 'Client Details Submitted';
+          description = e.newValues?.formStatus === 'pending_review'
+            ? 'Submitted for broker/agent review.'
+            : 'Completed and saved to your inquiry.';
+        } else if (e.eventType === 'inquiry.reservation_kyc_submitted') {
+          title = 'Reservation KYC Submitted';
+          description = 'Buyer KYC details submitted for broker review.';
+        } else if (e.eventType === 'inquiry.reservation_kyc_reviewed') {
+          title = 'Reservation Reviewed';
+          description = `Review status updated to ${e.newValues?.reviewStatus || 'reviewed'}.`;
+        } else if (e.eventType === 'inquiry.closed') {
+          title = 'Inquiry Closed';
+          description = e.newValues?.closureReason || 'Transaction inquiry completed.';
         }
 
         const item: ActivityTimelineItem = {
@@ -230,10 +252,56 @@ export class AuditService {
       throw new Error('Unauthorized: Only Brokers and Administrators may view protected audit records.');
     }
 
+    const enforcedBrokerId = actor.actorRole === 'broker' ? (actor.brokerageId || filters.brokerageId) : filters.brokerageId;
+
+    if (isSupabaseConfigured && remoteAuditTableAvailable) {
+      try {
+        let dbQuery = supabaseAdmin
+          .from('audit_events')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(filters.limit || 200);
+
+        if (enforcedBrokerId) {
+          dbQuery = dbQuery.eq('broker_id', enforcedBrokerId);
+        }
+        if (filters.inquiryId) dbQuery = dbQuery.eq('inquiry_id', filters.inquiryId);
+        if (filters.targetType) dbQuery = dbQuery.eq('target_type', filters.targetType);
+        if (filters.targetId) dbQuery = dbQuery.eq('target_id', filters.targetId);
+        if (filters.eventType) dbQuery = dbQuery.eq('event_type', filters.eventType);
+        if (filters.actorId) dbQuery = dbQuery.eq('actor_id', filters.actorId);
+        if (filters.outcome) dbQuery = dbQuery.eq('outcome', filters.outcome);
+
+        const { data, error } = await dbQuery;
+        if (!error && Array.isArray(data)) {
+          return data.map((row: any) => ({
+            id: String(row.id),
+            eventType: row.event_type,
+            actorId: row.actor_id,
+            actorName: row.actor_name,
+            actorType: row.actor_type,
+            actorRole: row.actor_role,
+            brokerageId: row.broker_id || row.brokerage_id,
+            inquiryId: row.inquiry_id,
+            targetType: row.target_type,
+            targetId: row.target_id,
+            outcome: row.outcome,
+            reason: row.reason,
+            correlationId: row.correlation_id,
+            previousValues: row.previous_values || undefined,
+            newValues: row.new_values || undefined,
+            createdAt: row.created_at,
+          }));
+        }
+      } catch (err: any) {
+        logger.warn('[AuditService] Supabase listAuditEvents fallback:', err.message);
+      }
+    }
+
     let results = [...inMemoryAuditStore];
 
-    if (filters.brokerageId) {
-      results = results.filter((e) => e.brokerageId === filters.brokerageId);
+    if (enforcedBrokerId) {
+      results = results.filter((e) => e.brokerageId === enforcedBrokerId);
     }
     if (filters.inquiryId) {
       results = results.filter((e) => e.inquiryId === filters.inquiryId);

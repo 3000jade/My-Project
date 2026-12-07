@@ -226,6 +226,34 @@ export function printInquirySummaryPdf(appointment, summary) {
   const cli = summary.client || {};
   const prop = summary.property || {};
   const comp = summary.compliance || {};
+  const kyc = summary.reservationKyc || null;
+  const kycHtml =
+    kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1)
+      ? `<div class="sec-bar">E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)</div>
+    <table class="tbl">
+      <tr>
+        <td><span class="lbl">Full Legal Name</span><span class="val-b">${escapeHtml([kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName, kyc.suffix].filter(Boolean).join(' '))}</span></td>
+        <td><span class="lbl">Date &amp; Place of Birth</span><span class="val">${escapeHtml([kyc.dateOfBirth, kyc.placeOfBirth].filter(Boolean).join(' · '))}</span></td>
+      </tr>
+      <tr>
+        <td><span class="lbl">Citizenship &amp; Civil Status</span><span class="val">${escapeHtml([kyc.nationality, kyc.civilStatus].filter(Boolean).join(' · '))}${kyc.civilStatus === 'Married' && kyc.spouseFullName ? ` (Spouse: ${escapeHtml(kyc.spouseFullName)})` : ''}</span></td>
+        <td><span class="lbl">Tax Identification Number (TIN)</span><span class="val-b">${escapeHtml(kyc.tin || '—')}</span></td>
+      </tr>
+      <tr>
+        <td><span class="lbl">Government ID 1</span><span class="val">${escapeHtml([kyc.govIdType1, kyc.govIdNumber1].filter(Boolean).join(': ') || '—')}</span></td>
+        <td><span class="lbl">Government ID 2</span><span class="val">${escapeHtml([kyc.govIdType2, kyc.govIdNumber2].filter(Boolean).join(': ') || '—')}</span></td>
+      </tr>
+      <tr>
+        <td><span class="lbl">Permanent Residential Address</span><span class="val">${escapeHtml(kyc.permanentAddress || '—')}</span></td>
+        <td><span class="lbl">Present Mailing Address</span><span class="val">${escapeHtml(kyc.presentAddress || 'Same as permanent')}</span></td>
+      </tr>
+      <tr>
+        <td><span class="lbl">Occupation &amp; Employer</span><span class="val">${escapeHtml([kyc.occupation, kyc.employerName, kyc.employerAddress].filter(Boolean).join(' · ') || '—')}</span></td>
+        <td><span class="lbl">Gross Monthly Income &amp; Source of Funds</span><span class="val">${escapeHtml(kyc.grossMonthlyIncome !== '' && kyc.grossMonthlyIncome !== undefined ? `PHP ${Number(kyc.grossMonthlyIncome).toLocaleString()} · ${kyc.sourceOfFunds || ''}` : kyc.sourceOfFunds || '—')}</span></td>
+      </tr>
+      ${kyc.representativeName ? `<tr><td colspan="2"><span class="lbl">Authorized Representative (SPA)</span><span class="val">${escapeHtml([kyc.representativeName, kyc.representativeContact, kyc.representativeEmail].filter(Boolean).join(' · '))}</span></td></tr>` : ''}
+    </table>`
+      : '';
 
   const html = `<!doctype html>
 <html lang="en">
@@ -297,6 +325,7 @@ export function printInquirySummaryPdf(appointment, summary) {
         <td><div class="sig-role">Brokerage Acknowledgment Receipt</div><div class="sig-line">${escapeHtml(comp.received_by)}</div><div class="sig-sub">Date &amp; Time Received: ${escapeHtml(comp.received_datetime)}</div></td>
       </tr>
     </table>
+    ${kycHtml}
   </div>
 </body>
 </html>`;

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import { Request, Response } from 'express';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import { PropertyService } from '../services/property.service';
 import { AgentService } from '../services/agent.service';
 import { GoogleDriveService } from '../services/googleDrive.service';
@@ -58,15 +59,17 @@ export class PropertyController {
       } = req.query;
 
       const isPublicView = req.query.publicView === 'true';
-      const authenticatedRole = (req as AuthenticatedRequest).user?.role;
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
+      const authenticatedRole = scope.role === 'public' ? undefined : scope.role;
       const userRole = isPublicView ? 'client' : authenticatedRole;
-      const authenticatedUserId = (req as AuthenticatedRequest).user?.id;
+      const authenticatedUserId = scope.userId || undefined;
       const effectiveAgentId = isPublicView
         ? (agentId || list_agent_key || listAgentKey) as string | undefined
         : (agentId || list_agent_key || listAgentKey || (userRole === 'agent' ? authenticatedUserId : undefined)) as string | undefined;
 
       const result = await PropertyService.findProperties(
         {
+          brokerId: !isPublicView && !scope.isAdmin ? (scope.brokerId || undefined) : undefined,
           city: city as string,
           district: district as string,
           propertyType: propertyType as string,
@@ -106,10 +109,12 @@ export class PropertyController {
         ? result.properties.map((item) => redactHiddenPropertyAddress(item, authenticatedRole))
         : result.properties;
 
-      if (isPublicView && !canViewHiddenAddress(authenticatedRole)) {
-        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
-      } else if (isPublicView) {
-        res.set('Cache-Control', 'private, no-store');
+      if (typeof res.set === 'function') {
+        if (isPublicView && !canViewHiddenAddress(authenticatedRole)) {
+          res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        } else if (isPublicView) {
+          res.set('Cache-Control', 'private, no-store');
+        }
       }
 
       res.status(200).json({
@@ -874,6 +879,61 @@ export class PropertyController {
       res.status(500).json({
         success: false,
         error: err.message || 'Could not queue share email.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PATCH /api/properties/:id/reserve
+   * Marks a property as Reserved (Active Under Contract) and unpublishes it.
+   */
+  public static async reserveProperty(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id || '');
+      const updated = await PropertyService.reserveProperty(id, {
+        userId: req.user?.id,
+        userRole: req.user?.role,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: updated,
+        message: 'Property marked as Reserved and unpublished from public listings.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(err?.statusCode || 400).json({
+        success: false,
+        error: err.message || 'Failed to reserve property.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/properties/:id/mark-sold
+   * Marks a property as Sold (Closed), unpublishes it, and records a COMPLETED sale
+   * with TCP, Developer, Client, and Proof of Transaction.
+   */
+  public static async markPropertySold(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id || '');
+      const result = await PropertyService.markPropertySold(id, req.body, {
+        userId: req.user?.id,
+        userRole: req.user?.role,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: 'Property marked as Sold, unpublished, and transaction recorded.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(err?.statusCode || 400).json({
+        success: false,
+        error: err.message || 'Failed to mark property as Sold.',
         timestamp: new Date().toISOString(),
       });
     }

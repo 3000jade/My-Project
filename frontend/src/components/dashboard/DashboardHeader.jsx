@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from 'react';
+import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Bell,
@@ -26,15 +26,23 @@ import {
   Globe,
   Shield,
   Database,
+  ClipboardCheck,
+  FileText,
+  TrendingUp,
 } from 'lucide-react';
 import {
   notificationService,
   formatNotificationTime,
   getNotificationTargetPath,
 } from '../../services/notificationService';
+import { inquiryService } from '../../services/inquiryService';
+import { clientUserService } from '../../services/clientUserService';
+import { salesAdminService } from '../../services/salesAdminService';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '../../context/AuthContext';
 import { useUserLocalDateTime } from '../../hooks/useUserLocalDateTime';
 import { DashboardTitleContext } from './DashboardLayout';
+import HeaderInboxPopover from './HeaderInboxPopover';
 import { cn } from '@/utils/cn';
 import {
   DropdownMenu,
@@ -58,7 +66,9 @@ const ROUTE_META = [
   ['/broker/properties/new', 'New Property', Building2],
   ['/broker/properties/create', 'New Property', Building2],
   ['/broker/properties', 'Properties', Building2],
-  ['/broker/inquiries', 'Inquiries', MessageSquare],
+  ['/broker/inquiries/team', 'Team Inquiries', MessageSquare],
+  ['/broker/inquiries/my', 'My Inquiries', MessageSquare],
+  ['/broker/inquiries', 'Inquiries Overview', MessageSquare],
   ['/broker/clients', 'Clients', Users],
   ['/broker/appointments', 'Appointments', Calendar],
   ['/broker/agents/invite', 'Invite Agent', Users],
@@ -75,7 +85,6 @@ const ROUTE_META = [
   ['/agent/clients', 'Clients', Users],
   ['/agent/appointments', 'Appointments', Calendar],
   ['/agent/profile', 'Profile', User],
-  ['/client/dashboard', 'Dashboard', LayoutDashboard],
   ['/client/saved-properties', 'Saved Properties', Bookmark],
   ['/client/inquiries', 'Inquiries', MessageSquare],
   ['/client/appointments', 'Appointments', Calendar],
@@ -83,6 +92,12 @@ const ROUTE_META = [
   ['/admin/cms', 'Website CMS', Globe],
   ['/admin/users', 'Users', Shield],
   ['/admin/data-management', 'Data Management', Database],
+  ['/sales-admin/dashboard', 'Overall Monitoring', LayoutDashboard],
+  ['/sales-admin/transactions', 'Sales Transactions', ClipboardCheck],
+  ['/sales-admin/notifications', 'Notifications', Bell],
+  ['/sales-admin/communication', 'Communication', MessageSquare],
+  ['/sales-admin/reports', 'Reports', FileText],
+  ['/sales-admin/analytics', 'Analytical Scale', TrendingUp],
 ];
 
 function getRouteMeta(pathname) {
@@ -116,7 +131,50 @@ export default function DashboardHeader({
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifFilter, setNotifFilter] = useState('ALL'); // 'ALL' | 'UNREAD'
   const [notifications, setNotifications] = useState([]);
+  const [inboxItems, setInboxItems] = useState([]);
+  const [inboxLoading, setInboxLoading] = useState(false);
+  const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const fetchInboxItems = useCallback(async () => {
+    try {
+      setInboxLoading(true);
+      if (role === 'sales_admin' || role === 'admin') {
+        const list = await salesAdminService.listTransactions({ status: 'pending_review' });
+        if (Array.isArray(list)) {
+          setInboxItems(list);
+          setInboxUnreadCount(list.length);
+        }
+        return;
+      }
+      const list =
+        role === 'client'
+          ? await clientUserService.getClientInquiries()
+          : await inquiryService.getInquiries(
+              role === 'agent' && user?.id ? { agentId: user.id } : {}
+            );
+      if (!Array.isArray(list)) return;
+      const sorted = [...list].sort((a, b) => {
+        const ta = new Date(a?.updated_at || a?.created_at || 0).getTime();
+        const tb = new Date(b?.updated_at || b?.created_at || 0).getTime();
+        return tb - ta;
+      });
+      setInboxItems(sorted);
+      const count = sorted.filter((item) => {
+        const st = String(item.status || '').toUpperCase();
+        return st === 'NEW' || st === 'REOPENED';
+      }).length;
+      setInboxUnreadCount(count);
+    } catch {
+      // Ignore silently when unauthenticated or offline
+    } finally {
+      setInboxLoading(false);
+    }
+  }, [role, user?.id]);
+
+  useEffect(() => {
+    fetchInboxItems();
+  }, [fetchInboxItems, location.pathname]);
 
   useEffect(() => {
     let isMounted = true;
@@ -225,13 +283,31 @@ export default function DashboardHeader({
     user?.user_metadata?.full_name ||
     user?.name ||
     (user?.email ? user.email.split('@')[0] : fallbackRoleName);
-  const roleLabel = role === 'client' ? 'Client' : role === 'agent' ? 'Sales Agent' : role === 'broker' ? 'Principal Broker' : 'Administrator';
+  const roleLabel =
+    role === 'client'
+      ? 'Client'
+      : role === 'agent'
+      ? 'Sales Agent'
+      : role === 'broker'
+      ? 'Principal Broker'
+      : role === 'sales_admin'
+      ? 'Sales Admin'
+      : 'Administrator';
   const roleInitials = effectiveUserName
     ? effectiveUserName.split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase()
-    : (role === 'client' ? 'CL' : role === 'agent' ? 'AG' : role === 'broker' ? 'PB' : 'AD');
+    : (role === 'client' ? 'CL' : role === 'agent' ? 'AG' : role === 'broker' ? 'PB' : role === 'sales_admin' ? 'SA' : 'AD');
 
-  const profilePath = role === 'client' ? '/client/profile' : role === 'agent' ? '/agent/profile' : '/broker/profile';
-  const dashboardPath = role === 'admin' ? '/admin/cms' : role === 'client' ? '/client/dashboard' : role === 'agent' ? '/agent/dashboard' : '/broker/dashboard';
+  const profilePath = role === 'client' ? '/client/profile' : role === 'agent' ? '/agent/profile' : role === 'sales_admin' ? '/sales-admin/notifications' : '/broker/profile';
+  const dashboardPath = role === 'admin' ? '/admin/cms' : role === 'sales_admin' ? '/sales-admin/dashboard' : role === 'client' ? '/client/inquiries' : role === 'agent' ? '/agent/dashboard' : '/broker/dashboard';
+  const inboxPath =
+    role === 'sales_admin' || role === 'admin'
+      ? '/sales-admin/communication'
+      : role === 'agent'
+      ? '/agent/inquiries'
+      : role === 'client'
+      ? '/client/inquiries'
+      : '/broker/inquiries';
+  const isInboxActive = location.pathname.startsWith(inboxPath);
 
   return (
     <header className="h-16 bg-white/95 backdrop-blur-md border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30 select-none gap-4">
@@ -286,8 +362,25 @@ export default function DashboardHeader({
         </div>
       </div>
 
-      {/* Right: Notifications & User Avatar Profile Dropdown */}
+      {/* Right: Inbox, Notifications & User Avatar Profile Dropdown */}
       <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <HeaderInboxPopover
+          role={role}
+          items={inboxItems}
+          unreadCount={inboxUnreadCount}
+          loading={inboxLoading}
+          isActive={isInboxActive}
+          onRefresh={fetchInboxItems}
+          onSelectItem={(item) => {
+            if (role === 'sales_admin' || role === 'admin') {
+              navigate('/sales-admin/transactions');
+              return;
+            }
+            navigate(item?.id ? `${inboxPath}/${item.id}` : inboxPath);
+          }}
+          onOpenFullInbox={() => navigate(inboxPath)}
+        />
+
         {/* Smart Notification Bell Popover (All / Unread + 9+ Badge) */}
         <Popover open={showNotifications} onOpenChange={setShowNotifications}>
           <PopoverTrigger

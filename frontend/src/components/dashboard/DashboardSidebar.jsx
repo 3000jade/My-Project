@@ -17,6 +17,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Calendar,
+  Bell,
+  FileText,
+  TrendingUp,
+  ClipboardCheck,
+  ChevronDown,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import AuthContext from '../../context/AuthContext';
@@ -33,10 +38,18 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 
 export default function DashboardSidebar({ role = 'broker', onClose }) {
   const location = useLocation();
@@ -46,7 +59,16 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const isCollapsed = state === 'collapsed' && !isMobile;
 
-  const [unreadInquiries, setUnreadInquiries] = useState(0);
+  const [unreadCounts, setUnreadCounts] = useState({ total: 0, broker: 0, team: 0 });
+  const [inquiriesOpen, setInquiriesOpen] = useState(() =>
+    location.pathname.startsWith('/broker/inquiries')
+  );
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/broker/inquiries')) {
+      setInquiriesOpen(true);
+    }
+  }, [location.pathname]);
 
   // Live unread / new inquiry count for the sidebar badge
   useEffect(() => {
@@ -61,11 +83,21 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
                 role === 'agent' && user?.id ? { agentId: user.id } : {}
               );
         if (!active || !Array.isArray(list)) return;
-        const count = list.filter((item) => {
+        const unreadItems = list.filter((item) => {
           const st = String(item.status || '').toUpperCase();
           return st === 'NEW' || st === 'REOPENED';
-        }).length;
-        setUnreadInquiries(count);
+        });
+        const brokerCount = unreadItems.filter(
+          (item) => !item.agent_id || (user?.id && String(item.agent_id) === String(user.id))
+        ).length;
+        const teamCount = unreadItems.filter(
+          (item) => Boolean(item.agent_id) && (!user?.id || String(item.agent_id) !== String(user.id))
+        ).length;
+        setUnreadCounts({
+          total: unreadItems.length,
+          broker: brokerCount,
+          team: teamCount,
+        });
       } catch {
         // Ignore silently when unauthenticated or offline
       }
@@ -85,12 +117,39 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       ],
     },
     {
+      title: 'Sales Admin',
+      items: [
+        { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
+        { to: '/sales-admin/transactions', label: 'Sales Transactions', icon: ClipboardCheck },
+        { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
+      ],
+    },
+    {
       title: 'Operations',
       items: [
         { to: '/broker/dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
         { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
         { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
+      ],
+    },
+  ];
+
+  const salesAdminSections = [
+    {
+      title: 'Operations',
+      items: [
+        { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
+        { to: '/sales-admin/transactions', label: 'Sales Transactions', icon: ClipboardCheck },
+        { to: '/sales-admin/notifications', label: 'Notifications', icon: Bell },
+        { to: '/sales-admin/communication', label: 'Communication', icon: MessageSquare },
+      ],
+    },
+    {
+      title: 'Intelligence',
+      items: [
+        { to: '/sales-admin/reports', label: 'Reports', icon: FileText },
+        { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
       ],
     },
   ];
@@ -104,7 +163,16 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Management',
       items: [
         { to: '/broker/properties', label: 'Properties', icon: Building2 },
-        { to: '/broker/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
+        {
+          to: '/broker/inquiries',
+          label: 'Inquiries',
+          icon: MessageSquare,
+          children: [
+            { to: '/broker/inquiries', label: 'Overview', end: true },
+            { to: '/broker/inquiries/my', label: 'My Inquiries', unreadKey: 'broker' },
+            { to: '/broker/inquiries/team', label: 'Team Inquiries', unreadKey: 'team' },
+          ],
+        },
         { to: '/broker/clients', label: 'Clients', icon: Users },
         { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
         { to: '/broker/agents', label: 'Agents', icon: Users },
@@ -122,7 +190,6 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
   ];
 
   const clientLinks = [
-    { to: '/client/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/client/saved-properties', label: 'Saved Properties', icon: Bookmark },
     { to: '/client/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
     { to: '/client/appointments', label: 'Appointments', icon: Calendar },
@@ -132,6 +199,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
   const settingsPath =
     role === 'broker' || role === 'admin'
       ? '/broker/profile'
+      : role === 'sales_admin'
+      ? '/sales-admin/notifications'
       : role === 'agent'
       ? '/agent/profile'
       : '/client/profile';
@@ -140,6 +209,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
   const sections =
     role === 'admin'
       ? adminSections
+      : role === 'sales_admin'
+      ? salesAdminSections
       : role === 'broker'
       ? brokerSections
       : [{ title: 'Workspace', items: role === 'client' ? clientLinks : agentLinks }];
@@ -147,6 +218,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
   const roleLabel =
     role === 'admin'
       ? 'SUPER ADMIN'
+      : role === 'sales_admin'
+      ? 'SALES ADMIN'
       : role === 'broker'
       ? 'BROKER PORTAL'
       : role === 'agent'
@@ -173,7 +246,13 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         )}
       >
         <Link
-          to={role === 'broker' ? '/broker/dashboard' : '/'}
+          to={
+            role === 'sales_admin'
+              ? '/sales-admin/dashboard'
+              : role === 'broker'
+              ? '/broker/dashboard'
+              : '/'
+          }
           className={cn('flex items-center gap-2 min-w-0 group', isCollapsed && 'hidden')}
         >
           <div className="size-10 rounded-lg bg-surface flex items-center justify-center p-1 shadow-xs shrink-0">
@@ -220,11 +299,95 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
                 const Icon = link.icon;
                 const isProperties = link.label === 'Properties';
                 const isAgents = link.label === 'Agents';
+                const hasChildren = Array.isArray(link.children) && link.children.length > 0;
                 const isActive = isProperties
                   ? location.pathname.includes('/properties')
                   : isAgents
                   ? location.pathname.startsWith('/broker/agents')
+                  : hasChildren
+                  ? location.pathname.startsWith(link.to)
                   : location.pathname === link.to;
+
+                if (hasChildren) {
+                  return (
+                    <Collapsible
+                      key={link.to + link.label}
+                      open={inquiriesOpen}
+                      onOpenChange={setInquiriesOpen}
+                      render={<SidebarMenuItem />}
+                    >
+                      <CollapsibleTrigger
+                        render={
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            tooltip={link.label}
+                            onClick={() => {
+                              if (isCollapsed) handleNavClick();
+                            }}
+                            className={cn(
+                              'rounded-lg text-sm font-medium transition-colors h-12 px-4 gap-4 [&_svg]:size-5 group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-11! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0!',
+                              isActive
+                                ? 'bg-surface/15 text-white font-semibold hover:bg-surface/20'
+                                : 'text-white/85 hover:text-white hover:bg-white/10 active:bg-white/15'
+                            )}
+                          />
+                        }
+                      >
+                        <Icon
+                          strokeWidth={isActive ? 2.2 : 1.75}
+                          className={cn(
+                            'size-5 shrink-0 transition-transform duration-150 group-hover/menu-button:scale-105 motion-reduce:transition-none',
+                            isActive ? 'text-white' : 'text-tertiary-container group-hover/menu-button:text-white'
+                          )}
+                        />
+                        <span className="truncate flex-1 text-left group-data-[collapsible=icon]:hidden">
+                          {link.label}
+                        </span>
+                        <ChevronDown
+                          className={cn(
+                            'size-4 shrink-0 text-white/75 transition-transform duration-200 motion-reduce:transition-none group-data-[collapsible=icon]:hidden',
+                            inquiriesOpen && 'rotate-180'
+                          )}
+                        />
+                      </CollapsibleTrigger>
+
+                      <CollapsibleContent className="group-data-[collapsible=icon]:hidden">
+                        <SidebarMenuSub className="border-white/20 mt-1 gap-1">
+                          {link.children.map((sub) => {
+                            const subActive = sub.end
+                              ? location.pathname === sub.to
+                              : location.pathname.startsWith(sub.to);
+                            const subUnread = sub.unreadKey ? unreadCounts[sub.unreadKey] || 0 : 0;
+                            return (
+                              <SidebarMenuSubItem key={sub.to}>
+                                <SidebarMenuSubButton
+                                  isActive={subActive}
+                                  onClick={handleNavClick}
+                                  render={<NavLink to={sub.to} end={Boolean(sub.end)} />}
+                                  className={cn(
+                                    'h-9 rounded-md px-3 text-sm transition-colors',
+                                    subActive
+                                      ? 'bg-surface text-primary font-semibold shadow-xs hover:bg-surface hover:text-primary'
+                                      : 'text-white/80 hover:text-white hover:bg-white/10'
+                                  )}
+                                >
+                                  <span className="flex items-center gap-2 min-w-0">
+                                    <span className="truncate">{sub.label}</span>
+                                    {subUnread > 0 && (
+                                      <span className="bg-accent text-white font-bold rounded-full px-1.5 py-0.5 text-xs leading-none tabular-nums shrink-0">
+                                        {subUnread}
+                                      </span>
+                                    )}
+                                  </span>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            );
+                          })}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </Collapsible>
+                  );
+                }
 
                 return (
                   <SidebarMenuItem key={link.to + link.label}>
@@ -250,9 +413,9 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
                       <span className="truncate group-data-[collapsible=icon]:hidden">{link.label}</span>
                     </SidebarMenuButton>
 
-                    {link.hasUnreadBadge && unreadInquiries > 0 && (
-                      <SidebarMenuBadge className="bg-[#FF6B6B] text-white font-bold rounded-full px-2 text-xs tabular-nums group-data-[collapsible=icon]:hidden">
-                        {unreadInquiries}
+                    {link.hasUnreadBadge && unreadCounts.total > 0 && (
+                      <SidebarMenuBadge className="bg-accent text-white font-bold rounded-full px-2 text-xs tabular-nums group-data-[collapsible=icon]:hidden">
+                        {unreadCounts.total}
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>

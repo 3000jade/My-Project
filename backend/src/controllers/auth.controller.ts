@@ -847,10 +847,13 @@ export class AuthController {
         return;
       }
 
+      let profileId: string | undefined;
+      let profileName: string | undefined;
+
       if (isSupabaseConfigured) {
         const { data: existingProfile } = await supabaseAdmin
           .from('profiles')
-          .select('id')
+          .select('id, full_name')
           .ilike('email', normalizedEmail)
           .maybeSingle();
 
@@ -862,9 +865,11 @@ export class AuthController {
           });
           return;
         }
+        profileId = existingProfile.id;
+        profileName = existingProfile.full_name;
       }
 
-      await AuthService.resetPasswordForEmail(normalizedEmail, redirectTo);
+      await AuthService.resetPasswordForEmail(normalizedEmail, redirectTo, profileName, profileId);
 
       res.status(200).json({
         success: true,

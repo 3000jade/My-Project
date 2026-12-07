@@ -2,11 +2,13 @@ export const PRESENCE_TTL_MS = 120_000;
 
 const lastSeenMap = new Map<string, number>();
 const streamCountsMap = new Map<string, number>();
+const clientStreamCountsMap = new Map<string, number>();
 
 export class AgentPresenceService {
   public static resetStore(): void {
     lastSeenMap.clear();
     streamCountsMap.clear();
+    clientStreamCountsMap.clear();
   }
 
   public static markOnline(agentId: string, nowMs: number = Date.now()): void {
@@ -50,6 +52,24 @@ export class AgentPresenceService {
       if (nowMs - ts <= PRESENCE_TTL_MS) ids.add(id);
     }
     return Array.from(ids);
+  }
+
+  public static setClientStreamConnected(inquiryId: string, connected: boolean): void {
+    if (!inquiryId) return;
+    const key = String(inquiryId);
+    const current = clientStreamCountsMap.get(key) || 0;
+    if (connected) {
+      clientStreamCountsMap.set(key, current + 1);
+    } else if (current <= 1) {
+      clientStreamCountsMap.delete(key);
+    } else {
+      clientStreamCountsMap.set(key, current - 1);
+    }
+  }
+
+  public static isClientOnline(inquiryId: string): boolean {
+    if (!inquiryId) return false;
+    return (clientStreamCountsMap.get(String(inquiryId)) || 0) > 0;
   }
 }
 

@@ -63,8 +63,8 @@ export default function SessionRevokeModal({
           <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="space-y-2 py-2">
-          <Label htmlFor="session-revoke-reason" className="text-xs font-medium text-on-surface">
+        <div className="flex flex-col gap-2 py-2">
+          <Label htmlFor="session-revoke-reason" className="text-sm font-medium text-on-surface">
             Reason (optional, saved to audit log)
           </Label>
           <Textarea
@@ -74,6 +74,7 @@ export default function SessionRevokeModal({
             placeholder="e.g., Lost device, routine security check..."
             rows={2}
             disabled={submitting}
+            className="text-sm"
           />
         </div>
 

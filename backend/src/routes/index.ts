@@ -12,6 +12,7 @@ import chatRoutes from './chat.routes';
 import profileRoutes from './profile.routes';
 import notificationRoutes from './notification.routes';
 import saleRoutes from './sale.routes';
+import salesAdminRoutes from './salesAdmin.routes';
 import dashboardRoutes from './dashboard.routes';
 import driveRoutes from './drive.routes';
 import mailRoutes from './mail.routes';
@@ -42,6 +43,7 @@ router.use('/chat', chatRoutes);
 router.use('/profile', profileRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/sales', saleRoutes);
+router.use('/sales-admin', salesAdminRoutes);
 router.use('/dashboard', dashboardRoutes);
 // External Services Integrations
 router.use('/drive', driveRoutes);

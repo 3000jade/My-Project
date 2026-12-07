@@ -3,8 +3,8 @@ import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import logger from '../utils/logger';
 import { AgentAvailabilityService } from './agentAvailability.service';
 import { AgentService } from './agent.service';
-import { DEFAULT_BROKERAGE_ID } from './agentTeam.service';
 import { InquiryService } from './inquiry.service';
+import { publishInquiryEvent } from '../utils/inquiryStream';
 import type {
   AppointmentItemDTO,
   AppointmentStatus,
@@ -21,6 +21,7 @@ export interface AppointmentFilterQuery {
   agentId?: string;
   clientId?: string;
   clientEmail?: string;
+  brokerId?: string;
   brokerageId?: string;
   propertyId?: string;
   startDate?: string;
@@ -164,6 +165,7 @@ function encodeNotesWithMetadata(
     extended_status: item.status,
     internal_notes: item.internal_notes || '',
     cancellation_reason: item.cancellation_reason || null,
+    rejection_reason: item.rejection_reason || null,
     reschedule_reason: item.reschedule_reason || null,
     reminders: item.reminders || [],
     activity_history: item.activity_history || [],
@@ -220,7 +222,7 @@ function makeSeedAppointment(raw: {
 
   return {
     id: raw.id,
-    brokerage_id: DEFAULT_BROKERAGE_ID,
+    brokerage_id: '',
     client_id: null,
     client_name: raw.client_name,
     client_email: raw.client_email,
@@ -449,7 +451,7 @@ function normalizeDbRow(row: any): AppointmentItemDTO {
 
   return {
     id: row.id,
-    brokerage_id: row.brokerage_id || meta.brokerage_id || DEFAULT_BROKERAGE_ID,
+    brokerage_id: row.broker_id || row.brokerage_id || meta.broker_id || meta.brokerage_id || undefined,
     inquiry_id: row.inquiry_id || meta.inquiry_id || null,
     approval_token: row.approval_token || meta.approval_token || null,
     approval_expires_at: row.approval_expires_at || meta.approval_expires_at || null,
@@ -475,6 +477,7 @@ function normalizeDbRow(row: any): AppointmentItemDTO {
     notes: cleanNotes,
     internal_notes: row.internal_notes ?? meta.internal_notes ?? '',
     cancellation_reason: row.cancellation_reason ?? meta.cancellation_reason ?? null,
+    rejection_reason: row.rejection_reason ?? meta.rejection_reason ?? null,
     reschedule_reason: row.reschedule_reason ?? meta.reschedule_reason ?? null,
     reminders: Array.isArray(row.reminders)
       ? row.reminders
@@ -691,6 +694,13 @@ export class AppointmentService {
             dbQuery = dbQuery.eq('agent_id', query.agentId);
           }
         }
+        const effectiveBrokerFilter = query?.brokerId || query?.brokerageId;
+        if (effectiveBrokerFilter) {
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(effectiveBrokerFilter);
+          if (isUuid) {
+            dbQuery = dbQuery.or(`broker_id.eq.${effectiveBrokerFilter},broker_id.is.null`);
+          }
+        }
 
         const { data, error } = await dbQuery;
         if (!error) {
@@ -719,10 +729,12 @@ export class AppointmentService {
 
     let results = evaluated;
 
-    if (query?.brokerageId) {
-      results = results.filter(
-        (a) => (a.brokerage_id || DEFAULT_BROKERAGE_ID) === query.brokerageId
-      );
+    const effectiveBrokerFilter = query?.brokerId || query?.brokerageId;
+    if (effectiveBrokerFilter) {
+      results = results.filter((a: any) => {
+        const ownerBroker = a.broker_id || a.brokerage_id;
+        return !ownerBroker || ownerBroker === effectiveBrokerFilter;
+      });
     }
 
     if (query?.status && query.status !== 'ALL') {
@@ -839,11 +851,26 @@ export class AppointmentService {
       ).toISOString();
 
       const agentObj = agentId ? AgentService.getLocalAgentById(agentId) : undefined;
-      const resolvedBrokerageId =
+      let resolvedBrokerId: string | null =
+        (data as any).broker_id ||
         data.brokerage_id ||
+        (options?.actor as any)?.broker_id ||
         options?.actor?.brokerage_id ||
-        agentObj?.brokerage_id ||
-        DEFAULT_BROKERAGE_ID;
+        (agentObj as any)?.supervising_broker_id ||
+        null;
+      if (!resolvedBrokerId && isSupabaseConfigured && data.property_id && String(data.property_id).length > 20) {
+        try {
+          const { data: propRow } = await supabaseAdmin
+            .from('properties')
+            .select('broker_id')
+            .eq('id', data.property_id)
+            .maybeSingle();
+          if (propRow?.broker_id) resolvedBrokerId = propRow.broker_id;
+        } catch {
+          // Non-blocking
+        }
+      }
+      const resolvedBrokerageId = resolvedBrokerId || '';
       const resolvedAgentName =
         data.agent_name || agentObj?.name || (agentId ? 'Elena Rossi' : 'Unassigned Queue');
 
@@ -936,8 +963,13 @@ export class AppointmentService {
           newAppointment.agent_id
         );
 
-      if (isSupabaseConfigured && isPropUuid && isAgentUuid) {
+      if (isSupabaseConfigured && isAgentUuid) {
         try {
+          const toLegacyDbStatus = (st: string) => {
+            if (st === 'PENDING_APPROVAL') return 'requested';
+            if (st === 'REJECTED' || st === 'NO_SHOW') return 'cancelled';
+            return st.toLowerCase();
+          };
           const dbStatus =
             newAppointment.status === 'NO_SHOW'
               ? 'cancelled'
@@ -948,25 +980,56 @@ export class AppointmentService {
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
               newAppointment.inquiry_id as string
             );
+          const isClientUuid =
+            Boolean(newAppointment.client_id) &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+              newAppointment.client_id as string
+            );
 
-          const { data: inserted, error } = await supabaseAdmin
+          const encodedNotes = encodeNotesWithMetadata(newAppointment.notes, newAppointment);
+          const basePayload = {
+            client_name: newAppointment.client_name,
+            client_email: newAppointment.client_email,
+            client_phone: newAppointment.client_phone,
+            property_id: isPropUuid ? newAppointment.property_id : null,
+            agent_id: newAppointment.agent_id || null,
+            appointment_time: newAppointment.start_at,
+            status: dbStatus,
+            notes: encodedNotes,
+          };
+
+          let insertRes = await supabaseAdmin
             .from('appointments')
             .insert({
-              client_name: newAppointment.client_name,
-              client_email: newAppointment.client_email,
-              client_phone: newAppointment.client_phone,
-              property_id: newAppointment.property_id,
-              agent_id: newAppointment.agent_id,
-              appointment_time: newAppointment.start_at,
-              status: dbStatus,
-              notes: encodeNotesWithMetadata(newAppointment.notes, newAppointment),
+              ...basePayload,
+              broker_id: resolvedBrokerId,
+              client_id: isClientUuid ? newAppointment.client_id : null,
               ...(isInquiryUuid ? { inquiry_id: newAppointment.inquiry_id } : {}),
             })
             .select()
             .single();
 
-          if (inserted && !error) {
-            newAppointment.id = inserted.id;
+          if (
+            insertRes.error &&
+            (insertRes.error.code === 'PGRST204' || insertRes.error.code === '23514')
+          ) {
+            insertRes = await supabaseAdmin
+              .from('appointments')
+              .insert({
+                ...basePayload,
+                status: toLegacyDbStatus(newAppointment.status),
+              })
+              .select()
+              .single();
+          }
+
+          if (insertRes.error) {
+            logger.warn(
+              '[AppointmentService] Supabase insert failed (kept in memory):',
+              insertRes.error.message
+            );
+          } else if (insertRes.data) {
+            newAppointment.id = insertRes.data.id;
           }
         } catch (err: any) {
           logger.warn('[AppointmentService] Supabase insert fallback to memory:', err.message);
@@ -974,6 +1037,14 @@ export class AppointmentService {
       }
 
       localAppointmentsState.unshift(newAppointment);
+      if (newAppointment.inquiry_id) {
+        publishInquiryEvent('inquiry:status', {
+          inquiryId: String(newAppointment.inquiry_id),
+          agentId: newAppointment.agent_id || null,
+          preferred_date: newAppointment.appointment_date,
+          appointment: newAppointment,
+        });
+      }
       return newAppointment;
     });
   }
@@ -1063,9 +1134,11 @@ export class AppointmentService {
     if (nextStatus !== item.status) {
       const actionMap: Record<AppointmentStatus, AppointmentActivityEntryDTO['action']> = {
         REQUESTED: 'created',
+        PENDING_APPROVAL: 'created',
         CONFIRMED: 'confirmed',
         COMPLETED: 'completed',
         CANCELLED: 'cancelled',
+        REJECTED: 'cancelled',
         NO_SHOW: 'no_show',
       };
       history.push({
@@ -1075,7 +1148,11 @@ export class AppointmentService {
         actor_role: actor?.role || null,
         previous_status: item.status,
         new_status: nextStatus,
-        reason: updateData.cancellation_reason || updateData.reschedule_reason || null,
+        reason:
+          (updateData as any).rejection_reason ||
+          updateData.cancellation_reason ||
+          updateData.reschedule_reason ||
+          null,
         timestamp: nowIso,
       });
     }
@@ -1094,9 +1171,11 @@ export class AppointmentService {
       internal_notes:
         updateData.internal_notes !== undefined ? updateData.internal_notes : item.internal_notes,
       cancellation_reason:
-        updateData.cancellation_reason !== undefined
-          ? updateData.cancellation_reason
-          : item.cancellation_reason,
+        (updateData as any).rejection_reason !== undefined
+          ? (updateData as any).rejection_reason
+          : updateData.cancellation_reason !== undefined
+            ? updateData.cancellation_reason
+            : item.cancellation_reason,
       reschedule_reason:
         updateData.reschedule_reason !== undefined
           ? updateData.reschedule_reason
@@ -1117,23 +1196,64 @@ export class AppointmentService {
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     if (isSupabaseConfigured && isUuid) {
       try {
+        const toLegacyDbStatus = (st: string) => {
+          if (st === 'PENDING_APPROVAL') return 'requested';
+          if (st === 'REJECTED' || st === 'NO_SHOW') return 'cancelled';
+          return st.toLowerCase();
+        };
         const dbStatus =
           updatedItem.status === 'NO_SHOW'
             ? 'cancelled'
             : updatedItem.status.toLowerCase();
+        const encodedNotes = encodeNotesWithMetadata(updatedItem.notes, updatedItem);
 
-        await supabaseAdmin
+        let updateRes = await supabaseAdmin
           .from('appointments')
           .update({
             status: dbStatus,
             appointment_time: updatedItem.start_at,
             ...(updateData.property_id ? { property_id: updateData.property_id } : {}),
-            notes: encodeNotesWithMetadata(updatedItem.notes, updatedItem),
+            notes: encodedNotes,
           })
           .eq('id', id);
+
+        if (updateRes.error && updateRes.error.code === '23514') {
+          updateRes = await supabaseAdmin
+            .from('appointments')
+            .update({
+              status: toLegacyDbStatus(updatedItem.status),
+              appointment_time: updatedItem.start_at,
+              ...(updateData.property_id ? { property_id: updateData.property_id } : {}),
+              notes: encodedNotes,
+            })
+            .eq('id', id);
+        }
+
+        if (updateRes.error) {
+          logger.warn(
+            `[AppointmentService] Supabase update failed for ${id}:`,
+            updateRes.error.message
+          );
+        }
       } catch (err: any) {
         logger.warn(`[AppointmentService] Supabase update failed for ${id}:`, err.message);
       }
+    }
+
+    if (updatedItem.inquiry_id) {
+      if (nextStatus === 'CONFIRMED' && item.status !== 'CONFIRMED') {
+        await InquiryService.updateInquiry(String(updatedItem.inquiry_id), {
+          status: 'scheduled',
+          preferred_date: updatedItem.appointment_date,
+        }).catch(() => null);
+      }
+      publishInquiryEvent('inquiry:status', {
+        inquiryId: String(updatedItem.inquiry_id),
+        agentId: updatedItem.agent_id || null,
+        status: nextStatus === 'CONFIRMED' ? 'scheduled' : undefined,
+        preferred_date: updatedItem.appointment_date,
+        appointment: updatedItem,
+      });
     }
 
     return updatedItem;
@@ -1220,6 +1340,15 @@ export class AppointmentService {
       }
     }
 
+    if (updatedItem.inquiry_id) {
+      publishInquiryEvent('inquiry:status', {
+        inquiryId: String(updatedItem.inquiry_id),
+        agentId: updatedItem.agent_id || null,
+        preferred_date: updatedItem.appointment_date,
+        appointment: updatedItem,
+      });
+    }
+
     return updatedItem;
   }
 
@@ -1269,6 +1398,88 @@ export class AppointmentService {
       { id: found.client_id || undefined, role: 'client' }
     );
     return updated || found;
+  }
+
+  /**
+   * Privacy-safe agent availability & booked schedule for client date pickers.
+   * Returns weekly hours, blackout dates, and stripped CONFIRMED / PENDING_APPROVAL time slots (zero client PII).
+   */
+  public static async getAgentPublicSchedule(
+    agentId: string,
+    startDate?: string,
+    endDate?: string
+  ): Promise<{
+    agent_id: string;
+    timezone: string;
+    routing_availability: string;
+    weekly_schedule: Record<string, { enabled: boolean; start: string; end: string }>;
+    blackout_dates: Array<{ id: string; start_date: string; end_date: string; reason?: string }>;
+    booked_slots: Array<{
+      date: string;
+      start_time: string;
+      end_time: string;
+      label: string;
+      status: 'CONFIRMED' | 'PENDING_APPROVAL';
+    }>;
+  }> {
+    const [availability, appointments] = await Promise.all([
+      AgentAvailabilityService.getAvailability(agentId),
+      this.listAppointments({
+        agentId,
+        startDate,
+        endDate,
+      }),
+    ]);
+
+    const formatMinutesTo24h = (totalMins: number): string => {
+      const clamped = ((totalMins % 1440) + 1440) % 1440;
+      const h = Math.floor(clamped / 60);
+      const m = clamped % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    };
+
+    const formatMinutesTo12h = (totalMins: number): string => {
+      const clamped = ((totalMins % 1440) + 1440) % 1440;
+      const h24 = Math.floor(clamped / 60);
+      const m = clamped % 60;
+      const period = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+    };
+
+    const booked_slots = appointments
+      .filter((apt) => apt.status === 'CONFIRMED' || apt.status === 'PENDING_APPROVAL')
+      .map((apt) => {
+        const parsed = parseManilaDateTime(apt.appointment_date, apt.appointment_time);
+        const [sh, sm] = parsed.time24h.split(':').map(Number);
+        const startMins = (Number.isFinite(sh) ? sh : 10) * 60 + (Number.isFinite(sm) ? sm : 0);
+        const duration = Number(apt.duration_minutes) > 0 ? Number(apt.duration_minutes) : 60;
+        const endMins = startMins + duration;
+        return {
+          date: parsed.dateFormatted,
+          start_time: formatMinutesTo24h(startMins),
+          end_time: formatMinutesTo24h(endMins),
+          label: `${formatMinutesTo12h(startMins)} – ${formatMinutesTo12h(endMins)}`,
+          status: apt.status as 'CONFIRMED' | 'PENDING_APPROVAL',
+        };
+      })
+      .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+
+    return {
+      agent_id: agentId,
+      timezone: availability.timezone || 'Asia/Manila',
+      routing_availability: availability.routing_availability || 'available',
+      weekly_schedule: availability.weekly_schedule,
+      blackout_dates: Array.isArray(availability.blackout_dates)
+        ? availability.blackout_dates.map((b) => ({
+            id: b.id,
+            start_date: b.startDate,
+            end_date: b.endDate,
+            ...(b.reason ? { reason: b.reason } : {}),
+          }))
+        : [],
+      booked_slots,
+    };
   }
 
   /**

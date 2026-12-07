@@ -306,7 +306,6 @@ export class AgentRegistrationService {
           team_id: targetTeamId,
           can_create_listings: canCreateListings,
           supporting_documents: sanitizedDocs,
-          experience_years: 1,
           bio: 'Newly registered consultant pending supervisory broker credential verification.',
           assigned_properties_count: 0,
           active_inquiries_count: 0,

@@ -31,8 +31,8 @@ function normalizeChatResponse(raw) {
     handoffReason: typeof raw?.handoffReason === 'string' ? raw.handoffReason : null,
     followUpSuggestions: Array.isArray(raw?.followUpSuggestions)
       ? raw.followUpSuggestions
-          .filter((s) => typeof s === 'string' && s.trim())
-          .map((s) => s.trim())
+        .filter((s) => typeof s === 'string' && s.trim())
+        .map((s) => s.trim())
       : [],
   };
 }
@@ -329,7 +329,7 @@ export const chatService = {
       if (reader) {
         if (sseError) {
           try {
-            await Promise.resolve(reader?.cancel?.()).catch(() => {});
+            await Promise.resolve(reader?.cancel?.()).catch(() => { });
           } catch {
             // Ignore cancel errors
           }
@@ -403,6 +403,21 @@ export const chatService = {
     return res?.data?.data || res?.data || res;
   },
 
+  async startLiveHandoff(payload) {
+    const res = await apiClient.post('/chat/live-handoff', payload);
+    return res?.data?.data || res?.data || res;
+  },
+
+  async reassignLiveAgent(inquiryId, selectedAgentId, liveChatToken) {
+    const headers = liveChatToken ? { 'x-live-chat-token': liveChatToken } : {};
+    const res = await apiClient.post(
+      `/chat/live/${encodeURIComponent(inquiryId)}/reassign`,
+      { selectedAgentId },
+      { headers }
+    );
+    return res?.data?.data || res?.data || res;
+  },
+
   /**
    * Subscribe to visitor-scoped SSE events for an active live chat inquiry.
    * Returns a cleanup function.
@@ -410,10 +425,10 @@ export const chatService = {
   subscribeLiveChat(
     inquiryId,
     liveChatToken,
-    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onChatClosed, onOpen, onError } = {}
+    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onChatClosed, onPresence, onStatusChange, onOpen, onError } = {}
   ) {
     if (!inquiryId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
-      return () => {};
+      return () => { };
     }
 
     const baseUrl = getApiBaseUrl();
@@ -454,6 +469,14 @@ export const chatService = {
     es.addEventListener('chat_closed', (evt) => {
       const data = parseData(evt);
       if (data) onChatClosed?.(data);
+    });
+    es.addEventListener('presence', (evt) => {
+      const data = parseData(evt);
+      if (data) onPresence?.(data);
+    });
+    es.addEventListener('inquiry:status', (evt) => {
+      const data = parseData(evt);
+      if (data) onStatusChange?.(data);
     });
     es.onopen = () => {
       onOpen?.();

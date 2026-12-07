@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Building2, Clock } from 'lucide-react';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
 import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
-import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
+import InquiryConversationPanel, {
+  resolveInquirySessionStatus,
+} from '../../../components/inquiries/InquiryConversationPanel';
 import { useToast } from '../../../components/ui';
 import { inquiryService } from '../../../services/inquiryService';
 import { useStaffInquiryTyping } from '../../../hooks/useStaffInquiryTyping';
@@ -31,7 +33,224 @@ export default function AgentInquiries() {
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
   const [connectingSession, setConnectingSession] = useState(false);
-  const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping();
+  const [invitingBroker, setInvitingBroker] = useState(false);
+  const [reassignedByInquiryId, setReassignedByInquiryId] = useState({});
+  const reassignTimersRef = useRef({});
+  const loadInquiriesRef = useRef(null);
+
+  const handleInquiryAssigned = useCallback(
+    (payload) => {
+      if (payload?.agentId && String(payload.agentId) === String(effectiveAgentId)) {
+        toast({
+          title: 'New Client Chat',
+          description: payload?.clientName
+            ? `${payload.clientName} started a new inquiry chat.`
+            : 'A new client inquiry has been assigned to you.',
+        });
+        loadInquiriesRef.current?.();
+      }
+    },
+    [effectiveAgentId, toast]
+  );
+
+  const handleAgentReassigned = useCallback(
+    (payload) => {
+      const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+      if (!targetId) return;
+
+      if (payload?.previousAgentId && String(payload.previousAgentId) === String(effectiveAgentId)) {
+        if (reassignTimersRef.current[targetId]) {
+          reassignTimersRef.current[targetId].forEach(clearTimeout);
+        }
+        setReassignedByInquiryId((prev) => ({
+          ...prev,
+          [targetId]: {
+            newAgentName: payload?.agent?.name || null,
+            fadingOut: false,
+          },
+        }));
+
+        const fadeTimer = setTimeout(() => {
+          setReassignedByInquiryId((prev) =>
+            prev[targetId] ? { ...prev, [targetId]: { ...prev[targetId], fadingOut: true } } : prev
+          );
+        }, 4500);
+
+        const removeTimer = setTimeout(() => {
+          setInquiries((prev) => prev.filter((inq) => String(inq.id) !== targetId));
+          setReassignedByInquiryId((prev) => {
+            const next = { ...prev };
+            delete next[targetId];
+            return next;
+          });
+          delete reassignTimersRef.current[targetId];
+        }, 5000);
+
+        reassignTimersRef.current[targetId] = [fadeTimer, removeTimer];
+        return;
+      }
+
+      if (payload?.agentId && String(payload.agentId) === String(effectiveAgentId)) {
+        loadInquiriesRef.current?.();
+      }
+    },
+    [effectiveAgentId]
+  );
+
+  const handleIncomingMessage = useCallback(
+    (payload) => {
+      const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+      const msg = payload?.message;
+      if (!targetId || !msg) return;
+      let senderLabel = msg.sender_name || 'Client';
+      let isNewClientMsg = false;
+      let missingFromList = false;
+
+      const submissionAtt = (Array.isArray(msg.attachments) ? msg.attachments : []).find(
+        (a) => a?.type === 'inquiry_form_submission'
+      );
+      const submittedFd = submissionAtt?.formData || {};
+
+      setInquiries((prev) => {
+        const targetIndex = prev.findIndex((inq) => String(inq.id) === targetId);
+        if (targetIndex === -1) {
+          missingFromList = true;
+          return prev;
+        }
+        const inq = prev[targetIndex];
+        const existing = Array.isArray(inq.messages) ? inq.messages : [];
+        if (
+          (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
+          (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
+        ) {
+          return prev;
+        }
+        if (msg.sender === 'client') {
+          isNewClientMsg = true;
+          senderLabel = submittedFd.fullName || inq.client_name || msg.sender_name || 'Client';
+        }
+        const updated = {
+          ...inq,
+          ...(submittedFd.fullName ? { client_name: submittedFd.fullName } : {}),
+          ...(submittedFd.email ? { client_email: submittedFd.email } : {}),
+          ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
+          ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
+          ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
+          ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
+          updated_at: msg.created_at || new Date().toISOString(),
+          last_message: msg.content || inq.last_message,
+          ...(payload.operationalStatus ? { operational_status: payload.operationalStatus } : {}),
+          messages: [...existing, msg],
+        };
+        const rest = prev.filter((_, idx) => idx !== targetIndex);
+        return [updated, ...rest];
+      });
+
+      if (missingFromList) {
+        loadInquiriesRef.current?.();
+      }
+
+      if (isNewClientMsg) {
+        toast({
+          title: `New message from ${senderLabel}`,
+          description: String(msg.content || 'Sent an attachment').slice(0, 90),
+        });
+      }
+    },
+    [toast]
+  );
+
+  const handleBrokerJoined = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    if (!targetId) return;
+    setInquiries((prev) =>
+      prev.map((inq) =>
+        String(inq.id) === targetId
+          ? { ...inq, broker_invite: payload.brokerInvite || { status: 'joined' } }
+          : inq
+      )
+    );
+  }, []);
+
+  const handlePresence = useCallback((payload) => {
+    if (!payload) return;
+    if (payload.role === 'client' && payload.inquiryId) {
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(payload.inquiryId)
+            ? { ...inq, client_online: Boolean(payload.online) }
+            : inq
+        )
+      );
+    } else if (payload.role === 'agent' && payload.agentId) {
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.agent_id || '') === String(payload.agentId)
+            ? { ...inq, agent_online: Boolean(payload.online) }
+            : inq
+        )
+      );
+    }
+  }, []);
+
+  const handleStatusChange = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    if (!targetId) return;
+    setInquiries((prev) =>
+      prev.map((inq) =>
+        String(inq.id) === targetId
+          ? {
+              ...inq,
+              ...(payload?.status ? { status: String(payload.status).toUpperCase() } : {}),
+              ...(payload?.preferred_date ? { preferred_date: payload.preferred_date } : {}),
+              updated_at: new Date().toISOString(),
+            }
+          : inq
+      )
+    );
+  }, []);
+
+  const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping({
+    onInquiryAssigned: handleInquiryAssigned,
+    onAgentReassigned: handleAgentReassigned,
+    onPresence: handlePresence,
+    onStatusChange: handleStatusChange,
+    onMessage: handleIncomingMessage,
+    onBrokerJoined: handleBrokerJoined,
+  });
+
+  const handleInviteBroker = async (inquiryId) => {
+    setInvitingBroker(true);
+    try {
+      const updated = await inquiryService.inviteBroker(inquiryId);
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(inquiryId)
+            ? { ...inq, broker_invite: updated?.broker_invite || { status: 'invited' } }
+            : inq
+        )
+      );
+      toast({
+        title: 'Broker Invited',
+        description: 'Your managing broker was notified to join this conversation.',
+      });
+    } catch (err) {
+      toast({
+        title: 'Could not invite broker',
+        description: err?.response?.data?.error || err?.message || 'Unable to send invite.',
+        variant: 'destructive',
+      });
+    } finally {
+      setInvitingBroker(false);
+    }
+  };
+
+  useEffect(() => {
+    const timersMap = reassignTimersRef.current;
+    return () => {
+      Object.values(timersMap).flat().forEach(clearTimeout);
+    };
+  }, []);
 
   const handleConnectSession = async (inquiryId) => {
     setConnectingSession(true);
@@ -68,6 +287,7 @@ export default function AgentInquiries() {
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const optimisticMsg = {
       id: `msg-${Date.now()}`,
+      requestId,
       sender: 'agent',
       sender_name: user?.name || 'Assigned Consultant',
       timestamp: 'Just now',
@@ -77,18 +297,30 @@ export default function AgentInquiries() {
     };
 
     try {
-      await inquiryService.addMessage(inquiryId, text, requestId, attachments);
+      const saved = await inquiryService.addMessage(inquiryId, text, requestId, attachments);
+      const committedMsg = {
+        ...optimisticMsg,
+        ...(saved?.id ? { id: saved.id } : {}),
+        ...(saved?.requestId ? { requestId: saved.requestId } : {}),
+        ...(saved?.timestamp ? { timestamp: saved.timestamp } : {}),
+      };
       setInquiries((prev) =>
-        prev.map((inq) =>
-          String(inq.id) === String(inquiryId)
-            ? {
-                ...inq,
-                last_message: text,
-                chat_session: { ...(inq.chat_session || {}), status: 'ongoing' },
-                messages: [...(inq.messages || []), optimisticMsg],
-              }
-            : inq
-        )
+        prev.map((inq) => {
+          if (String(inq.id) !== String(inquiryId)) return inq;
+          const existing = Array.isArray(inq.messages) ? inq.messages : [];
+          if (
+            (committedMsg.id && existing.some((m) => m.id && String(m.id) === String(committedMsg.id))) ||
+            (committedMsg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(committedMsg.requestId)))
+          ) {
+            return { ...inq, last_message: text };
+          }
+          return {
+            ...inq,
+            last_message: text,
+            chat_session: { ...(inq.chat_session || {}), status: 'ongoing' },
+            messages: [...existing, committedMsg],
+          };
+        })
       );
       toast({ title: 'Reply sent', description: 'Your message was added to the conversation.' });
     } catch (err) {
@@ -97,6 +329,7 @@ export default function AgentInquiries() {
         description: err?.response?.data?.error || err?.message || 'Could not send reply.',
         variant: 'destructive',
       });
+      throw err;
     } finally {
       setSendingReply(false);
     }
@@ -116,6 +349,8 @@ export default function AgentInquiries() {
       setLoading(false);
     }
   }, [effectiveAgentId, toast]);
+
+  loadInquiriesRef.current = loadInquiries;
 
   useEffect(() => {
     loadInquiries();
@@ -141,8 +376,29 @@ export default function AgentInquiries() {
       clientName.toLowerCase().includes(search.toLowerCase()) ||
       propertyTitle.toLowerCase().includes(search.toLowerCase()) ||
       message.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus =
-      statusFilter === 'ALL' || (inq.status || '').toUpperCase() === statusFilter.toUpperCase();
+    const rawStatus = (inq.status || '').toUpperCase();
+    const sessionStatus = resolveInquirySessionStatus(inq);
+    let matchesStatus = true;
+    if (statusFilter === 'AWAITING_RESPONSE') {
+      matchesStatus =
+        sessionStatus === 'waiting' &&
+        rawStatus !== 'RESOLVED' &&
+        rawStatus !== 'CLOSED' &&
+        rawStatus !== 'SCHEDULED' &&
+        rawStatus !== 'RESERVED';
+    } else if (statusFilter === 'IN_PROGRESS') {
+      matchesStatus =
+        (sessionStatus === 'ongoing' || rawStatus === 'ASSIGNED' || rawStatus === 'CONTACTED') &&
+        rawStatus !== 'SCHEDULED' &&
+        rawStatus !== 'RESERVED' &&
+        rawStatus !== 'RESOLVED' &&
+        rawStatus !== 'CLOSED';
+    } else if (statusFilter === 'CLOSED') {
+      matchesStatus =
+        rawStatus === 'RESOLVED' || rawStatus === 'CLOSED' || sessionStatus === 'ended';
+    } else if (statusFilter !== 'ALL') {
+      matchesStatus = rawStatus === statusFilter.toUpperCase();
+    }
 
     let matchesTab = true;
     if (activeTab === 'ACTIVE') matchesTab = inq.business_status !== 'inactive';
@@ -221,10 +477,11 @@ export default function AgentInquiries() {
           placeholder: 'All Statuses',
           options: [
             { label: 'All Statuses', value: 'ALL' },
-            { label: 'New', value: 'NEW' },
-            { label: 'Assigned', value: 'ASSIGNED' },
+            { label: 'Awaiting Response', value: 'AWAITING_RESPONSE' },
+            { label: 'In Progress', value: 'IN_PROGRESS' },
             { label: 'Scheduled', value: 'SCHEDULED' },
-            { label: 'Resolved', value: 'RESOLVED' },
+            { label: 'Reserved', value: 'RESERVED' },
+            { label: 'Closed', value: 'CLOSED' },
             { label: 'Reopened', value: 'REOPENED' },
           ],
         },
@@ -242,13 +499,16 @@ export default function AgentInquiries() {
       basePath="/agent/inquiries"
       viewerRole="agent"
       initialSelectedId={routeInquiryId || null}
-      defaultViewMode={routeInquiryId ? 'split' : 'table'}
+      defaultViewMode="split"
       onSendReply={handleSendReply}
       sendingReply={sendingReply}
       onConnectSession={handleConnectSession}
       connectingSession={connectingSession}
       typingByInquiryId={typingByInquiryId}
       onTypingChange={handleTypingChange}
+      reassignedByInquiryId={reassignedByInquiryId}
+      onInviteBroker={handleInviteBroker}
+      invitingBroker={invitingBroker}
       onOpenItem={(row) => navigate(`/agent/inquiries/${row.id}`)}
       renderQuickView={(inq) => (
         <InquiryConversationPanel

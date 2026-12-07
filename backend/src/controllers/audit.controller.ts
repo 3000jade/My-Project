@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { AuditService } from '../services/audit.service';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import type { ApiResponse } from '../types/api';
 
 export class AuditController {
@@ -9,7 +10,7 @@ export class AuditController {
    */
   public static async list(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
-      const user = (req as any).user;
+      const scope = resolveWorkspaceScope((req as any).user);
       const events = await AuditService.listAuditEvents(
         {
           inquiryId: req.query.inquiryId as string | undefined,
@@ -18,11 +19,13 @@ export class AuditController {
           eventType: req.query.eventType as string | undefined,
           actorId: req.query.actorId as string | undefined,
           outcome: req.query.outcome as string | undefined,
+          brokerageId: scope.isAdmin ? (req.query.brokerId as string | undefined) : (scope.brokerId || undefined),
           limit: req.query.limit ? Number(req.query.limit) : undefined,
         },
         {
-          actorId: user?.id,
-          actorRole: user?.role,
+          actorId: scope.userId || undefined,
+          actorRole: scope.role,
+          brokerageId: scope.isAdmin ? undefined : (scope.brokerId || undefined),
         }
       );
 
@@ -49,17 +52,20 @@ export class AuditController {
   public static async exportEvents(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
       const user = (req as any).user;
+      const scope = resolveWorkspaceScope(user);
       const payload = await AuditService.exportAuditEvents(
         {
           inquiryId: req.query.inquiryId as string | undefined,
           targetType: req.query.targetType as string | undefined,
           targetId: req.query.targetId as string | undefined,
           eventType: req.query.eventType as string | undefined,
+          brokerageId: scope.isAdmin ? (req.query.brokerId as string | undefined) : (scope.brokerId || undefined),
         },
         {
-          actorId: user?.id,
+          actorId: scope.userId || undefined,
           actorName: user?.full_name || user?.email,
-          actorRole: user?.role,
+          actorRole: scope.role,
+          brokerageId: scope.isAdmin ? undefined : (scope.brokerId || undefined),
         }
       );
 

@@ -27,6 +27,15 @@ const SEGMENT_COLOR_CLASS = {
   coral: 'bg-[#FF8559]',
 };
 
+const ICON_TONE_CLASS = {
+  teal: 'bg-teal-50 text-[#0F766E] border-teal-100',
+  emerald: 'bg-emerald-50 text-emerald-700 border-emerald-100',
+  amber: 'bg-amber-50 text-amber-700 border-amber-100',
+  rose: 'bg-rose-50 text-rose-600 border-rose-100',
+  sky: 'bg-sky-50 text-sky-700 border-sky-100',
+  slate: 'bg-slate-100 text-slate-600 border-slate-200',
+};
+
 /**
  * Builds SVG polyline and area paths from an array of numeric values.
  */
@@ -170,6 +179,8 @@ function BreakdownBody({ segments = [] }) {
 export default function KpiCard({
   size = 'default',
   variant = 'trend',
+  tone = 'teal',
+  compact = false,
   title,
   description,
   value,
@@ -192,6 +203,21 @@ export default function KpiCard({
   className,
   ...rest
 }) {
+  const iconToneClass = ICON_TONE_CLASS[tone] || ICON_TONE_CLASS.teal;
+  const isInteractive = typeof rest.onClick === 'function';
+  const interactiveProps = isInteractive
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            rest.onClick(e);
+          }
+          if (typeof rest.onKeyDown === 'function') rest.onKeyDown(e);
+        },
+      }
+    : {};
   if (loading) {
     return (
       <Card className={cn('flex h-full min-h-[160px] flex-col justify-between rounded-xl', className)} {...rest}>
@@ -217,7 +243,7 @@ export default function KpiCard({
       >
         <span className="text-xs font-medium text-slate-500 truncate">{title}</span>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-xl font-bold font-mono tracking-tight text-[#1E293B] tabular-nums">
+          <span className="text-xl font-bold font-sans tracking-tight text-on-surface tabular-nums">
             {value}
           </span>
           {statusLabel && <Badge variant={statusVariant}>{statusLabel}</Badge>}
@@ -243,13 +269,13 @@ export default function KpiCard({
           <span className="text-xs font-medium sm:font-semibold sm:uppercase sm:tracking-wider text-slate-500 truncate">
             {title}
           </span>
-          <span className="hidden sm:inline text-2xl font-bold font-mono tracking-tight text-[#1E293B] tabular-nums">
+          <span className="hidden sm:inline text-2xl font-bold font-sans tracking-tight text-on-surface tabular-nums">
             {value}
           </span>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <span className="sm:hidden text-lg font-bold font-mono tracking-tight text-[#1E293B] tabular-nums">
+          <span className="sm:hidden text-lg font-bold font-sans tracking-tight text-on-surface tabular-nums">
             {value}
           </span>
           {sparklineData && (
@@ -262,7 +288,7 @@ export default function KpiCard({
           ) : trend ? (
             <TrendBadge trend={trend} trendDirection={trendDirection} />
           ) : Icon && !sparklineData ? (
-            <div className="hidden sm:flex size-9 items-center justify-center rounded-lg bg-teal-50 text-[#0F766E]">
+            <div className={cn('hidden sm:flex size-9 items-center justify-center rounded-lg border', iconToneClass)}>
               <Icon className="size-4" />
             </div>
           ) : null}
@@ -276,50 +302,63 @@ export default function KpiCard({
   }
 
   return (
-    <Card className={cn('flex h-full flex-col gap-4 rounded-xl py-0', className)} {...rest}>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 px-4 pt-4 pb-0 sm:px-4 sm:pt-4 sm:pb-0">
-        <div className="flex flex-col gap-0.5 min-w-0">
-          <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
-            {title}
-          </CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
+    <Card
+      className={cn(
+        'flex h-full flex-col rounded-xl py-0 transition-all duration-150',
+        compact ? 'gap-2' : 'gap-4',
+        isInteractive && 'cursor-pointer hover:border-outline-variant hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20',
+        active && 'border-primary ring-2 ring-primary/15',
+        className
+      )}
+      {...rest}
+      {...interactiveProps}
+    >
+      <CardHeader className={cn('flex flex-row items-start justify-between gap-3 space-y-0', compact ? 'px-4 pt-4 pb-0' : 'px-4 pt-4 pb-0')}>
+        <div className="flex items-center gap-3 min-w-0">
+          {Icon && (
+            <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg border', iconToneClass)}>
+              <Icon className="size-4" />
+            </div>
+          )}
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <CardTitle className="text-sm font-semibold text-on-surface truncate">
+              {title}
+            </CardTitle>
+            {description && (
+              <CardDescription className="text-xs text-on-surface-variant truncate">
+                {description}
+              </CardDescription>
+            )}
+          </div>
         </div>
 
-        {variant === 'trend' && Icon && (
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-[#0F766E]">
-            <Icon className="size-4" />
-          </div>
-        )}
-
-        {variant === 'sparkline' && (
-          <TrendBadge trend={trend} trendDirection={trendDirection} />
-        )}
-
-        {variant === 'progress' && typeof progress === 'number' && (
-          <span className="font-mono text-xs font-semibold text-[#0F766E] tabular-nums">
-            {Math.round(progress)}%
-          </span>
-        )}
-
-        {variant === 'action' && statusLabel && (
-          <Badge variant={statusVariant}>{statusLabel}</Badge>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {variant === 'sparkline' && (
+            <TrendBadge trend={trend} trendDirection={trendDirection} />
+          )}
+          {variant === 'progress' && typeof progress === 'number' && (
+            <span className="font-sans text-xs font-semibold text-primary tabular-nums">
+              {Math.round(progress)}%
+            </span>
+          )}
+          {statusLabel && <Badge variant={statusVariant}>{statusLabel}</Badge>}
+        </div>
       </CardHeader>
 
-      <CardContent className="flex flex-col gap-1 px-4 pb-4 pt-0 sm:px-4 sm:pb-4 sm:pt-0">
+      <CardContent className={cn('flex flex-col gap-2 pt-0', compact ? 'px-4 pb-4' : 'px-4 pb-4')}>
         <div className="flex items-end justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-3xl leading-none font-bold tracking-tight text-[#1E293B] tabular-nums">
+            <span className={cn('leading-none font-bold tracking-tight text-on-surface tabular-nums font-sans', compact ? 'text-2xl' : 'text-3xl')}>
               {value}
             </span>
-            {variant === 'trend' && (
-              <>
-                <TrendBadge trend={trend} trendDirection={trendDirection} />
-                {statusLabel && <Badge variant={statusVariant}>{statusLabel}</Badge>}
-              </>
+            {variant === 'trend' && trend && (
+              <TrendBadge trend={trend} trendDirection={trendDirection} />
             )}
             {variant === 'action' && helperText && (
               <span className="text-xs font-medium text-amber-700">{helperText}</span>
+            )}
+            {variant === 'trend' && helperText && (
+              <span className="text-xs text-on-surface-variant">{helperText}</span>
             )}
           </div>
 

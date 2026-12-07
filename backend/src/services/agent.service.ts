@@ -38,6 +38,7 @@ export interface AgentItem {
   onboarding_status?: OnboardingStatus;
   routing_availability?: RoutingAvailability;
   license_status?: LicenseValidityState;
+  supervising_broker_id?: string | null;
   brokerage_id?: string;
   brokerage_name?: string;
   team_id?: string | null;
@@ -62,7 +63,6 @@ export interface AgentItem {
   departed_at?: string;
   departure_reason?: string;
   supporting_documents?: any[];
-  experience_years?: number | null;
   bio?: string | null;
   created_at?: string | null;
   assigned_properties_count: number;
@@ -80,6 +80,7 @@ export interface AgentFilterQuery {
   license_status?: string;
   team_id?: string;
   brokerage_id?: string;
+  supervising_broker_id?: string;
   search?: string;
 }
 
@@ -249,6 +250,7 @@ export class AgentService {
       membership_status: membershipStatus,
       onboarding_status: onboardingStatus,
       routing_availability: routingAvailability,
+      supervising_broker_id: raw.supervising_broker_id ?? v2Meta.supervising_broker_id ?? null,
       brokerage_id: raw.brokerage_id || v2Meta.brokerage_id || DEFAULT_BROKERAGE_ID,
       brokerage_name: raw.brokerage_name || v2Meta.brokerage_name || 'Human Shelter Realty',
       team_id: raw.team_id !== undefined ? raw.team_id : v2Meta.team_id ?? null,
@@ -289,8 +291,6 @@ export class AgentService {
       departed_at: raw.departed_at || v2Meta.departed_at || undefined,
       departure_reason: raw.departure_reason || v2Meta.departure_reason || undefined,
       supporting_documents: cleanDocs,
-      experience_years:
-        raw.experience_years !== null && raw.experience_years !== undefined ? Number(raw.experience_years) : null,
       bio: raw.bio ?? null,
       created_at: raw.created_at ?? null,
       assigned_properties_count: raw.assigned_properties_count ?? 0,
@@ -365,7 +365,6 @@ export class AgentService {
       phone: enriched.phone || null,
       avatar: enriched.avatar || null,
       bio: enriched.bio || null,
-      experience_years: enriched.experience_years ?? null,
       brokerage_name: enriched.brokerage_name || 'Human Shelter Realty',
       team_name: enriched.team_name || null,
       prc_verified: Boolean(enriched.prc_license_no && enriched.license_status !== 'EXPIRED'),
@@ -547,6 +546,7 @@ export class AgentService {
       membership_status: p.membership_status,
       onboarding_status: p.onboarding_status,
       routing_availability: p.routing_availability,
+      supervising_broker_id: p.supervising_broker_id ?? null,
       brokerage_id: p.brokerage_id,
       team_id: p.team_id,
       can_create_listings: p.can_create_listings,
@@ -567,8 +567,6 @@ export class AgentService {
       departed_at: p.departed_at || undefined,
       departure_reason: p.departure_reason || undefined,
       supporting_documents: p.supporting_documents || [],
-      experience_years:
-        p.experience_years !== null && p.experience_years !== undefined ? Number(p.experience_years) : null,
       bio: p.bio || null,
       created_at: p.created_at || null,
       assigned_properties_count: aggregates?.assignedProperties ?? 0,
@@ -597,10 +595,13 @@ export class AgentService {
       can_create_listings?: boolean;
       permission_grants?: Record<string, boolean>;
       prc_license_no?: string;
+      supervising_broker_id?: string | null;
     },
     actor?: { id: string; role: string; brokerage_id?: string }
   ): Promise<AgentItem> {
     const cleanEmail = input.email.trim().toLowerCase();
+    const supervisingBrokerId =
+      actor?.role === 'broker' ? actor.id : (input.supervising_broker_id || actor?.brokerage_id || null);
     const brokerageId = actor?.brokerage_id || DEFAULT_BROKERAGE_ID;
     const nowIso = new Date().toISOString();
     const canCreateListings = Boolean(input.can_create_listings || input.permission_grants?.create_listings);
@@ -644,6 +645,7 @@ export class AgentService {
           full_name: input.name.trim(),
           phone: input.phone.trim(),
           role: 'agent',
+          supervising_broker_id: supervisingBrokerId,
           brokerage_id: brokerageId,
           access_tier: 'standard_agent',
           can_create_listings: canCreateListings,
@@ -661,6 +663,7 @@ export class AgentService {
 
       await supabaseAdmin.from('brokerage_memberships').upsert({
         brokerage_id: brokerageId,
+        supervising_broker_id: supervisingBrokerId,
         agent_id: agentId,
         membership_status: 'active',
         onboarding_status: 'incomplete',
@@ -749,11 +752,17 @@ export class AgentService {
 
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let dbQuery = supabaseAdmin
           .from('profiles')
           .select('*')
           .eq('role', 'agent')
           .order('created_at', { ascending: false });
+
+        if (query?.supervising_broker_id) {
+          dbQuery = dbQuery.eq('supervising_broker_id', query.supervising_broker_id);
+        }
+
+        const { data, error } = await dbQuery;
 
         if (error) {
           logger.error('[AgentService] Supabase profile fetch failed:', error.message);
@@ -783,6 +792,10 @@ export class AgentService {
     }
 
     let results = list;
+
+    if (query?.supervising_broker_id) {
+      results = results.filter((a: any) => a.supervising_broker_id === query.supervising_broker_id);
+    }
 
     if (query?.brokerage_id) {
       results = results.filter((a) => (a.brokerage_id || DEFAULT_BROKERAGE_ID) === query.brokerage_id);
@@ -1102,7 +1115,6 @@ export class AgentService {
       prc_validity: string;
       dhsud_accreditation_no: string;
       dhsud_validity: string;
-      experience_years: number;
       date_of_birth: string | null;
       gender: string | null;
       team_id: string | null;
@@ -1152,7 +1164,6 @@ export class AgentService {
     if (profileData.dhsud_accreditation_no !== undefined)
       agent.dhsud_accreditation_no = profileData.dhsud_accreditation_no;
     if (profileData.dhsud_validity !== undefined) agent.dhsud_validity = profileData.dhsud_validity;
-    if (profileData.experience_years !== undefined) agent.experience_years = profileData.experience_years;
     if (profileData.date_of_birth !== undefined) agent.date_of_birth = profileData.date_of_birth;
     if (profileData.gender !== undefined) agent.gender = profileData.gender;
     if (profileData.emergency_contact_name !== undefined) {
@@ -1240,7 +1251,6 @@ export class AgentService {
             prc_validity: enriched.prc_validity || null,
             dhsud_accreditation_no: enriched.dhsud_accreditation_no,
             dhsud_validity: enriched.dhsud_validity || null,
-            experience_years: enriched.experience_years,
             date_of_birth: enriched.date_of_birth || null,
             gender: enriched.gender ?? null,
             emergency_contact_name: enriched.emergency_contact_name ?? null,
@@ -1395,6 +1405,197 @@ export class AgentService {
         recorded_sales_count: a.recorded_sales_count,
         total_sales_value: a.total_sales_value,
       })),
+    };
+  }
+
+  /**
+   * List active broker accounts for agent reassignment
+   */
+  public static async listBrokers(): Promise<Array<{ id: string; name: string; email: string; firm_name?: string | null }>> {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('profiles')
+          .select('id, full_name, email, firm_name, verification_status')
+          .eq('role', 'broker')
+          .order('full_name', { ascending: true });
+
+        if (!error && Array.isArray(data)) {
+          return data
+            .filter((b: any) => String(b.verification_status || 'VERIFIED').toUpperCase() !== 'SUSPENDED')
+            .map((b: any) => ({
+              id: b.id,
+              name: b.full_name || b.email || 'Broker',
+              email: b.email || '',
+              firm_name: b.firm_name || null,
+            }));
+        }
+      } catch (err: any) {
+        logger.warn('[AgentService] listBrokers Supabase fallback:', err.message);
+      }
+    }
+
+    return [];
+  }
+
+  /**
+   * Reassign an agent to a different supervising broker while keeping all existing
+   * properties, inquiries, and appointments safely in the previous broker's workspace.
+   */
+  public static async reassignAgentToBroker(
+    agentId: string,
+    input: { targetBrokerId: string; fallbackAgentId?: string | null; reason?: string },
+    actor: { id: string; role: string }
+  ): Promise<{
+    agentId: string;
+    previousBrokerId: string | null;
+    targetBrokerId: string;
+    fallbackAgentId: string | null;
+    reassignedCounts: { properties: number; inquiries: number; appointments: number };
+  }> {
+    const agent = await this.getAgentById(agentId);
+    if (!agent) {
+      throw new Error(`Agent "${agentId}" not found.`);
+    }
+
+    const previousBrokerId = (agent as any).supervising_broker_id || null;
+    if (actor.role === 'broker' && previousBrokerId !== actor.id) {
+      throw new Error('Forbidden: You can only reassign agents currently under your supervision.');
+    }
+
+    if (previousBrokerId === input.targetBrokerId) {
+      throw new Error('Agent is already assigned to this broker.');
+    }
+
+    let targetBrokerName = 'Target Broker';
+    if (isSupabaseConfigured) {
+      const { data: targetBroker, error: brokerErr } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, full_name, email')
+        .eq('id', input.targetBrokerId)
+        .maybeSingle();
+
+      if (brokerErr || !targetBroker || targetBroker.role !== 'broker') {
+        throw new Error('Target broker account was not found.');
+      }
+      targetBrokerName = targetBroker.full_name || targetBroker.email || targetBrokerName;
+
+      if (input.fallbackAgentId) {
+        const { data: fallbackAgent } = await supabaseAdmin
+          .from('profiles')
+          .select('id, role, supervising_broker_id')
+          .eq('id', input.fallbackAgentId)
+          .maybeSingle();
+
+        if (!fallbackAgent || fallbackAgent.role !== 'agent') {
+          throw new Error('Fallback agent account was not found.');
+        }
+        if (previousBrokerId && fallbackAgent.supervising_broker_id !== previousBrokerId) {
+          throw new Error('Fallback agent must belong to the current broker workspace.');
+        }
+      }
+    }
+
+    const fallbackId = input.fallbackAgentId || null;
+    const nowIso = new Date().toISOString();
+    const counts = { properties: 0, inquiries: 0, appointments: 0 };
+
+    if (isSupabaseConfigured) {
+      // 1. Keep previous broker's workspace records in previousBrokerId (transfer to fallbackId or unassign)
+      let propQuery = supabaseAdmin
+        .from('properties')
+        .update({ list_agent_key: fallbackId, updated_at: nowIso })
+        .eq('list_agent_key', agentId);
+      if (previousBrokerId) propQuery = propQuery.eq('broker_id', previousBrokerId);
+      const { data: updatedProps } = await propQuery.select('id');
+      counts.properties = Array.isArray(updatedProps) ? updatedProps.length : 0;
+
+      let inqQuery = supabaseAdmin
+        .from('inquiries')
+        .update({ assigned_agent_id: fallbackId, updated_at: nowIso })
+        .eq('assigned_agent_id', agentId);
+      if (previousBrokerId) inqQuery = inqQuery.eq('broker_id', previousBrokerId);
+      const { data: updatedInqs } = await inqQuery.select('id');
+      counts.inquiries = Array.isArray(updatedInqs) ? updatedInqs.length : 0;
+
+      let apptQuery = supabaseAdmin
+        .from('appointments')
+        .update({ agent_id: fallbackId, updated_at: nowIso })
+        .eq('agent_id', agentId);
+      if (previousBrokerId) apptQuery = apptQuery.eq('broker_id', previousBrokerId);
+      const { data: updatedAppts } = await apptQuery.select('id');
+      counts.appointments = Array.isArray(updatedAppts) ? updatedAppts.length : 0;
+
+      // 2. Move agent's supervising_broker_id to targetBrokerId
+      const { error: profileUpdateErr } = await supabaseAdmin
+        .from('profiles')
+        .update({ supervising_broker_id: input.targetBrokerId, updated_at: nowIso })
+        .eq('id', agentId);
+
+      if (profileUpdateErr) {
+        throw new Error(`Failed to update agent supervising broker: ${profileUpdateErr.message}`);
+      }
+
+      await supabaseAdmin
+        .from('brokerage_memberships')
+        .update({ supervising_broker_id: input.targetBrokerId, updated_at: nowIso })
+        .eq('agent_id', agentId);
+
+      await supabaseAdmin
+        .from('agent_permission_grants')
+        .update({ broker_id: input.targetBrokerId, updated_at: nowIso })
+        .eq('agent_id', agentId);
+    }
+
+    const localIdx = localAgentsState.findIndex((a) => a.id === agentId);
+    if (localIdx >= 0) {
+      (localAgentsState[localIdx] as any).supervising_broker_id = input.targetBrokerId;
+    }
+
+    AgentEligibilityService.recordLocalAuditEvent({
+      actor_id: actor.id,
+      target_id: agentId,
+      brokerage_id: input.targetBrokerId,
+      event_type: 'BROKER_REASSIGNED',
+      prior_status: previousBrokerId || 'UNASSIGNED',
+      new_status: input.targetBrokerId,
+      reason: input.reason || `Reassigned to broker ${targetBrokerName}`,
+      changed_fields: {
+        previous_broker_id: previousBrokerId,
+        target_broker_id: input.targetBrokerId,
+        fallback_agent_id: fallbackId,
+        ...counts,
+      },
+    });
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabaseAdmin.from('agent_audit_events').insert({
+          actor_id: actor.id,
+          target_id: agentId,
+          broker_id: input.targetBrokerId,
+          event_type: 'BROKER_REASSIGNED',
+          prior_status: previousBrokerId || 'UNASSIGNED',
+          new_status: input.targetBrokerId,
+          reason: input.reason || `Reassigned to broker ${targetBrokerName}`,
+          changed_fields: {
+            previous_broker_id: previousBrokerId,
+            target_broker_id: input.targetBrokerId,
+            fallback_agent_id: fallbackId,
+            ...counts,
+          },
+        });
+      } catch {
+        // Non-blocking audit persistence
+      }
+    }
+
+    return {
+      agentId,
+      previousBrokerId,
+      targetBrokerId: input.targetBrokerId,
+      fallbackAgentId: fallbackId,
+      reassignedCounts: counts,
     };
   }
 }

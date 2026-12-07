@@ -321,7 +321,7 @@ export default function GooglePropertyMap({
     if (mapEngine === 'embed') return;
 
     const existingMarkers = markersRef.current;
-    const isAreaZoom = !singlePropertyMode && currentZoom >= 13 && currentZoom <= 14;
+    const isAreaZoom = !singlePropertyMode && currentZoom <= 14;
 
     const zoomToArea = (lat, lng) => {
       if (mapEngine === 'google' && googleMapInstanceRef.current) {

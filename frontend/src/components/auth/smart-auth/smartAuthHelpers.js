@@ -69,6 +69,7 @@ export function resolveAuthRedirect(role, validReturn) {
     const lowerReturn = validReturn.toLowerCase();
     const isRoleAllowed =
       userRole === 'admin' ||
+      (userRole === 'sales_admin' && lowerReturn.startsWith('/sales-admin')) ||
       (userRole === 'agent' && lowerReturn.startsWith('/agent')) ||
       (userRole === 'broker' && lowerReturn.startsWith('/broker')) ||
       (userRole === 'client' && lowerReturn.startsWith('/client'));
@@ -79,9 +80,10 @@ export function resolveAuthRedirect(role, validReturn) {
   }
 
   if (userRole === 'admin') return '/admin/cms';
+  if (userRole === 'sales_admin') return '/sales-admin/dashboard';
   if (userRole === 'agent') return '/agent/dashboard';
   if (userRole === 'broker') return '/broker/dashboard';
-  return '/client/dashboard';
+  return '/client/inquiries';
 }
 
 /**

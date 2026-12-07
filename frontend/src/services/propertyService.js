@@ -91,7 +91,7 @@ export function resolvePropertyLifecycleState(input = {}) {
     lifecycleKey = 'For Sale';
   } else if (standardStatus === 'Active Under Contract' || rawStatus === 'RESERVED' || rawStatus.includes('CONTRACT')) {
     status = 'RESERVED';
-    isPublished = true;
+    isPublished = false;
     dbStatus = 'reserved';
     canonicalAvailability = 'underContract';
     lifecycleKey = 'Reserved';
@@ -1104,6 +1104,37 @@ export const propertyService = {
     const response = await apiClient.patch(`/properties/${propertyId}/reassign-agent`, {
       newAgentId,
     });
+    return response?.data || response;
+  },
+
+  /**
+   * Mark a property as Reserved (Active Under Contract) and unpublish it
+   */
+  async reserveProperty(propertyId) {
+    const response = await apiClient.patch(`/properties/${propertyId}/reserve`);
+    return response?.data || response;
+  },
+
+  /**
+   * Upload proof of transaction document/image to Google Drive for a Sold listing
+   */
+  async uploadTransactionProof(propertyId, file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('propertyId', String(propertyId));
+    formData.append('category', 'Document');
+
+    const response = await apiClient.post('/drive/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response?.data || response;
+  },
+
+  /**
+   * Mark a property as Sold (Closed), unpublish it, and record TCP + Proof + Developer + Client
+   */
+  async markPropertySold(propertyId, payload) {
+    const response = await apiClient.post(`/properties/${propertyId}/mark-sold`, payload);
     return response?.data || response;
   }
 };

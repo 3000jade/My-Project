@@ -1,36 +1,61 @@
 import React, { useState, useEffect, useContext, useRef } from 'react';
+import {
+  Search,
+  Shield,
+  Ban,
+  Check,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  Award,
+  Eye,
+  Trash2,
+  UserPlus,
+  Briefcase,
+  UserCheck,
+  Users,
+  ShieldCheck,
+  ClipboardCheck,
+  KeyRound,
+} from 'lucide-react';
 import apiClient from '../../services/apiClient';
 import AuthContext from '../../context/AuthContext';
-import {
-  IconSearch,
-  IconShieldLock,
-  IconBan,
-  IconCheck,
-  IconRefresh,
-  IconChevronLeft,
-  IconChevronRight,
-  IconCertificate,
-  IconFilter,
-  IconEye,
-} from '@tabler/icons-react';
-import { UserPlus } from 'lucide-react';
+import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '@/components/ui/table';
+import EmptyState from '../dashboard/EmptyState';
 import AuthFeedback from './AuthFeedback';
 import UserMetricsStrip from './UserMetricsStrip';
 import UserActionConfirmationModal from './UserActionConfirmationModal';
 import AgentCredentialDrawer from './AgentCredentialDrawer';
 import AddUserModal from './AddUserModal';
+import EditSalesAdminCredentialsModal from './EditSalesAdminCredentialsModal';
+import BrokerWorkspaceDirectory from './BrokerWorkspaceDirectory';
 
 /**
- * Modern SaaS RolePermissionEditor
- * Executive administrative interface for reviewing accounts, updating roles, and managing suspension.
- * Features:
- * - Executive 4-card KPI summary strip with reactive click-to-filter
- * - ⌘K / Ctrl+K keyboard shortcut focus
- * - Multi-facet filtering (Search, Role, Status) and quick reset
- * - Two-step confirmation modal with mandatory justification for suspensions
- * - Slide-out Agent Credential Drawer for PRC/DHSUD compliance audits
- * - Self-lockout prevention (disables role changes & suspension for current admin)
+ * RolePermissionEditor
+ * Administrative interface for reviewing accounts by role, managing brokerages,
+ * updating roles, and handling account suspension or deletion at medium scale.
  */
 export default function RolePermissionEditor({ currentUserId: propUserId }) {
   const auth = useContext(AuthContext);
@@ -45,17 +70,17 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
   const [statsLoading, setStatsLoading] = useState(true);
 
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const [roleFilter, setRoleFilter] = useState('broker');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [brokersMap, setBrokersMap] = useState({});
   const [page, setPage] = useState(1);
   const [limit] = useState(100);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [actionLoadingId] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
-  // Modal & Drawer States
   const [modalState, setModalState] = useState({
     isOpen: false,
     actionType: 'suspend',
@@ -65,6 +90,8 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
   const [isModalSubmitting, setIsModalSubmitting] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
+  const [addUserBrokerId, setAddUserBrokerId] = useState('');
+  const [editingSalesAdmin, setEditingSalesAdmin] = useState(null);
 
   const fetchStats = async () => {
     try {
@@ -98,6 +125,13 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
         const data = res.data;
         const fetchedUsers = data.users || [];
         setUsers(fetchedUsers);
+        if (roleFilter === 'broker') {
+          const map = {};
+          fetchedUsers.forEach((b) => {
+            map[b.id] = b.fullName || b.full_name || b.email || 'Unnamed Broker';
+          });
+          setBrokersMap((prev) => ({ ...prev, ...map }));
+        }
         const resolvedTotal = data.total ?? fetchedUsers.length;
         setTotal(resolvedTotal);
         setTotalPages(data.totalPages ?? Math.max(1, Math.ceil(resolvedTotal / limit)));
@@ -111,9 +145,19 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
 
   useEffect(() => {
     fetchStats();
+    apiClient
+      .get('/admin/users', { params: { role: 'broker', limit: 100 } })
+      .then((res) => {
+        const list = res?.data?.users || [];
+        const map = {};
+        list.forEach((b) => {
+          map[b.id] = b.fullName || b.full_name || b.email || 'Unnamed Broker';
+        });
+        setBrokersMap(map);
+      })
+      .catch(() => {});
   }, []);
 
-  // Debounced fetch when search, roleFilter, statusFilter, or page changes
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchUsers();
@@ -122,7 +166,6 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
     return () => clearTimeout(timer);
   }, [page, roleFilter, statusFilter, search]);
 
-  // Global Hotkey ⌘K / Ctrl+K listener
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -139,8 +182,8 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
     setPage(1);
   };
 
-  const handleRoleFilterChange = (e) => {
-    setRoleFilter(e.target.value);
+  const handleRoleTabChange = (nextRole) => {
+    setRoleFilter(nextRole);
     setPage(1);
   };
 
@@ -151,7 +194,6 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
 
   const handleResetFilters = () => {
     setSearch('');
-    setRoleFilter('all');
     setStatusFilter('all');
     setPage(1);
   };
@@ -188,9 +230,41 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
     });
   };
 
+  const handleOpenDeleteModal = (u) => {
+    setModalState({
+      isOpen: true,
+      actionType: 'delete',
+      user: u,
+      newRole: null,
+    });
+  };
+
   const handleConfirmActionModal = async (reason) => {
     const targetUser = modalState.user;
     if (!targetUser) return;
+
+    if (modalState.actionType === 'delete') {
+      try {
+        setIsModalSubmitting(true);
+        setFeedback(null);
+        await apiClient.delete(`/admin/users/${targetUser.id}`, {
+          data: { reason },
+        });
+        setUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+        setFeedback({
+          type: 'success',
+          message: `Account for ${targetUser.email || 'user'} has been permanently deleted.`,
+        });
+        setModalState({ isOpen: false, actionType: 'suspend', user: null, newRole: null });
+        fetchStats();
+        fetchUsers();
+      } catch (err) {
+        setFeedback({ type: 'error', message: err.message || 'Failed to delete user account.' });
+      } finally {
+        setIsModalSubmitting(false);
+      }
+      return;
+    }
 
     if (modalState.actionType === 'role_change') {
       const newRole = modalState.newRole;
@@ -246,289 +320,390 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
     }
   };
 
-  const hasActiveFilters = search || roleFilter !== 'all' || statusFilter !== 'all';
+  const hasActiveFilters = Boolean(search || statusFilter !== 'all');
+
+  const formatJoinedDate = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Executive KPI Metrics Strip */}
+    <div className="flex flex-col gap-6">
       <UserMetricsStrip
         stats={stats}
         loading={statsLoading}
         activeFilter={{ role: roleFilter, status: statusFilter }}
         onSelectFilter={(role, status) => {
-          setRoleFilter(role);
+          if (role && role !== 'all') {
+            setRoleFilter(role);
+          } else if (status === 'pending') {
+            setRoleFilter('agent');
+          }
           setStatusFilter(status);
           setPage(1);
         }}
       />
 
-      {/* Main Table Container */}
-      <div className="bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-sm space-y-4">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#0F766E]/10 rounded-lg text-[#0F766E]">
-              <IconShieldLock className="w-5 h-5" />
+      <Card className="border-outline bg-surface shadow-xs">
+        <CardHeader className="border-b border-outline pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="size-10 bg-teal-50 rounded-lg text-primary flex items-center justify-center shrink-0">
+                <Shield className="size-5" />
+              </div>
+              <div className="flex flex-col">
+                <CardTitle className="text-lg font-semibold text-on-surface">
+                  User &amp; Role Administration
+                </CardTitle>
+                <CardDescription className="text-sm">
+                  Manage platform authority, brokerages, and account lifecycle
+                </CardDescription>
+              </div>
             </div>
-            <div>
-              <h3 className="text-base font-semibold text-[#1E293B]">User & Role Administration</h3>
-              <p className="text-xs text-[#64748B]">Manage platform authority and account lifecycle</p>
+
+            <div className="flex items-center gap-2 self-start sm:self-auto">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleResetFilters}
+                >
+                  Reset Filters
+                </Button>
+              )}
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  fetchUsers();
+                  fetchStats();
+                }}
+                disabled={loading}
+              >
+                <RefreshCw
+                  data-icon="inline-start"
+                  className={cn(loading && 'motion-safe:animate-spin')}
+                />
+                Refresh
+              </Button>
+
+              <Button
+                type="button"
+                onClick={() => {
+                  setAddUserBrokerId('');
+                  setAddUserModalOpen(true);
+                }}
+              >
+                <UserPlus data-icon="inline-start" />
+                Add User
+              </Button>
             </div>
           </div>
+        </CardHeader>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#0F766E] hover:bg-teal-50 transition-colors"
-              >
-                Reset Filters
-              </button>
-            )}
+        <CardContent className="pt-5 flex flex-col gap-5">
+          {/* Layer 2 Tabs: Account Categories */}
+          <Tabs value={roleFilter} onValueChange={handleRoleTabChange} className="w-full">
+            <TabsList className="w-full sm:w-auto flex-wrap h-auto p-1">
+              <TabsTrigger value="broker" className="gap-2 h-9 px-4 text-sm">
+                <Briefcase className="size-4" />
+                <span>Brokers</span>
+              </TabsTrigger>
+              <TabsTrigger value="agent" className="gap-2 h-9 px-4 text-sm">
+                <UserCheck className="size-4" />
+                <span>Agents</span>
+              </TabsTrigger>
+              <TabsTrigger value="client" className="gap-2 h-9 px-4 text-sm">
+                <Users className="size-4" />
+                <span>Clients</span>
+              </TabsTrigger>
+              <TabsTrigger value="admin" className="gap-2 h-9 px-4 text-sm">
+                <ShieldCheck className="size-4" />
+                <span>Admins</span>
+              </TabsTrigger>
+              <TabsTrigger value="sales_admin" className="gap-2 h-9 px-4 text-sm">
+                <ClipboardCheck className="size-4" />
+                <span>Sales Admins</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
-            <button
-              type="button"
-              onClick={() => {
-                fetchUsers();
-                fetchStats();
+          {feedback && (
+            <AuthFeedback type={feedback.type} message={feedback.message} />
+          )}
+
+          {/* Filter and Search Bar */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="size-4 absolute left-3 top-3 text-on-surface-variant pointer-events-none" />
+              <Input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={handleSearchChange}
+                placeholder={`Search ${roleFilter}s by name or email... (⌘K / Ctrl+K)`}
+                className="h-10 pl-9 pr-14 text-sm"
+              />
+              <div className="absolute right-3 top-2.5 pointer-events-none hidden sm:inline-block">
+                <span className="text-xs font-mono text-on-surface-variant bg-surface-variant px-1.5 py-0.5 rounded border border-outline">
+                  ⌘K
+                </span>
+              </div>
+            </div>
+
+            <NativeSelect
+              value={statusFilter}
+              onChange={handleStatusFilterChange}
+              className="h-10 sm:w-48 text-sm"
+            >
+              <NativeSelectOption value="all">All Statuses</NativeSelectOption>
+              <NativeSelectOption value="active">Active</NativeSelectOption>
+              <NativeSelectOption value="suspended">Suspended</NativeSelectOption>
+              <NativeSelectOption value="pending">Pending Review</NativeSelectOption>
+            </NativeSelect>
+          </div>
+
+          {/* Role-Specific Content */}
+          {roleFilter === 'broker' ? (
+            <BrokerWorkspaceDirectory
+              brokers={users}
+              loadingBrokers={loading}
+              actionLoadingId={actionLoadingId}
+              isSelfAccount={isSelfAccount}
+              isUserSuspended={isUserSuspended}
+              onRoleSelectChange={handleRoleSelectChange}
+              onToggleSuspend={handleOpenActionModal}
+              onDeleteUser={handleOpenDeleteModal}
+              onInspectAgent={(agent) => setDrawerAgent(agent)}
+              onAddAgentForBroker={(brokerId) => {
+                setAddUserBrokerId(brokerId);
+                setAddUserModalOpen(true);
               }}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-medium text-[#1E293B] hover:bg-[#F8FAFC] transition-colors"
-            >
-              <IconRefresh className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Refresh</span>
-            </button>
-
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setAddUserModalOpen(true)}
-              className="bg-primary hover:bg-primary-hover text-white"
-            >
-              <UserPlus data-icon="inline-start" />
-              Add User
-            </Button>
-          </div>
-        </div>
-
-        {feedback && (
-          <AuthFeedback type={feedback.type} message={feedback.message} />
-        )}
-
-        {/* Filter and Search Bar */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <IconSearch className="w-4 h-4 absolute left-3 top-3 text-[#64748B]" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={search}
-              onChange={handleSearchChange}
-              placeholder="Search by name or email... (⌘K / Ctrl+K)"
-              className="w-full h-[40px] pl-9 pr-14 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0F766E] focus:ring-1 focus:ring-[#0F766E]"
             />
-            <div className="absolute right-3 top-2.5 pointer-events-none hidden sm:inline-block">
-              <span className="text-[10px] font-mono text-[#64748B] bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
-                ⌘K
-              </span>
+          ) : loading ? (
+            <div className="flex flex-col gap-3 py-4">
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-lg" />
+              ))}
             </div>
-          </div>
+          ) : users.length === 0 ? (
+            <EmptyState
+              icon="person_search"
+              title="No accounts match the criteria"
+              description="Try adjusting your search query or status filter."
+              action={
+                hasActiveFilters ? (
+                  <Button type="button" variant="outline" onClick={handleResetFilters}>
+                    Clear all filters
+                  </Button>
+                ) : null
+              }
+            />
+          ) : (
+            <div className="rounded-lg border border-outline overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>
+                      {roleFilter === 'agent' ? 'Agent & Accreditation' : 'Account'}
+                    </TableHead>
+                    <TableHead>
+                      {roleFilter === 'agent' ? 'Supervising Broker' : 'Joined'}
+                    </TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.map((u) => {
+                    const isSuspended = isUserSuspended(u);
+                    const isWorking = actionLoadingId === u.id;
+                    const isSelf = isSelfAccount(u);
 
-          <select
-            value={roleFilter}
-            onChange={handleRoleFilterChange}
-            className="h-[40px] px-3 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0F766E]"
-          >
-            <option value="all">All Roles</option>
-            <option value="admin">Admin</option>
-            <option value="broker">Broker</option>
-            <option value="agent">Agent</option>
-            <option value="client">Client</option>
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={handleStatusFilterChange}
-            className="h-[40px] px-3 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#0F766E]"
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="pending">Pending Review</option>
-          </select>
-        </div>
-
-        {/* Users Table */}
-        {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-xs text-[#64748B]">
-            <IconRefresh className="w-5 h-5 animate-spin text-[#0F766E] mb-2" />
-            Loading user directory...
-          </div>
-        ) : users.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[#64748B] space-y-2">
-            <IconFilter className="w-8 h-8 text-slate-300 mx-auto" />
-            <p className="font-semibold text-slate-600">No users match the criteria.</p>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="text-xs text-[#0F766E] hover:underline"
-              >
-                Clear all filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] text-[#64748B] font-semibold">
-                  <th className="py-2.5 px-3">User & Accreditation</th>
-                  <th className="py-2.5 px-3">Role</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {users.map((u) => {
-                  const isSuspended = isUserSuspended(u);
-                  const isWorking = actionLoadingId === u.id;
-                  const isSelf = isSelfAccount(u);
-
-                  return (
-                    <tr key={u.id} className="hover:bg-[#F8FAFC] transition-colors">
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-medium text-[#1E293B]">{getUserDisplayName(u)}</span>
-                          {isSelf && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#0F766E]/10 text-[#0F766E] border border-[#0F766E]/20">
-                              Your account
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-[#64748B] mt-0.5">{u.email}</div>
-                        {u.role === 'agent' && (
-                          <div className="mt-1 flex items-center gap-2">
-                            {u.prc_license_no ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#0F766E] bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200">
-                                <IconCertificate className="w-3 h-3" />
-                                <span>PRC #{u.prc_license_no}</span>
+                    return (
+                      <TableRow key={u.id}>
+                        <TableCell>
+                          <div className="flex flex-col gap-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-on-surface">
+                                {getUserDisplayName(u)}
                               </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                <span>PRC: Unregistered</span>
-                              </span>
+                              {isSelf && (
+                                <Badge variant="outline" className="bg-teal-50 text-primary border-teal-200">
+                                  Your account
+                                </Badge>
+                              )}
+                            </div>
+                            <span className="text-xs text-on-surface-variant">{u.email}</span>
+                            {u.role === 'agent' && (
+                              <div className="flex items-center gap-2 flex-wrap pt-1">
+                                {u.prc_license_no ? (
+                                  <Badge variant="outline" className="bg-teal-50 text-primary border-teal-200 gap-1 tabular-nums">
+                                    <Award className="size-3.5" />
+                                    <span>PRC #{u.prc_license_no}</span>
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+                                    PRC: Unregistered
+                                  </Badge>
+                                )}
+
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setDrawerAgent(u)}
+                                  className="h-8 px-2 text-xs text-primary"
+                                >
+                                  <Eye data-icon="inline-start" />
+                                  Credentials
+                                </Button>
+                              </div>
                             )}
-
-                            <button
-                              type="button"
-                              onClick={() => setDrawerAgent(u)}
-                              className="inline-flex items-center gap-0.5 text-[10px] text-[#0F766E] hover:underline font-medium"
-                            >
-                              <IconEye className="w-3 h-3" />
-                              <span>View</span>
-                            </button>
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        <select
-                          value={u.role || 'client'}
-                          onChange={(e) => handleRoleSelectChange(u, e.target.value)}
-                          disabled={isWorking || isSelf}
-                          title={isSelf ? 'Cannot modify your own administrative role' : undefined}
-                          className="px-2 py-1 bg-white border border-[#E2E8F0] rounded text-xs text-[#1E293B] font-medium focus:outline-none focus:border-[#0F766E] disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed"
-                        >
-                          <option value="client">Client</option>
-                          <option value="agent">Agent</option>
-                          <option value="broker">Broker</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            isSuspended
-                              ? 'bg-red-100 text-red-700'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {isSuspended ? 'Suspended' : 'Active'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenActionModal(u, isSuspended)}
-                          disabled={isWorking || isSelf}
-                          title={isSelf ? 'Cannot suspend your own account' : undefined}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium border transition-colors disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed ${
-                            isSuspended
-                              ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
-                              : 'border-red-200 text-red-600 hover:bg-red-50'
-                          }`}
-                        >
-                          {isSuspended ? (
-                            <>
-                              <IconCheck className="w-3.5 h-3.5" />
-                              <span>Activate</span>
-                            </>
-                          ) : (
-                            <>
-                              <IconBan className="w-3.5 h-3.5" />
-                              <span>Suspend</span>
-                            </>
-                          )}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                        </TableCell>
+                        <TableCell className="text-sm text-on-surface-variant">
+                          {roleFilter === 'agent'
+                            ? (u.supervising_broker_id
+                                ? brokersMap[u.supervising_broker_id] || 'Assigned Broker'
+                                : 'Unassigned')
+                            : formatJoinedDate(u.created_at)}
+                        </TableCell>
+                        <TableCell>
+                          <NativeSelect
+                            value={u.role || 'client'}
+                            onChange={(e) => handleRoleSelectChange(u, e.target.value)}
+                            disabled={isWorking || isSelf}
+                            title={isSelf ? 'Cannot modify your own administrative role' : undefined}
+                            className="h-9 w-28 text-sm"
+                          >
+                            <NativeSelectOption value="client">Client</NativeSelectOption>
+                            <NativeSelectOption value="agent">Agent</NativeSelectOption>
+                            <NativeSelectOption value="broker">Broker</NativeSelectOption>
+                            <NativeSelectOption value="sales_admin">Sales Admin</NativeSelectOption>
+                            <NativeSelectOption value="admin">Admin</NativeSelectOption>
+                          </NativeSelect>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={
+                              isSuspended
+                                ? 'bg-red-50 text-red-600 border-red-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            }
+                          >
+                            {isSuspended ? 'Suspended' : 'Active'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {u.role === 'sales_admin' && !isSelf && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setEditingSalesAdmin(u)}
+                                disabled={isWorking}
+                                data-testid={`admin-edit-credentials-${u.id}`}
+                              >
+                                <KeyRound data-icon="inline-start" />
+                                Edit Credentials
+                              </Button>
+                            )}
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenActionModal(u, isSuspended)}
+                              disabled={isWorking || isSelf}
+                              title={isSelf ? 'Cannot suspend your own account' : undefined}
+                              className={
+                                isSuspended
+                                  ? 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                                  : 'border-red-200 text-red-600 hover:bg-red-50'
+                              }
+                            >
+                              {isSuspended ? (
+                                <>
+                                  <Check data-icon="inline-start" />
+                                  Activate
+                                </>
+                              ) : (
+                                <>
+                                  <Ban data-icon="inline-start" />
+                                  Suspend
+                                </>
+                              )}
+                            </Button>
+                            {u.role !== 'admin' && !isSelf && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenDeleteModal(u)}
+                                disabled={isWorking}
+                                data-testid={`admin-delete-user-${u.id}`}
+                                className="border-red-200 text-red-600 hover:bg-red-50"
+                              >
+                                <Trash2 data-icon="inline-start" />
+                                Delete
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
 
-        {/* Pagination Footer */}
-        {!loading && total > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#E2E8F0] text-xs text-[#64748B]">
+        {!loading && roleFilter !== 'broker' && total > 0 && (
+          <CardFooter className="border-t border-outline pt-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-on-surface-variant">
             <div>
-              Showing <span className="font-semibold text-[#1E293B]">{(page - 1) * limit + 1}</span> to{' '}
-              <span className="font-semibold text-[#1E293B]">{Math.min(page * limit, total)}</span> of{' '}
-              <span className="font-semibold text-[#1E293B]">{total}</span> accounts
+              Showing <span className="font-semibold text-on-surface tabular-nums">{(page - 1) * limit + 1}</span> to{' '}
+              <span className="font-semibold text-on-surface tabular-nums">{Math.min(page * limit, total)}</span> of{' '}
+              <span className="font-semibold text-on-surface tabular-nums">{total}</span> accounts
             </div>
 
             <div className="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#E2E8F0] text-xs font-medium text-[#1E293B] hover:bg-[#F8FAFC] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                <IconChevronLeft className="w-3.5 h-3.5" />
-                <span>Previous</span>
-              </button>
+                <ChevronLeft data-icon="inline-start" />
+                Previous
+              </Button>
 
-              <span className="px-2 py-1 text-xs font-medium text-[#1E293B]">
+              <span className="px-2 text-sm font-medium text-on-surface tabular-nums">
                 Page {page} of {Math.max(1, totalPages)}
               </span>
 
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#E2E8F0] text-xs font-medium text-[#1E293B] hover:bg-[#F8FAFC] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                <span>Next</span>
-                <IconChevronRight className="w-3.5 h-3.5" />
-              </button>
+                Next
+                <ChevronRight data-icon="inline-end" />
+              </Button>
             </div>
-          </div>
+          </CardFooter>
         )}
-      </div>
+      </Card>
 
-      {/* Two-Step Action Confirmation Modal */}
       <UserActionConfirmationModal
         isOpen={modalState.isOpen}
         onClose={() => setModalState({ isOpen: false, actionType: 'suspend', user: null, newRole: null })}
@@ -541,17 +716,30 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
         isSubmitting={isModalSubmitting}
       />
 
-      {/* Slide-out Agent Credential Drawer */}
       <AgentCredentialDrawer
         isOpen={Boolean(drawerAgent)}
         onClose={() => setDrawerAgent(null)}
         agent={drawerAgent}
       />
 
-      {/* Add User (Create or Invite Broker or Agent) Modal */}
       <AddUserModal
         isOpen={addUserModalOpen}
-        onClose={() => setAddUserModalOpen(false)}
+        defaultRole={
+          addUserBrokerId
+            ? 'agent'
+            : roleFilter === 'client'
+              ? 'client'
+              : roleFilter === 'agent'
+                ? 'agent'
+                : roleFilter === 'sales_admin'
+                  ? 'sales_admin'
+                  : 'broker'
+        }
+        defaultSupervisingBrokerId={addUserBrokerId}
+        onClose={() => {
+          setAddUserModalOpen(false);
+          setAddUserBrokerId('');
+        }}
         onUserCreated={(created) => {
           const role = created?.user?.role || 'user';
           const email = created?.user?.email || '';
@@ -563,12 +751,25 @@ export default function RolePermissionEditor({ currentUserId: propUserId }) {
           fetchStats();
         }}
         onInviteSuccess={({ email, role }) => {
-          const roleLabel = role === 'broker' ? 'Broker' : 'Agent';
+          const roleLabel = role === 'broker' ? 'Broker' : role === 'client' ? 'Client' : 'Agent';
           setFeedback({
             type: 'success',
             message: `${roleLabel} invitation sent to ${email}.`,
           });
           fetchStats();
+        }}
+      />
+
+      <EditSalesAdminCredentialsModal
+        isOpen={Boolean(editingSalesAdmin)}
+        user={editingSalesAdmin}
+        onClose={() => setEditingSalesAdmin(null)}
+        onSaved={(updated) => {
+          setFeedback({
+            type: 'success',
+            message: `Credentials updated for ${updated?.email || editingSalesAdmin?.email || 'Sales Admin'}.`,
+          });
+          fetchUsers();
         }}
       />
     </div>

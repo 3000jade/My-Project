@@ -134,6 +134,44 @@ export function getSubmittedClientRecord(inquiryId) {
   return map[String(inquiryId)] || null;
 }
 
+export function createEmptyReservationKyc(inquiry = null) {
+  const nameParts = String(inquiry?.client_name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const firstName = nameParts[0] || '';
+  const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
+  return {
+    legalFirstName: firstName,
+    legalMiddleName: '',
+    legalLastName: lastName,
+    suffix: '',
+    dateOfBirth: '',
+    placeOfBirth: '',
+    nationality: 'Filipino',
+    civilStatus: 'Single',
+    spouseFullName: '',
+    tin: '',
+    govIdType1: 'Passport',
+    govIdNumber1: '',
+    govIdType2: '',
+    govIdNumber2: '',
+    permanentAddress: '',
+    presentAddress: '',
+    occupation: '',
+    employerName: '',
+    employerAddress: '',
+    grossMonthlyIncome: '',
+    sourceOfFunds: 'Salary',
+    representativeName: '',
+    representativeContact: '',
+    representativeEmail: '',
+    verifiedIdFileName: '',
+    verifiedIdMimeType: '',
+    verifiedIdDataUrl: '',
+  };
+}
+
 export function submitClientInquiryRecord(inquiry = {}, formData = {}, property = null) {
   const key = String(inquiry.id || `client-${Date.now()}`);
   const map = readStorageMap(CLIENT_RECORDS_STORAGE_KEY);
@@ -143,7 +181,7 @@ export function submitClientInquiryRecord(inquiry = {}, formData = {}, property 
     inquiryId: key,
     referenceCode: inquiry.reference_code || key,
     agentId: inquiry.agent_id || 'agent-1',
-    agentName: inquiry.agent_name || 'Assigned Consultant',
+    agentName: formData.agentName || inquiry.agent_name || 'Assigned Consultant',
     propertyId: property?.id || inquiry.property_id || '',
     propertyTitle: formData.targetReference || property?.title || inquiry.property_title || 'Property Inquiry',
     propertyLocation: formData.location || property?.location || inquiry.property_location || 'Metro Manila',
@@ -158,6 +196,7 @@ export function submitClientInquiryRecord(inquiry = {}, formData = {}, property 
     purchaseTimeline: formData.purchaseTimeline || '1–3 Months',
     natureOfInquiry: Array.isArray(formData.natureOfInquiry) ? formData.natureOfInquiry : [],
     clientMessage: formData.clientMessage || '',
+    reservationKyc: formData.reservationKyc || existing.reservationKyc || null,
     reviewStatus: 'pending_review',
     brokerNote: existing.reviewStatus === 'needs_revision' ? '' : existing.brokerNote || '',
     submittedAt: new Date().toISOString(),

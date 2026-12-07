@@ -40,6 +40,9 @@ router.post(
   AppointmentController.approve
 );
 
+// Privacy-safe agent availability & booked time slots for client date pickers
+router.get('/agent-schedule/:agentId', optionalAuth, AppointmentController.getAgentSchedule);
+
 // Authenticated detail lookup
 router.get('/:id', requireAuth, AppointmentController.getById);
 

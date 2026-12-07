@@ -6,11 +6,13 @@ import {
   ChevronRight,
   Briefcase,
   UserCheck,
+  User,
   Copy,
   Check,
   KeyRound,
   Eye,
   EyeOff,
+  ClipboardCheck,
 } from 'lucide-react';
 import DashboardModal from '../dashboard/DashboardModal';
 import { Spinner, Badge } from '../ui';
@@ -45,6 +47,18 @@ const ROLE_OPTIONS = [
     description: 'Handles client tours, inquiries, and assigned listings under a broker',
     icon: UserCheck,
   },
+  {
+    value: 'client',
+    label: 'Client',
+    description: 'Searches listings, saves properties, and books tours',
+    icon: User,
+  },
+  {
+    value: 'sales_admin',
+    label: 'Sales Admin',
+    description: 'Reviews client reservations, KYC documents, and company sales',
+    icon: ClipboardCheck,
+  },
 ];
 
 const INITIAL_CREATE_FORM = {
@@ -65,7 +79,14 @@ const INITIAL_CREATE_FORM = {
  * account creation (with one-time temporary password) or a 72-hour email invite.
  * Adding or inviting an Agent requires assigning a supervising Broker.
  */
-export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteSuccess }) {
+export default function AddUserModal({
+  isOpen,
+  onClose,
+  onUserCreated,
+  onInviteSuccess,
+  defaultRole = 'broker',
+  defaultSupervisingBrokerId = '',
+}) {
   const [mode, setMode] = useState('choose'); // 'choose' | 'create' | 'created' | 'invite'
 
   // Active brokers list for Agent assignment
@@ -108,6 +129,21 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
       return;
     }
 
+    const resolvedRole = ['broker', 'agent', 'client', 'sales_admin'].includes(defaultRole)
+      ? defaultRole
+      : 'broker';
+    const resolvedInviteRole = ['broker', 'agent', 'client'].includes(defaultRole)
+      ? defaultRole
+      : 'broker';
+    const resolvedBrokerId = defaultSupervisingBrokerId || '';
+    setCreateForm((prev) => ({
+      ...prev,
+      role: resolvedRole,
+      supervising_broker_id: resolvedBrokerId,
+    }));
+    setInviteRole(resolvedInviteRole);
+    setInviteBrokerId(resolvedBrokerId);
+
     let active = true;
     async function loadBrokers() {
       setBrokersLoading(true);
@@ -129,7 +165,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
     return () => {
       active = false;
     };
-  }, [isOpen]);
+  }, [isOpen, defaultRole, defaultSupervisingBrokerId]);
 
   const handleCopyPassword = async () => {
     if (!createdResult?.temporaryPassword) return;
@@ -231,14 +267,14 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
       const created = await invitationService.createInvitation({
         email: inviteEmail.trim(),
         role: inviteRole,
-        brokerAgency: inviteAgency.trim(),
+        brokerAgency: inviteRole === 'client' ? undefined : inviteAgency.trim(),
         message: inviteMessage.trim() || undefined,
         allowReissue,
         ...(inviteRole === 'agent' ? { supervisingBrokerId: inviteBrokerId } : {}),
       });
 
       const sentEmail = inviteEmail.trim();
-      const roleLabel = inviteRole === 'broker' ? 'Broker' : 'Agent';
+      const roleLabel = inviteRole === 'broker' ? 'Broker' : inviteRole === 'client' ? 'Client' : 'Agent';
 
       if (created?.delivery_status === 'failed') {
         setInviteError(
@@ -380,7 +416,7 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                   Create Account
                 </h3>
                 <p className="text-xs font-normal text-on-surface-variant leading-relaxed">
-                  Add a Broker or Agent immediately with an auto-generated temporary password.
+                  Add a Broker, Agent, or Client immediately with an auto-generated temporary password.
                 </p>
               </div>
             </div>
@@ -440,9 +476,9 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                     setCreateForm((prev) => ({ ...prev, role: values[0] }));
                   }
                 }}
-                className="w-full grid grid-cols-2"
+                className="w-full grid grid-cols-2 sm:grid-cols-4"
               >
-                {ROLE_OPTIONS.map((opt) => {
+                {ROLE_OPTIONS.filter((opt) => opt.value !== 'sales_admin').map((opt) => {
                   const Icon = opt.icon;
                   return (
                     <ToggleGroupItem
@@ -528,22 +564,24 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               </Field>
             </div>
 
-            <Field>
-              <FieldLabel htmlFor="admin-create-prc">
-                {createForm.role === 'broker'
-                  ? 'PRC Broker License No. (Optional)'
-                  : 'PRC License No. (Optional)'}
-              </FieldLabel>
-              <Input
-                id="admin-create-prc"
-                type="text"
-                placeholder="e.g. 0012345"
-                value={createForm.prc_license_no}
-                onChange={(e) =>
-                  setCreateForm((prev) => ({ ...prev, prc_license_no: e.target.value }))
-                }
-              />
-            </Field>
+            {createForm.role !== 'client' && (
+              <Field>
+                <FieldLabel htmlFor="admin-create-prc">
+                  {createForm.role === 'broker'
+                    ? 'PRC Broker License No. (Optional)'
+                    : 'PRC License No. (Optional)'}
+                </FieldLabel>
+                <Input
+                  id="admin-create-prc"
+                  type="text"
+                  placeholder="e.g. 0012345"
+                  value={createForm.prc_license_no}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, prc_license_no: e.target.value }))
+                  }
+                />
+              </Field>
+            )}
 
             <Field>
               <FieldLabel htmlFor="admin-create-temp-password">
@@ -705,9 +743,9 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
                     setInviteRole(values[0]);
                   }
                 }}
-                className="w-full grid grid-cols-2"
+                className="w-full grid grid-cols-2 sm:grid-cols-4"
               >
-                {ROLE_OPTIONS.map((opt) => {
+                {ROLE_OPTIONS.filter((opt) => opt.value !== 'sales_admin').map((opt) => {
                   const Icon = opt.icon;
                   return (
                     <ToggleGroupItem
@@ -767,15 +805,17 @@ export default function AddUserModal({ isOpen, onClose, onUserCreated, onInviteS
               />
             </Field>
 
-            <Field>
-              <FieldLabel htmlFor="admin-invite-agency">Brokerage</FieldLabel>
-              <Input
-                id="admin-invite-agency"
-                type="text"
-                value={inviteAgency}
-                onChange={(e) => setInviteAgency(e.target.value)}
-              />
-            </Field>
+            {inviteRole !== 'client' && (
+              <Field>
+                <FieldLabel htmlFor="admin-invite-agency">Brokerage</FieldLabel>
+                <Input
+                  id="admin-invite-agency"
+                  type="text"
+                  value={inviteAgency}
+                  onChange={(e) => setInviteAgency(e.target.value)}
+                />
+              </Field>
+            )}
 
             <Field>
               <FieldLabel htmlFor="admin-invite-message">Welcome Note (Optional)</FieldLabel>

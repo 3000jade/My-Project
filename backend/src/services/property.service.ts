@@ -8,6 +8,8 @@ import { GmailService } from './gmail.service';
 import { AgentService } from './agent.service';
 import { ProfileService } from './profile.service';
 import { AuditService } from './audit.service';
+import { SaleService } from './sale.service';
+import type { MarkPropertySoldInput } from '../schemas/property.schema';
 import type {
   StandardStatus,
   MediaItem,
@@ -42,6 +44,7 @@ export interface PropertyFilterQuery {
   assignmentStatus?: string;
   unassigned?: boolean;
   role?: string;
+  brokerId?: string;
   search?: string;
   page?: number;
   limit?: number;
@@ -138,6 +141,7 @@ export interface PropertyItem {
   createdAt: string;
   updatedAt: string;
   createdBy?: string;
+  brokerId?: string | null;
   assignedBy?: string | null;
   assigned_by?: string | null;
   assignedByName?: string;
@@ -187,7 +191,7 @@ export function deriveLegacyStatus(
       return { status: 'available', standardStatus: 'Active', isPublished: true };
     }
     if (s === 'active under contract' || s === 'reserved') {
-      return { status: 'pending', standardStatus: 'Active Under Contract', isPublished: true };
+      return { status: 'pending', standardStatus: 'Active Under Contract', isPublished: false };
     }
     if (s === 'pending') {
       return { status: 'pending', standardStatus: 'Pending', isPublished: false };
@@ -230,7 +234,7 @@ export function deriveLegacyStatus(
       return { status: 'sold', standardStatus: 'Closed', isPublished: false };
     }
     if (inc === 'reserved') {
-      return { status: 'pending', standardStatus: 'Active Under Contract', isPublished: true };
+      return { status: 'pending', standardStatus: 'Active Under Contract', isPublished: false };
     }
     if (inc === 'inactive' || inc === 'hold') {
       return { status: 'pending', standardStatus: 'Hold', isPublished: false };
@@ -712,6 +716,7 @@ export class PropertyService {
       createdAt: row.created_at || new Date().toISOString(),
       updatedAt: row.updated_at || new Date().toISOString(),
       createdBy: row.created_by || row.custom_reso_attributes?.created_by || null,
+      brokerId: row.broker_id || row.custom_reso_attributes?.broker_id || null,
       assignedBy: row.assigned_by || row.custom_reso_attributes?.assigned_by || row.created_by || null,
       assigned_by: row.assigned_by || row.custom_reso_attributes?.assigned_by || row.created_by || null,
       listAgentKey: row.list_agent_key || null,
@@ -830,9 +835,14 @@ export class PropertyService {
               dbQuery = dbQuery.is('list_agent_key', null);
             }
           }
-          const brokerSupervisedIds =
-            userRole === 'broker' && userId ? await this.getSupervisedAgentIds(userId) : [];
-          if (userRole === 'broker' && userId) {
+          const targetBrokerId = (query as any).brokerId || (userRole === 'broker' ? userId : undefined);
+          if (targetBrokerId && isValidUuid(targetBrokerId)) {
+            dbQuery = dbQuery.eq('broker_id', targetBrokerId);
+            if (userRole === 'broker' && userId && isValidUuid(userId)) {
+              dbQuery = dbQuery.or(`standard_status.neq.Draft,created_by.eq.${userId}`);
+            }
+          } else if (userRole === 'broker' && userId) {
+            const brokerSupervisedIds = await this.getSupervisedAgentIds(userId);
             const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
             if (brokerScope) {
               dbQuery = dbQuery.or(brokerScope);
@@ -1648,6 +1658,14 @@ export class PropertyService {
       try {
         const resolvedCreatedBy = isValidUuid(userId) ? userId : null;
         const resolvedListAgentKey = isValidUuid(newProperty.listAgentKey) ? newProperty.listAgentKey : null;
+        const resolvedBrokerId =
+          userRole === 'broker' && isValidUuid(userId)
+            ? userId
+            : userRole === 'agent' && isValidUuid(agentCreatorProfile?.supervising_broker_id)
+              ? agentCreatorProfile.supervising_broker_id
+              : isValidUuid(data.broker_id || data.brokerId)
+                ? (data.broker_id || data.brokerId)
+                : null;
 
         const syncedBeds = newProperty.specs.bedroomsTotal ?? newProperty.specs.beds ?? 0;
         const syncedBaths = newProperty.specs.bathroomsTotalInteger ?? newProperty.specs.baths ?? 0;
@@ -1705,6 +1723,7 @@ export class PropertyService {
           transaction_type: newProperty.specs.transactionType || 'For Sale',
           property_condition: newProperty.specs.propertyCondition,
           created_by: resolvedCreatedBy,
+          broker_id: resolvedBrokerId,
           assigned_by: hasAgent ? resolvedCreatedBy : null,
           assigned_at: newProperty.assignedAt || null,
           assignment_status: newProperty.assignmentStatus,
@@ -1984,6 +2003,12 @@ export class PropertyService {
     verb: 'modify' | 'delete'
   ): Promise<void> {
     if (userRole === 'admin' || !userId) return;
+    if (userRole === 'broker') {
+      if (existing.brokerId && existing.brokerId === userId) return;
+      if (existing.brokerId && existing.brokerId !== userId) {
+        throw new Error(`Forbidden: You do not have permission to ${verb} this property listing.`);
+      }
+    }
     const existingOwner = existing.createdBy || (existing as any).customResoAttributes?.created_by;
     if (!existingOwner || existingOwner === userId) return;
 
@@ -2138,6 +2163,12 @@ export class PropertyService {
       ? deriveLegacyStatus(data.standardStatus || data.standard_status, data.status)
       : deriveLegacyStatus(existing.standardStatus, existing.status);
 
+    if (hasStatusInput && derived.standardStatus === 'Closed' && existing.standardStatus !== 'Closed') {
+      const err: any = new Error('Marking a property as Sold requires TCP, Developer, Client, and Proof of Transaction.');
+      err.statusCode = 400;
+      throw err;
+    }
+
     const nowIso = new Date().toISOString();
 
     const diffFields: Array<{ field: string; label: string; before: any; after: any }> = [
@@ -2221,7 +2252,12 @@ export class PropertyService {
       : (!isAgentConfirmed && derived.standardStatus === 'Active'
         ? (nextAgentKey ? 'Pending Confirmation' : 'Draft')
         : derived.standardStatus);
-    const effectiveStatus = effectiveStandardStatus === 'Draft' || !effectiveIsPublished ? 'pending' : derived.status;
+    const effectiveStatus =
+      effectiveStandardStatus === 'Closed'
+        ? 'sold'
+        : effectiveStandardStatus === 'Draft' || !effectiveIsPublished
+          ? 'pending'
+          : derived.status;
 
     const nextPropertyCategory = data.propertyCategory ?? data.property_category ?? mergedCustomAttrs.propertyCategory ?? existing.propertyCategory ?? 'Residential';
     const nextFurnishing = data.furnishing ?? data.specs?.furnishing ?? mergedCustomAttrs.furnishing ?? existing.furnishing ?? null;
@@ -3514,6 +3550,192 @@ export class PropertyService {
       agentConfirmedAt: null,
       updatedAt: now,
     };
+  }
+
+  /**
+   * Marks a property as Reserved (Active Under Contract) and unpublishes it from public discovery.
+   */
+  public static async reserveProperty(
+    propertyId: string,
+    actor: { userId?: string; userRole?: string }
+  ): Promise<PropertyItem> {
+    const existing = await this.findPropertyById(propertyId);
+    if (!existing) {
+      const err: any = new Error(`Property ${propertyId} not found.`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const actorRole = String(actor.userRole || '').toLowerCase();
+    if (actorRole === 'agent' && existing.listAgentKey !== actor.userId) {
+      const err: any = new Error('Forbidden: You can only reserve listings assigned to you.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (existing.standardStatus === 'Closed') {
+      const err: any = new Error('Sold properties cannot be moved back to Reserved.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedCustomAttrs = {
+      ...(existing.customResoAttributes || {}),
+      is_published: false,
+    };
+
+    if (isSupabaseConfigured) {
+      const { error } = await supabaseAdmin
+        .from('properties')
+        .update({
+          status: 'pending',
+          standard_status: 'Active Under Contract',
+          custom_reso_attributes: updatedCustomAttrs,
+          updated_at: nowIso,
+        })
+        .eq('id', propertyId);
+
+      if (error && !(process.env.NODE_ENV === 'test' && (error.code === '22P02' || error.code === '23503'))) {
+        throw new Error(`Failed to reserve property: ${error.message}`);
+      }
+    }
+
+    const updated: PropertyItem = {
+      ...existing,
+      status: 'pending',
+      standardStatus: 'Active Under Contract',
+      isPublished: false,
+      customResoAttributes: updatedCustomAttrs,
+      updatedAt: nowIso,
+    };
+
+    const idx = localPropertiesState.findIndex((p) => p.id === propertyId);
+    if (idx !== -1) {
+      localPropertiesState[idx] = updated;
+    }
+
+    await AuditService.recordEvent({
+      eventType: 'property_reserved',
+      actorId: actor.userId || 'system',
+      actorRole: actorRole || 'broker',
+      targetType: 'property',
+      targetId: propertyId,
+      targetTitle: existing.title,
+    }).catch(() => {});
+
+    return updated;
+  }
+
+  /**
+   * Marks a property as Sold (Closed), unpublishes it, and records a synced COMPLETED sale
+   * with TCP, Developer, Client, and Proof of Transaction.
+   */
+  public static async markPropertySold(
+    propertyId: string,
+    payload: MarkPropertySoldInput,
+    actor: { userId?: string; userRole?: string }
+  ): Promise<{ property: PropertyItem; sale: any }> {
+    const existing = await this.findPropertyById(propertyId);
+    if (!existing) {
+      const err: any = new Error(`Property ${propertyId} not found.`);
+      err.statusCode = 404;
+      throw err;
+    }
+
+    const actorRole = String(actor.userRole || '').toLowerCase();
+    if (actorRole === 'agent' && existing.listAgentKey !== actor.userId) {
+      const err: any = new Error('Forbidden: You can only mark listings assigned to you as Sold.');
+      err.statusCode = 403;
+      throw err;
+    }
+
+    if (existing.standardStatus === 'Closed') {
+      const err: any = new Error('This property is already marked as Sold.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedCustomAttrs = {
+      ...(existing.customResoAttributes || {}),
+      is_published: false,
+    };
+
+    if (isSupabaseConfigured) {
+      const { error } = await supabaseAdmin
+        .from('properties')
+        .update({
+          status: 'sold',
+          standard_status: 'Closed',
+          developer_name: payload.developerName,
+          custom_reso_attributes: updatedCustomAttrs,
+          updated_at: nowIso,
+        })
+        .eq('id', propertyId);
+
+      if (error && !(process.env.NODE_ENV === 'test' && (error.code === '22P02' || error.code === '23503'))) {
+        throw new Error(`Failed to mark property as sold: ${error.message}`);
+      }
+    }
+
+    const updatedProperty: PropertyItem = {
+      ...existing,
+      status: 'sold',
+      standardStatus: 'Closed',
+      isPublished: false,
+      developerName: payload.developerName,
+      customResoAttributes: updatedCustomAttrs,
+      updatedAt: nowIso,
+    };
+
+    const idx = localPropertiesState.findIndex((p) => p.id === propertyId);
+    if (idx !== -1) {
+      localPropertiesState[idx] = updatedProperty;
+    }
+
+    const saleLocation =
+      [existing.location?.city, existing.location?.stateOrProvince].filter(Boolean).join(', ') ||
+      existing.location?.address ||
+      'Metro Manila';
+
+    const sale = await SaleService.createSale({
+      property_id: existing.id,
+      property_title: existing.title,
+      property_location: saleLocation,
+      client_name: payload.clientName,
+      agent_id: existing.listAgentKey || actor.userId || 'broker',
+      agent_name: existing.agentName || 'Assigned Consultant',
+      sale_date: payload.saleDate || nowIso.split('T')[0],
+      property_value: payload.tcp,
+      status: 'COMPLETED',
+      deal_stage: 'COMPLETED',
+      commission_rate: 5.0,
+      agent_split_percentage: 60.0,
+      payout_status: 'UNPAID',
+      developer_name: payload.developerName,
+      proof_of_transaction_url: payload.proofOfTransactionUrl,
+      proof_of_transaction_name: payload.proofOfTransactionName,
+      notes: payload.notes || `Sold via ${payload.developerName}`,
+    });
+
+    await AuditService.recordEvent({
+      eventType: 'property_marked_sold',
+      actorId: actor.userId || 'system',
+      actorRole: actorRole || 'broker',
+      targetType: 'property',
+      targetId: propertyId,
+      targetTitle: existing.title,
+      details: {
+        tcp: payload.tcp,
+        developerName: payload.developerName,
+        clientName: payload.clientName,
+        proofUrl: payload.proofOfTransactionUrl,
+        saleId: sale.id,
+      },
+    }).catch(() => {});
+
+    return { property: updatedProperty, sale };
   }
 }
 

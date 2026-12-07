@@ -318,21 +318,12 @@ export default function LivePublicCardPreview({
                           </div>
                         </div>
                       </div>
-                      <p className="text-xs text-on-surface-variant">
-                        Public-safe view: license expiry dates stay private.
-                      </p>
                     </div>
                   )}
 
                   {/* Agent: Portfolio Metrics */}
                   {role === 'agent' && (
-                    <div className="grid grid-cols-3 gap-3 text-center">
-                      <div className="p-3 rounded-lg border border-outline bg-surface">
-                        <p className="text-base font-bold font-mono tabular-nums text-on-surface">
-                          {profile.experience_years ?? 0}+ yrs
-                        </p>
-                        <p className="text-xs text-on-surface-variant">Experience</p>
-                      </div>
+                    <div className="grid grid-cols-2 gap-3 text-center">
                       <div className="p-3 rounded-lg border border-outline bg-surface">
                         <p className="text-base font-bold font-mono tabular-nums text-primary">
                           {profile.assigned_properties_count ?? 0}
@@ -344,24 +335,6 @@ export default function LivePublicCardPreview({
                           {profile.recorded_sales_count ?? 0}
                         </p>
                         <p className="text-xs text-on-surface-variant">Closed</p>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Broker: Practice Experience Strip */}
-                  {role === 'broker' && (
-                    <div className="grid grid-cols-2 gap-3 text-center">
-                      <div className="p-3 rounded-lg border border-outline bg-surface">
-                        <p className="text-base font-bold font-mono tabular-nums text-primary">
-                          {profile.experience_years ?? 0}+ yrs
-                        </p>
-                        <p className="text-xs text-on-surface-variant">Industry Leadership</p>
-                      </div>
-                      <div className="p-3 rounded-lg border border-outline bg-surface">
-                        <p className="text-base font-bold text-on-surface">
-                          Principal
-                        </p>
-                        <p className="text-xs text-on-surface-variant">Managing Broker</p>
                       </div>
                     </div>
                   )}

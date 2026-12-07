@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Inbox, Eye, ArrowRight, Columns3, Table2 } from 'lucide-react';
+import { AlertCircle, Inbox, Eye, ArrowRight } from 'lucide-react';
 import PageHeader from '../dashboard/PageHeader';
 import DataTable from '../dashboard/DataTable';
 import StatusBadge from '../dashboard/StatusBadge';
@@ -70,9 +70,14 @@ export default function InquiryOverviewShell({
   onTypingChange,
   initialSelectedId = null,
   defaultViewMode = 'table',
+  reassignedByInquiryId = {},
+  onInviteBroker,
+  invitingBroker = false,
+  onJoinBroker,
+  joiningBroker = false,
 }) {
   const [quickViewItem, setQuickViewItem] = useState(null);
-  const [viewMode, setViewMode] = useState(defaultViewMode);
+  const viewMode = defaultViewMode;
 
   const mergedFilters = [
     ...(queueTabs.length > 0 && onTabChange
@@ -144,30 +149,6 @@ export default function InquiryOverviewShell({
         subtitle={subtitle}
         breadcrumbs={breadcrumbs}
         className="mb-0"
-        actions={
-          <div className="inline-flex items-center rounded-lg border border-outline bg-surface p-1">
-            <Button
-              type="button"
-              variant={viewMode === 'split' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setViewMode('split')}
-              className="min-h-9 px-3 gap-1.5"
-            >
-              <Columns3 className="size-4" />
-              <span>Split Inbox</span>
-            </Button>
-            <Button
-              type="button"
-              variant={viewMode === 'table' ? 'default' : 'ghost'}
-              size="sm"
-              onClick={() => setViewMode('table')}
-              className="min-h-9 px-3 gap-1.5"
-            >
-              <Table2 className="size-4" />
-              <span>Table</span>
-            </Button>
-          </div>
-        }
       />
 
       {viewMode === 'table' && kpis.length > 0 && (
@@ -220,6 +201,11 @@ export default function InquiryOverviewShell({
             onTypingChange={onTypingChange}
             onResetFilters={onResetFilters}
             filterToolbar={filterToolbarEl}
+            reassignedByInquiryId={reassignedByInquiryId}
+            onInviteBroker={onInviteBroker}
+            invitingBroker={invitingBroker}
+            onJoinBroker={onJoinBroker}
+            joiningBroker={joiningBroker}
           />
         ) : items.length === 0 ? (
           <Card className="bg-surface border border-outline shadow-xs">

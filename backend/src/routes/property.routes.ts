@@ -12,7 +12,8 @@ import {
   approveEditRequestSchema,
   rejectEditRequestSchema,
   queryEditRequestsSchema,
-  shareListingEmailSchema
+  shareListingEmailSchema,
+  markPropertySoldSchema,
 } from '../schemas/property.schema';
 import multer from 'multer';
 import os from 'os';
@@ -184,6 +185,21 @@ router.patch(
   requireAuth,
   requireRole(['broker', 'admin']),
   PropertyController.reassignAgent
+);
+
+router.patch(
+  '/:id/reserve',
+  requireAuth,
+  requireRole(['agent', 'broker', 'admin']),
+  PropertyController.reserveProperty
+);
+
+router.post(
+  '/:id/mark-sold',
+  requireAuth,
+  requireRole(['agent', 'broker', 'admin']),
+  validateBody(markPropertySoldSchema),
+  PropertyController.markPropertySold
 );
 
 export default router;

@@ -20,6 +20,10 @@ export interface SaleItem {
   agent_net_commission: number;
   payout_status: 'UNPAID' | 'PARTIALLY_RELEASED' | 'PAID';
   notes: string;
+  developer_name?: string;
+  proof_of_transaction_url?: string | null;
+  proof_of_transaction_name?: string | null;
+  broker_id?: string | null;
   created_at: string;
 }
 
@@ -77,6 +81,10 @@ function normalizeSaleRecord(raw: any): SaleItem {
     agent_net_commission,
     payout_status,
     notes: raw.notes || '',
+    developer_name: raw.developer_name || '',
+    proof_of_transaction_url: raw.proof_of_transaction_url || null,
+    proof_of_transaction_name: raw.proof_of_transaction_name || null,
+    broker_id: raw.broker_id || null,
     created_at: raw.created_at || new Date().toISOString(),
   };
 }
@@ -199,12 +207,14 @@ export class SaleService {
    * List sales with optional status, deal stage, agent, keyword filtering and role scoping
    */
   public static async listSales(
-    query?: QuerySaleInput,
+    query?: QuerySaleInput & { brokerId?: string | null },
     userRole?: string,
-    userId?: string
+    userId?: string,
+    brokerId?: string | null
   ): Promise<SaleItem[]> {
     const isAgentScoped = userRole === 'agent';
     const effectiveAgentId = isAgentScoped ? (userId || 'agent-1') : query?.agentId;
+    const effectiveBrokerId = userRole === 'admin' ? undefined : (brokerId ?? query?.brokerId ?? undefined);
 
     if (isSupabaseConfigured) {
       try {
@@ -212,6 +222,10 @@ export class SaleService {
           .from('sales')
           .select('*')
           .order('sale_date', { ascending: false });
+
+        if (effectiveBrokerId) {
+          builder = builder.eq('broker_id', effectiveBrokerId);
+        }
 
         if (query?.status && query.status !== 'ALL') {
           builder = builder.eq('status', query.status);
@@ -235,7 +249,7 @@ export class SaleService {
 
         const { data, error } = await builder;
 
-        if (!error && Array.isArray(data) && data.length > 0) {
+        if (!error && Array.isArray(data)) {
           let results = data.map(item => normalizeSaleRecord(item));
 
           if (query?.dealStage && query.dealStage !== 'ALL') {
@@ -260,9 +274,13 @@ export class SaleService {
 
     let results = inMemorySales.map(item => normalizeSaleRecord(item));
 
+    if (effectiveBrokerId) {
+      results = results.filter(s => s.broker_id === effectiveBrokerId);
+    }
+
     if (effectiveAgentId && effectiveAgentId !== 'ALL') {
       const agentScoped = results.filter(s => s.agent_id === effectiveAgentId);
-      results = agentScoped.length > 0 ? agentScoped : results;
+      results = agentScoped.length > 0 ? agentScoped : (effectiveBrokerId ? [] : results);
     }
 
     if (query?.status && query.status !== 'ALL') {
@@ -296,8 +314,11 @@ export class SaleService {
   /**
    * Calculates comprehensive pipeline and commission metrics for an agent
    */
-  public static async getAgentSalesPipelineMetrics(agentId: string): Promise<SalesPipelineMetrics> {
-    const sales = await this.listSales({ agentId }, 'agent', agentId);
+  public static async getAgentSalesPipelineMetrics(
+    agentId: string,
+    brokerId?: string | null
+  ): Promise<SalesPipelineMetrics> {
+    const sales = await this.listSales({ agentId }, 'agent', agentId, brokerId);
     let activePipelineCount = 0;
     let activePipelineValue = 0;
     let closedDealsCount = 0;
@@ -330,14 +351,19 @@ export class SaleService {
   /**
    * Get single sale conveyance record by ID
    */
-  public static async getSaleById(id: string): Promise<SaleItem | null> {
+  public static async getSaleById(id: string, brokerId?: string | null): Promise<SaleItem | null> {
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('sales')
           .select('*')
-          .eq('id', id)
-          .single();
+          .eq('id', id);
+
+        if (brokerId) {
+          builder = builder.eq('broker_id', brokerId);
+        }
+
+        const { data, error } = await builder.single();
 
         if (!error && data) {
           return normalizeSaleRecord(data);
@@ -347,17 +373,18 @@ export class SaleService {
       }
     }
 
-    const found = inMemorySales.find(s => s.id === id);
+    const found = inMemorySales.find(s => s.id === id && (!brokerId || s.broker_id === brokerId));
     return found ? normalizeSaleRecord(found) : null;
   }
 
   /**
    * Record a new sale transaction
    */
-  public static async createSale(data: CreateSaleInput): Promise<SaleItem> {
+  public static async createSale(data: CreateSaleInput & { broker_id?: string | null }): Promise<SaleItem> {
     const newSale = normalizeSaleRecord({
       id: `sale-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       ...data,
+      broker_id: data.broker_id || null,
       created_at: new Date().toISOString(),
     });
 
@@ -384,15 +411,23 @@ export class SaleService {
   /**
    * Update sale conveyance record
    */
-  public static async updateSale(id: string, updates: UpdateSaleInput): Promise<SaleItem | null> {
+  public static async updateSale(
+    id: string,
+    updates: UpdateSaleInput,
+    brokerId?: string | null
+  ): Promise<SaleItem | null> {
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('sales')
           .update(updates)
-          .eq('id', id)
-          .select()
-          .single();
+          .eq('id', id);
+
+        if (brokerId) {
+          builder = builder.eq('broker_id', brokerId);
+        }
+
+        const { data, error } = await builder.select().single();
 
         if (!error && data) {
           return normalizeSaleRecord(data);
@@ -402,7 +437,7 @@ export class SaleService {
       }
     }
 
-    const index = inMemorySales.findIndex(s => s.id === id);
+    const index = inMemorySales.findIndex(s => s.id === id && (!brokerId || s.broker_id === brokerId));
     if (index === -1) return null;
 
     inMemorySales[index] = normalizeSaleRecord({
@@ -416,13 +451,19 @@ export class SaleService {
   /**
    * Delete sale record
    */
-  public static async deleteSale(id: string): Promise<boolean> {
+  public static async deleteSale(id: string, brokerId?: string | null): Promise<boolean> {
     if (isSupabaseConfigured) {
       try {
-        const { error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('sales')
           .delete()
           .eq('id', id);
+
+        if (brokerId) {
+          builder = builder.eq('broker_id', brokerId);
+        }
+
+        const { error } = await builder;
 
         if (!error) return true;
       } catch (err: any) {
@@ -430,7 +471,7 @@ export class SaleService {
       }
     }
 
-    const index = inMemorySales.findIndex(s => s.id === id);
+    const index = inMemorySales.findIndex(s => s.id === id && (!brokerId || s.broker_id === brokerId));
     if (index === -1) return false;
 
     inMemorySales.splice(index, 1);

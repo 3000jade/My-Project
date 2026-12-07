@@ -73,7 +73,7 @@ export default function Header() {
     if (role === 'admin') return '/admin/cms';
     if (role === 'broker') return '/broker/dashboard';
     if (role === 'agent') return '/agent/dashboard';
-    return '/client/dashboard';
+    return '/client/inquiries';
   };
 
   const profilePath =
@@ -105,8 +105,8 @@ export default function Header() {
   return (
     <nav
       className={`fixed top-0 w-full z-50 transition-all duration-500 ${isSolidTheme
-          ? 'bg-white/95 backdrop-blur-md border-b border-[#E5EBEB] shadow-md'
-          : 'bg-transparent border-b-transparent shadow-none'
+        ? 'bg-white/95 backdrop-blur-md border-b border-[#E5EBEB] shadow-md'
+        : 'bg-transparent border-b-transparent shadow-none'
         }`}
     >
       <div
@@ -238,8 +238,8 @@ export default function Header() {
               <Link
                 to="/login"
                 className={`hidden sm:inline-flex btn-shine premium-btn shine-sm h-[40px] px-5 min-w-[84px] rounded-full text-[12px] font-bold uppercase tracking-wider font-sans items-center justify-center whitespace-nowrap shrink-0 transition-all ${isSolidTheme
-                    ? 'bg-black/5 hover:bg-black/10 text-[#0D4446] border border-black/10'
-                    : 'bg-white/85 hover:bg-white text-[#0D4446] border border-white/80 shadow-[0_2px_8px_rgba(13,68,70,0.08)] backdrop-blur-md'
+                  ? 'bg-black/5 hover:bg-black/10 text-[#0D4446] border border-black/10'
+                  : 'bg-white/85 hover:bg-white text-[#0D4446] border border-white/80 shadow-[0_2px_8px_rgba(13,68,70,0.08)] backdrop-blur-md'
                   }`}
               >
                 Login
@@ -261,8 +261,8 @@ export default function Header() {
                 size="icon"
                 aria-label="Open navigation menu"
                 className={`lg:hidden h-10 w-10 rounded-full ${isSolidTheme
-                    ? 'border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]'
-                    : 'border-white/80 bg-white/85 text-[#0D4446] hover:bg-white backdrop-blur-md'
+                  ? 'border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-[#F8FAFC]'
+                  : 'border-white/80 bg-white/85 text-[#0D4446] hover:bg-white backdrop-blur-md'
                   }`}
               >
                 <IconMenu2 size={20} />
@@ -285,8 +285,8 @@ export default function Header() {
                       to={item.to}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`px-4 py-3 rounded-lg text-sm font-semibold transition-colors ${active
-                          ? 'bg-[#CCFBF1] text-[#0F766E]'
-                          : 'text-[#1E293B] hover:bg-[#F1F5F9]'
+                        ? 'bg-[#CCFBF1] text-[#0F766E]'
+                        : 'text-[#1E293B] hover:bg-[#F1F5F9]'
                         }`}
                     >
                       {item.label}

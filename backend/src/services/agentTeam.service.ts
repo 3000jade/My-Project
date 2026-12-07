@@ -42,7 +42,7 @@ export class AgentTeamService {
         const { data, error } = await supabaseAdmin
           .from('teams')
           .select('*')
-          .eq('brokerage_id', brokerageId)
+          .or(`broker_id.eq.${brokerageId},brokerage_id.eq.${brokerageId}`)
           .order('name', { ascending: true });
 
         if (!error && Array.isArray(data)) {
@@ -116,11 +116,13 @@ export class AgentTeamService {
 
     if (isSupabaseConfigured) {
       try {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(newTeam.brokerage_id);
         const { data, error } = await supabaseAdmin
           .from('teams')
           .insert({
             id: newTeam.id,
-            brokerage_id: newTeam.brokerage_id,
+            brokerage_id: DEFAULT_BROKERAGE_ID,
+            ...(isUuid ? { broker_id: newTeam.brokerage_id } : {}),
             name: newTeam.name,
             description: newTeam.description,
             lead_agent_id: newTeam.lead_agent_id,
@@ -164,8 +166,11 @@ export class AgentTeamService {
 
     if (!targetTeam) return null;
 
-    // Enforce strict brokerage isolation
-    if (targetTeam.brokerage_id !== actorBrokerageId) {
+    // Enforce strict workspace isolation
+    if ((targetTeam as any).broker_id && (targetTeam as any).broker_id !== actorBrokerageId) {
+      return null;
+    }
+    if (!(targetTeam as any).broker_id && targetTeam.brokerage_id !== actorBrokerageId) {
       return null;
     }
 
@@ -194,7 +199,7 @@ export class AgentTeamService {
             updated_at: updated.updated_at,
           })
           .eq('id', teamId)
-          .eq('brokerage_id', actorBrokerageId);
+          .or(`broker_id.eq.${actorBrokerageId},brokerage_id.eq.${actorBrokerageId}`);
       } catch {
         // Fallback
       }
@@ -218,7 +223,7 @@ export class AgentTeamService {
           .from('teams')
           .delete()
           .eq('id', teamId)
-          .eq('brokerage_id', actorBrokerageId);
+          .or(`broker_id.eq.${actorBrokerageId},brokerage_id.eq.${actorBrokerageId}`);
         if (!error) return true;
       } catch {
         // Fallback

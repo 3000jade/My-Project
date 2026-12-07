@@ -873,3 +873,74 @@ export function buildAdminCreatedAccountEmailHtml(data: AdminCreatedAccountEmail
 </body>
 </html>`;
 }
+
+export interface PasswordResetEmailData {
+  recipientName?: string;
+  resetUrl: string;
+  expiresInMinutes?: number;
+  agencyName?: string;
+  hasInlineLogo?: boolean;
+}
+
+export function buildPasswordResetEmailHtml(data: PasswordResetEmailData): string {
+  const agency = data.agencyName?.trim() || 'Human Shelter Realty';
+  const safeAgency = escapeHtml(agency);
+  const safeName = escapeHtml(data.recipientName?.trim() || 'there');
+  const safeResetUrl = escapeHtml(data.resetUrl);
+  const expiresMinutes = Number.isFinite(data.expiresInMinutes) ? Number(data.expiresInMinutes) : 60;
+  const expiryLabel = expiresMinutes === 60 ? '1 hour' : `${expiresMinutes} minutes`;
+
+  const logoHtml = data.hasInlineLogo
+    ? `<img src="cid:human-shelter-logo" alt="${safeAgency}" height="36" style="display: block; height: 36px; width: auto; border: 0;" />`
+    : `<span style="font-size: 15px; line-height: 22px; font-weight: 700; color: #0F766E; letter-spacing: 0.02em;">${safeAgency}</span>`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reset Your ${safeAgency} Password</title>
+</head>
+<body style="margin: 0; padding: 24px 16px; background-color: #F8FAFC; font-family: 'Figtree', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
+  <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-top: 3px solid #0F766E; border-radius: 12px; overflow: hidden;">
+    <tr>
+      <td style="padding: 24px 24px 16px 24px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; text-align: left;">
+        ${logoHtml}
+        <h1 style="margin: 16px 0 0 0; color: #1E293B; font-size: 20px; line-height: 28px; font-weight: 700;">Reset Your Password</h1>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding: 24px;">
+        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">Hi ${safeName},</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 22px; color: #475569;">
+          We received a request to reset the password for your <strong style="color: #1E293B;">${safeAgency}</strong> account. Click the button below to choose a new password.
+        </p>
+
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;">
+          <tr>
+            <td align="center">
+              <a href="${safeResetUrl}" style="display: inline-block; height: 44px; line-height: 44px; padding: 0 28px; background-color: #0F766E; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">
+                Reset Password
+              </a>
+            </td>
+          </tr>
+        </table>
+
+        <div style="padding: 12px 14px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
+          <p style="margin: 0 0 6px 0; font-size: 12px; line-height: 16px; font-weight: 600; color: #64748B;">
+            Button not working? Copy and paste this link into your browser:
+          </p>
+          <p style="margin: 0; font-size: 12px; line-height: 18px; color: #0F766E; word-break: break-all;">
+            ${safeResetUrl}
+          </p>
+        </div>
+
+        <p style="margin: 0; font-size: 12px; line-height: 18px; color: #64748B;">
+          This link expires in <strong style="color: #1E293B;">${expiryLabel}</strong> and can only be used once. If you didn&apos;t request a password reset, you can safely ignore this email.
+        </p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}

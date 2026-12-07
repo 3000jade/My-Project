@@ -103,7 +103,7 @@ async function resolveOptionalJwtUser(
 async function authorizeLiveInquiry(
   req: Request,
   inquiryId: string
-): Promise<{ authorized: boolean; senderName?: string; senderId?: string }> {
+): Promise<{ authorized: boolean; senderName?: string; senderId?: string; senderEmail?: string }> {
   const guestToken =
     (typeof req.headers['x-live-chat-token'] === 'string' && req.headers['x-live-chat-token']) ||
     (typeof req.query.token === 'string' && req.query.token) ||
@@ -121,7 +121,12 @@ async function authorizeLiveInquiry(
     try {
       const inq = await InquiryService.getInquiryById(inquiryId, user.role, user.id, user.email);
       if (inq) {
-        return { authorized: true, senderId: user.id, senderName: user.name || inq.name };
+        return {
+          authorized: true,
+          senderId: user.id,
+          senderName: user.name || inq.name,
+          senderEmail: user.email || inq.email,
+        };
       }
     } catch {
       return { authorized: false };
@@ -238,7 +243,7 @@ export async function startLiveHandoff(req: Request, res: Response): Promise<voi
       });
     }
 
-    const liveChatToken = authUser ? undefined : signLiveChatToken(inquiry.id, String(email));
+    const liveChatToken = signLiveChatToken(inquiry.id, String(email));
 
     res.status(201).json({
       success: true,
@@ -294,6 +299,8 @@ export async function getLiveMessages(req: Request, res: Response): Promise<void
       inquiryId: inquiry.id,
       referenceCode: inquiry.referenceCode,
       agentName: inquiry.agentName || null,
+      status: inquiry.status,
+      chatSession: inquiry.chatSession || null,
       operationalStatus: inquiry.operationalStatus,
       messages: (inquiry.messages || []).map((m) => ({
         id: m.id,
@@ -320,30 +327,37 @@ export async function postLiveMessage(req: Request, res: Response): Promise<void
     return;
   }
 
-  const inquiry = await InquiryService.getInquiryById(inquiryId, 'admin');
-  if (!inquiry) {
-    res.status(404).json({ success: false, error: 'Live chat conversation not found.' });
-    return;
+  try {
+    const inquiry = await InquiryService.getInquiryById(inquiryId, 'admin');
+    if (!inquiry) {
+      res.status(404).json({ success: false, error: 'Live chat conversation not found.' });
+      return;
+    }
+
+    const saved = await InquiryService.addMessage(inquiryId, {
+      senderId: auth.senderId,
+      senderEmail: auth.senderEmail,
+      sender: 'client',
+      senderName: auth.senderName || inquiry.name || 'Visitor',
+      content,
+      requestId: typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        id: saved.id,
+        sender: saved.sender,
+        sender_name: saved.sender_name,
+        content: saved.content,
+        timestamp: saved.timestamp,
+      },
+    });
+  } catch (err: any) {
+    const message = err?.message || 'Unable to send message.';
+    const status = message.includes('Access denied') ? 403 : 500;
+    res.status(status).json({ success: false, error: message });
   }
-
-  const saved = await InquiryService.addMessage(inquiryId, {
-    senderId: auth.senderId,
-    sender: 'client',
-    senderName: auth.senderName || inquiry.name || 'Visitor',
-    content,
-    requestId: typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
-  });
-
-  res.status(201).json({
-    success: true,
-    data: {
-      id: saved.id,
-      sender: saved.sender,
-      sender_name: saved.sender_name,
-      content: saved.content,
-      timestamp: saved.timestamp,
-    },
-  });
 }
 
 export async function endLiveChat(req: Request, res: Response): Promise<void> {
@@ -381,6 +395,84 @@ export async function endLiveChat(req: Request, res: Response): Promise<void> {
     res.status(400).json({
       success: false,
       error: err?.message || 'Unable to end live chat session.',
+    });
+  }
+}
+
+export async function reassignLiveAgent(req: Request, res: Response): Promise<void> {
+  const inquiryId = String(req.params.inquiryId);
+  const auth = await authorizeLiveInquiry(req, inquiryId);
+  if (!auth.authorized) {
+    res.status(401).json({ success: false, error: 'Invalid or expired live chat session.' });
+    return;
+  }
+
+  const selectedAgentId =
+    typeof req.body?.selectedAgentId === 'string' ? req.body.selectedAgentId.trim() : '';
+  if (!selectedAgentId) {
+    res.status(400).json({ success: false, error: 'Please select an online agent.' });
+    return;
+  }
+
+  try {
+    const inquiry = await InquiryService.getInquiryById(inquiryId, 'broker');
+    if (!inquiry) {
+      res.status(404).json({ success: false, error: 'Live chat conversation not found.' });
+      return;
+    }
+
+    const routingContext = {
+      propertyId: inquiry.propertyId || inquiry.property_id,
+      limit: 5,
+    };
+    const { agents } = await LiveAgentRoutingService.getRecommendedLiveAgents(routingContext);
+    const chosenAgent = agents.find((a) => String(a.id) === selectedAgentId);
+
+    if (!chosenAgent) {
+      res.status(409).json({
+        success: false,
+        code: 'AGENT_UNAVAILABLE',
+        error: 'That agent just stepped away. Please choose another online specialist.',
+        data: { nextBestAgent: agents[0] || null },
+      });
+      return;
+    }
+
+    const previousAgentId = inquiry.agentId || inquiry.agent_id || null;
+    await InquiryService.assignAgent(
+      inquiryId,
+      chosenAgent.id,
+      'system',
+      'Live Routing',
+      'Client selected another online agent after waiting.'
+    );
+
+    LiveAgentRoutingService.scheduleAutoPass(inquiryId, chosenAgent.id, routingContext);
+
+    const reassignedAt = new Date().toISOString();
+    publishInquiryEvent('agent_reassigned', {
+      inquiryId,
+      agentId: chosenAgent.id,
+      previousAgentId,
+      agent: chosenAgent,
+      reassignedAt,
+      message: `Connecting you with ${chosenAgent.name}...`,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: {
+        inquiryId,
+        agent: chosenAgent,
+        previousAgentId,
+        reassignedAt,
+      },
+      timestamp: reassignedAt,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err?.message || 'Unable to switch to the selected agent.',
     });
   }
 }

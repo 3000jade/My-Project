@@ -4,6 +4,7 @@ import { SalesMonitoringService } from '../services/salesMonitoring.service';
 import { AuditService } from '../services/audit.service';
 import { monitoringQuerySchema } from '../schemas/sale.schema';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import type { ApiResponse } from '../types/api';
 
 export class SaleController {
@@ -12,11 +13,13 @@ export class SaleController {
    */
   public static async list(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const user = req.user as any;
-      const role = user?.role || 'agent';
-      const userId = user?.id;
-
-      const sales = await SaleService.listSales(req.query as any, role, userId);
+      const scope = resolveWorkspaceScope(req.user);
+      const sales = await SaleService.listSales(
+        req.query as any,
+        scope.role,
+        scope.userId,
+        scope.isAdmin ? undefined : scope.brokerId
+      );
 
       res.status(200).json({
         success: true,
@@ -38,9 +41,12 @@ export class SaleController {
    */
   public static async getPipelineMetrics(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const user = req.user as any;
-      const agentId = user?.role === 'agent' ? user.id : ((req.query.agentId as string) || user?.id);
-      const metrics = await SaleService.getAgentSalesPipelineMetrics(agentId);
+      const scope = resolveWorkspaceScope(req.user);
+      const agentId = scope.isAgent ? scope.userId : ((req.query.agentId as string) || scope.userId);
+      const metrics = await SaleService.getAgentSalesPipelineMetrics(
+        agentId,
+        scope.isAdmin ? undefined : scope.brokerId
+      );
 
       res.status(200).json({
         success: true,
@@ -72,7 +78,11 @@ export class SaleController {
         return;
       }
 
-      const summary = await SalesMonitoringService.getMonitoringSummary(parsed.data.period);
+      const scope = resolveWorkspaceScope(req.user);
+      const summary = await SalesMonitoringService.getMonitoringSummary(
+        parsed.data.period,
+        scope.isAdmin ? undefined : scope.brokerId
+      );
 
       res.status(200).json({
         success: true,
@@ -94,15 +104,20 @@ export class SaleController {
    */
   public static async upsertTarget(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const user = req.user as any;
-      const saved = await SalesMonitoringService.upsertSalesTarget(req.body, user?.id);
+      const scope = resolveWorkspaceScope(req.user);
+      const saved = await SalesMonitoringService.upsertSalesTarget(
+        req.body,
+        scope.userId,
+        scope.brokerId || scope.userId
+      );
 
       await AuditService.recordEvent({
         eventType: 'sales.target_updated',
-        actorId: user?.id || 'broker',
-        actorName: user?.name || user?.email || 'Broker',
+        actorId: scope.userId || 'broker',
+        actorName: (req.user as any)?.name || (req.user as any)?.email || 'Broker',
         actorType: 'human',
-        actorRole: user?.role || 'broker',
+        actorRole: scope.role || 'broker',
+        brokerageId: scope.brokerId || undefined,
         targetType: 'sales_target',
         targetId: saved.id,
         outcome: 'success',
@@ -132,10 +147,11 @@ export class SaleController {
   /**
    * GET /api/sales/:id
    */
-  public static async getById(req: Request, res: Response<ApiResponse>): Promise<void> {
+  public static async getById(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope(req.user);
       const id = (Array.isArray(req.params.id) ? req.params.id[0] : req.params.id) as string;
-      const sale = await SaleService.getSaleById(id);
+      const sale = await SaleService.getSaleById(id, scope.isAdmin ? undefined : scope.brokerId);
 
       if (!sale) {
         res.status(404).json({
@@ -164,9 +180,13 @@ export class SaleController {
   /**
    * POST /api/sales
    */
-  public static async create(req: Request, res: Response<ApiResponse>): Promise<void> {
+  public static async create(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const created = await SaleService.createSale(req.body);
+      const scope = resolveWorkspaceScope(req.user);
+      const created = await SaleService.createSale({
+        ...req.body,
+        broker_id: scope.isAdmin ? (req.body.broker_id || scope.brokerId) : scope.brokerId,
+      });
 
       res.status(201).json({
         success: true,
@@ -186,10 +206,11 @@ export class SaleController {
   /**
    * PUT /api/sales/:id
    */
-  public static async update(req: Request, res: Response<ApiResponse>): Promise<void> {
+  public static async update(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope(req.user);
       const id = (Array.isArray(req.params.id) ? req.params.id[0] : req.params.id) as string;
-      const updated = await SaleService.updateSale(id, req.body);
+      const updated = await SaleService.updateSale(id, req.body, scope.isAdmin ? undefined : scope.brokerId);
 
       if (!updated) {
         res.status(404).json({
@@ -218,10 +239,11 @@ export class SaleController {
   /**
    * DELETE /api/sales/:id
    */
-  public static async delete(req: Request, res: Response<ApiResponse>): Promise<void> {
+  public static async delete(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope(req.user);
       const id = (Array.isArray(req.params.id) ? req.params.id[0] : req.params.id) as string;
-      const deleted = await SaleService.deleteSale(id);
+      const deleted = await SaleService.deleteSale(id, scope.isAdmin ? undefined : scope.brokerId);
 
       if (!deleted) {
         res.status(404).json({

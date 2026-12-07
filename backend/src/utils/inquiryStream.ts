@@ -11,6 +11,7 @@ export interface StreamSubscriber {
 export interface InquiryStreamPayload {
   inquiryId: string;
   agentId?: string | null;
+  previousAgentId?: string | null;
   [key: string]: unknown;
 }
 
@@ -23,20 +24,52 @@ const VISITOR_SAFE_EVENTS = new Set([
   'inquiry:message',
   'inquiry:typing',
   'inquiry:session',
+  'inquiry:status',
   'agent_reassigned',
   'fallback_offline',
   'chat_closed',
+  'presence',
 ]);
+
+export function publishPresenceEvent(payload: {
+  role: 'agent' | 'client';
+  agentId?: string;
+  inquiryId?: string;
+  online: boolean;
+}): void {
+  const frame = `event: presence\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const [id, sub] of subscribers.entries()) {
+    try {
+      sub.res.write(frame);
+    } catch {
+      subscribers.delete(id);
+    }
+  }
+  if (payload.role === 'agent') {
+    for (const subs of visitorSubscribers.values()) {
+      for (const res of subs) {
+        try {
+          res.write(frame);
+        } catch {
+          subs.delete(res);
+        }
+      }
+    }
+  }
+}
 
 export function shouldDeliverInquiryEvent(
   subscriber: Pick<StreamSubscriber, 'userId' | 'role'>,
   payload: InquiryStreamPayload
 ): boolean {
-  if (subscriber.role === 'broker') {
+  if (subscriber.role === 'broker' || subscriber.role === 'sales_admin') {
     return true;
   }
   if (subscriber.role === 'agent') {
-    return Boolean(payload.agentId && String(payload.agentId) === String(subscriber.userId));
+    const uid = String(subscriber.userId);
+    const matchesCurrent = Boolean(payload.agentId && String(payload.agentId) === uid);
+    const matchesPrevious = Boolean(payload.previousAgentId && String(payload.previousAgentId) === uid);
+    return matchesCurrent || matchesPrevious;
   }
   return false;
 }
@@ -59,6 +92,11 @@ export function subscribeInquiryStream(
   subscribers.set(id, subscriber);
   if (role === 'agent') {
     AgentPresenceService.setStreamConnected(userId, true);
+    publishPresenceEvent({
+      role: 'agent',
+      agentId: userId,
+      online: AgentPresenceService.isOnline(userId),
+    });
   }
 
   const heartbeat = setInterval(() => {
@@ -69,6 +107,11 @@ export function subscribeInquiryStream(
       subscribers.delete(id);
       if (role === 'agent') {
         AgentPresenceService.setStreamConnected(userId, false);
+        publishPresenceEvent({
+          role: 'agent',
+          agentId: userId,
+          online: AgentPresenceService.isOnline(userId),
+        });
       }
     }
   }, 25000);
@@ -78,6 +121,11 @@ export function subscribeInquiryStream(
     subscribers.delete(id);
     if (role === 'agent') {
       AgentPresenceService.setStreamConnected(userId, false);
+      publishPresenceEvent({
+        role: 'agent',
+        agentId: userId,
+        online: AgentPresenceService.isOnline(userId),
+      });
     }
   };
 }
@@ -95,6 +143,12 @@ export function subscribeVisitorInquiryStream(inquiryId: string, res: Response):
     visitorSubscribers.set(inquiryId, new Set());
   }
   visitorSubscribers.get(inquiryId)!.add(res);
+  AgentPresenceService.setClientStreamConnected(inquiryId, true);
+  publishPresenceEvent({
+    role: 'client',
+    inquiryId,
+    online: AgentPresenceService.isClientOnline(inquiryId),
+  });
 
   const heartbeat = setInterval(() => {
     try {
@@ -102,6 +156,12 @@ export function subscribeVisitorInquiryStream(inquiryId: string, res: Response):
     } catch {
       clearInterval(heartbeat);
       visitorSubscribers.get(inquiryId)?.delete(res);
+      AgentPresenceService.setClientStreamConnected(inquiryId, false);
+      publishPresenceEvent({
+        role: 'client',
+        inquiryId,
+        online: AgentPresenceService.isClientOnline(inquiryId),
+      });
     }
   }, 25000);
 
@@ -114,6 +174,12 @@ export function subscribeVisitorInquiryStream(inquiryId: string, res: Response):
         visitorSubscribers.delete(inquiryId);
       }
     }
+    AgentPresenceService.setClientStreamConnected(inquiryId, false);
+    publishPresenceEvent({
+      role: 'client',
+      inquiryId,
+      online: AgentPresenceService.isClientOnline(inquiryId),
+    });
   };
 }
 

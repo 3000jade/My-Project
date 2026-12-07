@@ -3,7 +3,7 @@ import { AdminController } from '../controllers/admin.controller';
 import { requireAuth } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { validateBody } from '../middleware/validate.middleware';
-import { createAdminUserSchema } from '../schemas/admin.schema';
+import { createAdminUserSchema, deleteAdminUserSchema, updateSalesAdminCredentialsSchema } from '../schemas/admin.schema';
 
 const router = Router();
 
@@ -13,9 +13,12 @@ router.use(requireRole(['admin']));
 
 router.get('/users/stats', AdminController.getUserStats);
 router.get('/users', AdminController.listUsers);
+router.get('/brokers/:id/workspace', AdminController.getBrokerWorkspace);
 router.post('/users', validateBody(createAdminUserSchema), AdminController.createUser);
 router.patch('/users/:id/role', AdminController.updateUserRole);
+router.patch('/users/:id/credentials', validateBody(updateSalesAdminCredentialsSchema), AdminController.updateUserCredentials);
 router.patch('/users/:id/status', AdminController.updateUserStatus);
+router.delete('/users/:id', validateBody(deleteAdminUserSchema), AdminController.deleteUser);
 
 // System-wide Session Management
 router.get('/sessions', AdminController.listSessions);

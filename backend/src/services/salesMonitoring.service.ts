@@ -450,18 +450,24 @@ export function computeMonitoringSummary(input: {
 export class SalesMonitoringService {
   public static async getTarget(
     periodType: TargetPeriodType | null,
-    periodKey: string
+    periodKey: string,
+    brokerId?: string | null
   ): Promise<SalesTargetRecord | null> {
     if (!periodType) return null;
 
     if (isSupabaseConfigured) {
       try {
-        const { data, error } = await supabaseAdmin
+        let builder = supabaseAdmin
           .from('sales_targets')
           .select('*')
           .eq('period_type', periodType)
-          .eq('period_key', periodKey)
-          .maybeSingle();
+          .eq('period_key', periodKey);
+
+        if (brokerId) {
+          builder = builder.eq('broker_id', brokerId);
+        }
+
+        const { data, error } = await builder.limit(1).maybeSingle();
 
         if (!error && data) {
           return {
@@ -478,16 +484,19 @@ export class SalesMonitoringService {
       }
     }
 
-    return inMemoryTargets.get(`${periodType}:${periodKey}`) || null;
+    const cacheKey = brokerId ? `${brokerId}:${periodType}:${periodKey}` : `${periodType}:${periodKey}`;
+    return inMemoryTargets.get(cacheKey) || null;
   }
 
   public static async upsertSalesTarget(
     input: UpsertSalesTargetInput,
-    userId?: string
+    userId?: string,
+    brokerId?: string | null
   ): Promise<SalesTargetRecord> {
     const nowIso = new Date().toISOString();
+    const effectiveBrokerId = brokerId || userId || null;
     const record: SalesTargetRecord = {
-      id: `target-${input.periodType}-${input.periodKey}`,
+      id: `target-${effectiveBrokerId || 'global'}-${input.periodType}-${input.periodKey}`,
       period_type: input.periodType,
       period_key: input.periodKey,
       target_amount: Number(input.targetAmount),
@@ -495,19 +504,20 @@ export class SalesMonitoringService {
       updated_at: nowIso,
     };
 
-    if (isSupabaseConfigured) {
+    if (isSupabaseConfigured && effectiveBrokerId) {
       try {
         const { data, error } = await supabaseAdmin
           .from('sales_targets')
           .upsert(
             {
+              broker_id: effectiveBrokerId,
               period_type: input.periodType,
               period_key: input.periodKey,
               target_amount: Number(input.targetAmount),
               updated_by: userId || null,
               updated_at: nowIso,
             },
-            { onConflict: 'period_type,period_key' }
+            { onConflict: 'broker_id,period_type,period_key' }
           )
           .select()
           .single();
@@ -527,23 +537,28 @@ export class SalesMonitoringService {
       }
     }
 
-    inMemoryTargets.set(`${input.periodType}:${input.periodKey}`, record);
+    const cacheKey = effectiveBrokerId
+      ? `${effectiveBrokerId}:${input.periodType}:${input.periodKey}`
+      : `${input.periodType}:${input.periodKey}`;
+    inMemoryTargets.set(cacheKey, record);
     return record;
   }
 
   public static async getMonitoringSummary(
-    period: MonitoringPeriod = 'quarter'
+    period: MonitoringPeriod = 'quarter',
+    brokerId?: string | null
   ): Promise<BrokerSalesMonitoringPayload> {
     const now = new Date();
     const { periodType, periodKey } = getPeriodWindow(period, now);
+    const effectiveBrokerId = brokerId || undefined;
 
     const [sales, propRes, inquiries, appointments, agents, target] = await Promise.all([
-      SaleService.listSales({ status: 'ALL', limit: 500 }, 'broker'),
-      PropertyService.findProperties({ limit: 500 }),
-      InquiryService.listInquiries({}),
-      AppointmentService.listAppointments({}),
-      AgentService.listAgents(),
-      this.getTarget(periodType, periodKey),
+      SaleService.listSales({ status: 'ALL', limit: 500, brokerId: effectiveBrokerId } as any, 'broker', undefined, effectiveBrokerId),
+      PropertyService.findProperties({ limit: 500, role: effectiveBrokerId ? 'broker' : 'admin', brokerId: effectiveBrokerId } as any),
+      InquiryService.listInquiries({ brokerId: effectiveBrokerId }),
+      AppointmentService.listAppointments({ brokerId: effectiveBrokerId } as any),
+      AgentService.listAgents(effectiveBrokerId ? { supervising_broker_id: effectiveBrokerId } as any : undefined),
+      this.getTarget(periodType, periodKey, effectiveBrokerId),
     ]);
 
     return computeMonitoringSummary({

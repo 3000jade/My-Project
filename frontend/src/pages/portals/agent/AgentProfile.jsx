@@ -55,7 +55,6 @@ const TRACKED_KEYS = [
   'avatar',
   'phone',
   'bio',
-  'experience_years',
   'date_of_birth',
   'gender',
   'emergency_contact_name',
@@ -157,7 +156,6 @@ export default function AgentProfile() {
         avatar: nextDraft.avatar ?? '',
         phone: nextDraft.phone ?? '',
         bio: nextDraft.bio ?? '',
-        experience_years: Number(nextDraft.experience_years || 0),
         date_of_birth: nextDraft.date_of_birth || null,
         gender: nextDraft.gender || null,
         emergency_contact_name: nextDraft.emergency_contact_name || null,
@@ -253,31 +251,11 @@ export default function AgentProfile() {
   );
 
   const identityExtraFields = (
-    <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Field>
-          <FieldLabel htmlFor="agent-experience" className="text-sm font-medium text-on-surface">
-            Years of Experience
-          </FieldLabel>
-          <Input
-            id="agent-experience"
-            type="number"
-            min={0}
-            max={70}
-            value={draft.experience_years ?? 0}
-            onChange={(e) => setDraft((prev) => ({ ...prev, experience_years: e.target.value }))}
-            onFocus={() => setFocusedSection('identity')}
-            onBlur={() => setFocusedSection(null)}
-            className="h-11 bg-surface border-outline text-on-surface rounded-lg font-mono"
-          />
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-outline">
-        <Field>
-          <FieldLabel htmlFor="agent-dob" className="text-sm font-medium text-on-surface">
-            Date of Birth (Private HR)
-          </FieldLabel>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-outline">
+      <Field>
+        <FieldLabel htmlFor="agent-dob" className="text-sm font-medium text-on-surface">
+          Date of Birth (Private HR)
+        </FieldLabel>
           <Input
             id="agent-dob"
             type="date"
@@ -342,7 +320,6 @@ export default function AgentProfile() {
           />
         </Field>
       </div>
-    </div>
   );
 
   const handleUploadPrcDocument = useCallback(

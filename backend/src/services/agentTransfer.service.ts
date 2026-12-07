@@ -169,10 +169,12 @@ export class AgentTransferService {
       }
     }
 
-    // Find all eligible target agents in the same brokerage (excluding sourceAgentId)
+    // Find all eligible target agents in the same broker workspace (excluding sourceAgentId)
     const allAgents = isUuid
-      ? await AgentService.listAgents({ brokerage_id: brokerageId })
-      : AgentService.getLocalAgents().filter((a) => (a.brokerage_id || DEFAULT_BROKERAGE_ID) === brokerageId);
+      ? await AgentService.listAgents({ supervising_broker_id: brokerageId } as any)
+      : AgentService.getLocalAgents().filter(
+          (a: any) => (a.supervising_broker_id || a.brokerage_id || DEFAULT_BROKERAGE_ID) === brokerageId
+        );
     const eligibleTargets = allAgents
       .filter(
         (a) =>

@@ -10,15 +10,15 @@ export default function AdminUsersPage() {
   const [activeTab, setActiveTab] = useState('users');
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+    <div className="w-full min-w-0 max-w-full p-4 md:p-6 lg:p-8 flex flex-col gap-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col gap-6">
         <div className="flex justify-end">
-          <TabsList>
-            <TabsTrigger value="users" className="gap-2">
+          <TabsList className="h-10">
+            <TabsTrigger value="users" className="gap-2 px-4 text-sm">
               <Users className="size-4" />
               <span>Users &amp; Roles</span>
             </TabsTrigger>
-            <TabsTrigger value="sessions" className="gap-2">
+            <TabsTrigger value="sessions" className="gap-2 px-4 text-sm">
               <Monitor className="size-4" />
               <span>Active Sessions</span>
             </TabsTrigger>

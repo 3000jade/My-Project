@@ -1,20 +1,28 @@
 import React, { useState, useEffect } from 'react';
+import { AlertTriangle, ShieldCheck, ArrowRight } from 'lucide-react';
 import {
-  IconAlertTriangle,
-  IconShieldLock,
-  IconX,
-} from '@tabler/icons-react';
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { cn } from '@/utils/cn';
 
 /**
- * UserActionConfirmationModal Component
- * Two-step confirmation modal for high-impact account actions (Suspension & Role Changes)
- * Requires documented justification before allowing account suspension
+ * UserActionConfirmationModal
+ * Confirmation dialog for suspension, reactivation, role changes, and account deletion.
  */
 export default function UserActionConfirmationModal({
   isOpen,
   onClose,
   onConfirm,
-  actionType = 'suspend', // 'suspend' | 'activate' | 'role_change'
+  actionType = 'suspend',
   userName = 'User',
   userEmail = '',
   currentRole = '',
@@ -23,7 +31,9 @@ export default function UserActionConfirmationModal({
 }) {
   const [reason, setReason] = useState('');
   const isSuspend = actionType === 'suspend';
+  const isDelete = actionType === 'delete';
   const isRoleChange = actionType === 'role_change';
+  const requiresReason = isSuspend || isDelete;
 
   useEffect(() => {
     if (isOpen) {
@@ -31,19 +41,7 @@ export default function UserActionConfirmationModal({
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen && !isSubmitting) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isSubmitting, onClose]);
-
-  if (!isOpen) return null;
-
-  const canSubmit = !isSuspend || reason.trim().length >= 5;
+  const canSubmit = !requiresReason || reason.trim().length >= 5;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -52,156 +50,159 @@ export default function UserActionConfirmationModal({
   };
 
   const getModalTitle = () => {
+    if (isDelete) return 'Delete User Account';
     if (isSuspend) return 'Suspend User Account';
     if (isRoleChange) return 'Confirm Role Modification';
     return 'Reactivate User Account';
   };
 
   const getModalSubtitle = () => {
-    if (isRoleChange) return 'Privilege escalation & access control';
+    if (isDelete) return 'Permanent account removal';
+    if (isRoleChange) return 'Privilege and portal access control';
     return 'Confirm governance action';
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        className="w-full max-w-md bg-white rounded-xl shadow-xl border border-[#E2E8F0] overflow-hidden"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-[#E2E8F0]">
-          <div className="flex items-center gap-2.5">
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !isSubmitting) onClose?.(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <div className="flex items-center gap-3">
             <div
-              className={`p-2 rounded-lg ${
-                isSuspend
-                  ? 'bg-red-50 text-[#FF8559]'
+              className={cn(
+                'size-10 rounded-lg flex items-center justify-center shrink-0',
+                isDelete || isSuspend
+                  ? 'bg-red-50 text-red-600'
                   : isRoleChange && newRole === 'admin'
-                  ? 'bg-amber-50 text-amber-600'
-                  : 'bg-teal-50 text-[#0F766E]'
-              }`}
+                  ? 'bg-amber-50 text-amber-700'
+                  : 'bg-teal-50 text-primary'
+              )}
             >
-              {isSuspend ? (
-                <IconAlertTriangle className="w-5 h-5" />
+              {isSuspend || isDelete ? (
+                <AlertTriangle className="size-5" />
               ) : (
-                <IconShieldLock className="w-5 h-5" />
+                <ShieldCheck className="size-5" />
               )}
             </div>
-            <div>
-              <h3 id="modal-title" className="text-sm font-semibold text-[#1E293B]">
+            <div className="flex flex-col text-left">
+              <DialogTitle className="text-base font-semibold text-on-surface">
                 {getModalTitle()}
-              </h3>
-              <p className="text-xs text-[#64748B]">{getModalSubtitle()}</p>
+              </DialogTitle>
+              <DialogDescription className="text-sm">
+                {getModalSubtitle()}
+              </DialogDescription>
             </div>
           </div>
+        </DialogHeader>
 
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="p-1 text-[#64748B] hover:text-[#1E293B] rounded-lg transition-colors"
-          >
-            <IconX className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div className="text-xs text-[#334155] leading-relaxed">
-            {isSuspend ? (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className="text-sm text-on-surface leading-relaxed">
+            {isDelete ? (
+              <p>
+                You are about to permanently delete{' '}
+                <strong className="font-semibold">{userName}</strong>{' '}
+                <span className="font-mono text-xs text-on-surface-variant">({userEmail})</span>.
+                Their login and personal profile will be removed and cannot be recovered.
+              </p>
+            ) : isSuspend ? (
               <p>
                 You are about to suspend{' '}
-                <strong className="text-[#1E293B] font-semibold">{userName}</strong> (
-                <span className="font-mono text-[11px] text-[#64748B]">{userEmail}</span>).
+                <strong className="font-semibold">{userName}</strong>{' '}
+                <span className="font-mono text-xs text-on-surface-variant">({userEmail})</span>.
                 All active session tokens will be revoked immediately and access will be blocked.
               </p>
             ) : isRoleChange ? (
-              <div className="space-y-3">
+              <div className="flex flex-col gap-3">
                 <p>
                   You are modifying permissions for{' '}
-                  <strong className="text-[#1E293B] font-semibold">{userName}</strong> (
-                  <span className="font-mono text-[11px] text-[#64748B]">{userEmail}</span>).
+                  <strong className="font-semibold">{userName}</strong>{' '}
+                  <span className="font-mono text-xs text-on-surface-variant">({userEmail})</span>.
                 </p>
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between">
+                <div className="p-3 bg-background border border-outline rounded-lg flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Current Role</span>
-                    <span className="font-semibold text-slate-700 capitalize">{currentRole || 'client'}</span>
+                    <span className="text-xs text-on-surface-variant uppercase tracking-wider block">
+                      Current Role
+                    </span>
+                    <span className="text-sm font-semibold text-on-surface capitalize">
+                      {currentRole || 'client'}
+                    </span>
                   </div>
-                  <span className="text-slate-400 font-bold">→</span>
+                  <ArrowRight className="size-4 text-on-surface-variant" />
                   <div>
-                    <span className="text-[10px] text-slate-500 uppercase tracking-wider block">Target Role</span>
-                    <span className="font-semibold text-[#0F766E] capitalize">{newRole}</span>
+                    <span className="text-xs text-on-surface-variant uppercase tracking-wider block">
+                      Target Role
+                    </span>
+                    <span className="text-sm font-semibold text-primary capitalize">
+                      {newRole}
+                    </span>
                   </div>
                 </div>
                 {newRole === 'admin' && (
-                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800">
-                    <strong>Elevated Authority Warning:</strong> Granting Super Administrator privileges provides full system access, including account suspension and financial governance.
-                  </div>
+                  <Alert className="bg-amber-50 border-amber-200 text-amber-800">
+                    <AlertDescription className="text-xs text-amber-800">
+                      <strong>Elevated Authority Warning:</strong> Granting Super Administrator
+                      privileges provides full system access, including account suspension and
+                      financial governance.
+                    </AlertDescription>
+                  </Alert>
                 )}
               </div>
             ) : (
               <p>
                 You are about to restore full platform access for{' '}
-                <strong className="text-[#1E293B] font-semibold">{userName}</strong> (
-                <span className="font-mono text-[11px] text-[#64748B]">{userEmail}</span>).
+                <strong className="font-semibold">{userName}</strong>{' '}
+                <span className="font-mono text-xs text-on-surface-variant">({userEmail})</span>.
               </p>
             )}
           </div>
 
-          {isSuspend && (
-            <div>
-              <label
-                htmlFor="suspension-reason"
-                className="block text-xs font-semibold text-[#1E293B] mb-1.5"
-              >
-                Documented Justification <span className="text-[#FF8559]">*</span>
-              </label>
-              <textarea
+          {requiresReason && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="suspension-reason" className="text-sm font-medium text-on-surface">
+                Documented Justification <span className="text-red-600">*</span>
+              </Label>
+              <Textarea
                 id="suspension-reason"
                 rows={3}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Enter justification for compliance audit (min 5 chars)..."
                 required
-                className="w-full text-xs p-2.5 bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#FF8559] focus:ring-1 focus:ring-[#FF8559] transition-colors"
+                disabled={isSubmitting}
+                className="text-sm"
               />
-              <p className="text-[10px] text-[#64748B] mt-1">
+              <p className="text-xs text-on-surface-variant">
                 This rationale will be recorded permanently in the platform audit trail.
               </p>
             </div>
           )}
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <button
+          <DialogFooter className="pt-2">
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-3.5 py-2 text-xs font-medium text-[#64748B] hover:text-[#1E293B] hover:bg-[#F8FAFC] rounded-lg transition-colors border border-[#E2E8F0]"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant={isDelete || isSuspend ? 'destructive' : 'default'}
               disabled={!canSubmit || isSubmitting}
-              className={`px-4 py-2 text-xs font-semibold text-white rounded-lg transition-all shadow-sm ${
-                isSuspend
-                  ? 'bg-[#FF8559] hover:bg-[#F07144] disabled:opacity-50'
-                  : 'bg-[#0F766E] hover:bg-[#0D635C] disabled:opacity-50'
-              }`}
             >
               {isSubmitting
                 ? 'Processing...'
+                : isDelete
+                ? 'Delete Account'
                 : isSuspend
                 ? 'Confirm Suspension'
                 : isRoleChange
                 ? 'Confirm Role Change'
                 : 'Confirm Reactivation'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

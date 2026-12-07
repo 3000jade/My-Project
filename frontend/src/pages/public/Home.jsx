@@ -73,72 +73,72 @@ export default function Home() {
 
   return (
     <LiveEditProvider>
-    <div ref={containerRef} className="w-full bg-[#F8FAFC] text-[#1E293B] font-sans relative selection:bg-[#FF8559] selection:text-[#1E293B] transition-colors duration-500">
-      <CmsPublicBanner pageKey="home" placement="top_bar" />
+      <div ref={containerRef} className="w-full bg-[#F8FAFC] text-[#1E293B] font-sans relative selection:bg-[#FF8559] selection:text-[#1E293B] transition-colors duration-500">
+        <CmsPublicBanner pageKey="home" placement="top_bar" />
 
-      {/* 1. HERO SECTION: BRAND SHOWCASE WITH FULL-WIDTH HOUSE & HYPER-DEPTH 2.5x PARALLAX */}
-      <ListingHeroGallery
-        onBookTour={handleBookTour}
-        onViewGallery={handleViewGallery}
-        onViewProperties={handleViewProperties}
-        onConsultAgent={handleConsultAgent}
-        onInquireNow={handleInquireNow}
-      />
+        {/* 1. HERO SECTION: BRAND SHOWCASE WITH FULL-WIDTH HOUSE & HYPER-DEPTH 2.5x PARALLAX */}
+        <ListingHeroGallery
+          onBookTour={handleBookTour}
+          onViewGallery={handleViewGallery}
+          onViewProperties={handleViewProperties}
+          onConsultAgent={handleConsultAgent}
+          onInquireNow={handleInquireNow}
+        />
 
-      {/* Sentinel anchor for sticky header calculation */}
-      <div id="hero-sentinel" ref={sentinelRef} className="h-0 w-full pointer-events-none" />
+        {/* Sentinel anchor for sticky header calculation */}
+        <div id="hero-sentinel" ref={sentinelRef} className="h-0 w-full pointer-events-none" />
 
 
 
-      {/* 3. ARCHITECTURAL GALLERY EXHIBITION (FEATURED PROPERTIES WITH AMORTIZATION) */}
-      <div id="architectural-gallery" ref={galleryRef} className="w-full">
-        <motion.div {...sectionRevealProps}>
-          <ArchitecturalGallerySection />
-        </motion.div>
+        {/* 3. ARCHITECTURAL GALLERY EXHIBITION (FEATURED PROPERTIES WITH AMORTIZATION) */}
+        <div id="architectural-gallery" ref={galleryRef} className="w-full">
+          <motion.div {...sectionRevealProps}>
+            <ArchitecturalGallerySection />
+          </motion.div>
+        </div>
+
+
+
+        {/* 5. BALANCED FAMILY GROWTH CORRIDORS: NEIGHBORHOOD SPOTLIGHTS */}
+        <div id="where-we-operate" className="w-full">
+          <motion.div {...sectionRevealProps}>
+            <NeighborhoodSpotlightsSection />
+          </motion.div>
+        </div>
+
+        {/* 6. 4-POINT BUYER PROTECTION PROMISE (THE PEACE OF MIND ENGINE) */}
+        <div id="buyer-protection" className="w-full">
+          <motion.div {...sectionRevealProps}>
+            <BuyerProtectionPromiseSection />
+          </motion.div>
+        </div>
+
+        {/* 8. TRUSTED PARTNERS: PRIME DEVELOPERS & INSTITUTIONAL ALLIANCES */}
+        <div id="partners" className="w-full">
+          <motion.div {...sectionRevealProps}>
+            <PartnersSection />
+          </motion.div>
+        </div>
+
+        {/* 9. CLIENT STORIES (REAL RELATIONSHIPS) */}
+        <div id="client-stories" className="w-full">
+          <ClientStoriesSection />
+        </div>
+
+        {/* 9.5 AWARDS & ACHIEVEMENTS */}
+        <div id="awards-showcase" className="w-full">
+          <motion.div {...sectionRevealProps}>
+            <AwardsShowcase />
+          </motion.div>
+        </div>
+
+        <CmsPublicBanner pageKey="home" placement="mid_page" />
+
+        {/* 10. CMS FEATURED COLLECTIONS & FAQS (Shown only when published) */}
+        <CmsPublicCollectionsAndFaqs />
+
+        <LiveEditFloatingBar />
       </div>
-
-
-
-      {/* 5. BALANCED FAMILY GROWTH CORRIDORS: NEIGHBORHOOD SPOTLIGHTS */}
-      <div id="where-we-operate" className="w-full">
-        <motion.div {...sectionRevealProps}>
-          <NeighborhoodSpotlightsSection />
-        </motion.div>
-      </div>
-
-      {/* 6. 4-POINT BUYER PROTECTION PROMISE (THE PEACE OF MIND ENGINE) */}
-      <div id="buyer-protection" className="w-full">
-        <motion.div {...sectionRevealProps}>
-          <BuyerProtectionPromiseSection />
-        </motion.div>
-      </div>
-
-      {/* 8. TRUSTED PARTNERS: PRIME DEVELOPERS & INSTITUTIONAL ALLIANCES */}
-      <div id="partners" className="w-full">
-        <motion.div {...sectionRevealProps}>
-          <PartnersSection />
-        </motion.div>
-      </div>
-
-      {/* 9. CLIENT STORIES (REAL RELATIONSHIPS) */}
-      <div id="client-stories" className="w-full">
-        <ClientStoriesSection />
-      </div>
-
-      {/* 9.5 AWARDS & ACHIEVEMENTS */}
-      <div id="awards-showcase" className="w-full">
-        <motion.div {...sectionRevealProps}>
-          <AwardsShowcase />
-        </motion.div>
-      </div>
-
-      <CmsPublicBanner pageKey="home" placement="mid_page" />
-
-      {/* 10. CMS FEATURED COLLECTIONS & FAQS (Shown only when published) */}
-      <CmsPublicCollectionsAndFaqs />
-
-      <LiveEditFloatingBar />
-    </div>
     </LiveEditProvider>
   );
 }

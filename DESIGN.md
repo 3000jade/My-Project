@@ -149,6 +149,18 @@ Elevation relies on a `1px` `#E2E8F0` border first, augmented by four restrained
 
 All map canvases (Google Maps, Leaflet, subdivision vector editors) must remain isolated in `z-index: 0` (`isolation: isolate; z-index: 0`) so map panes never overlap sticky headers (`z-30`), drawers (`z-40`), or modals (`z-50`).
 
+### 5.6 Button Protection Standards
+
+Every interactive button across public and portal views must enforce these 7 industry-standard protections:
+
+1. **Double-Click & Duplicate-Submit Prevention:** Immediately disable async action buttons on click and show a loading spinner (`loading` / `disabled` + `Spinner`) until the request finishes so repeated clicks never trigger duplicate writes, bookings, or charges.
+2. **Destructive Action Confirmation:** Gate irreversible or high-impact actions (Delete, Reject, Suspend, Overwrite, Bulk Status Change) behind a confirmation `Dialog` / `AlertDialog` stating the exact target or affected count before executing.
+3. **Single Primary CTA Hierarchy:** Display at most **one** solid Primary (`bg-primary`) button per view or modal footer; use `outline` / `ghost` variants for secondary actions and visually separate destructive buttons.
+4. **Touch Target & Safe Spacing:** Maintain a minimum `44px × 44px` hit area (`min-h-11` on mobile/coarse pointers, `h-10` minimum on desktop) with at least `gap-2` (`8px`) spacing between adjacent buttons.
+5. **Explicit `type` Attribute:** Always set `type="button"` on non-submit buttons (Cancel, Copy, Toggle, Show/Hide, Icon actions) so they never accidentally submit enclosing forms.
+6. **Keyboard & Screen-Reader Safety:** Keep visible keyboard focus rings (`focus-visible:ring-2 focus-visible:ring-primary/20`), include an `aria-label` on every icon-only button, and preserve form input with clear feedback when an action is disabled or fails.
+7. **Server-Side Authorization & Rate Limiting:** Never rely on hiding or disabling a button as security — every protected action must enforce backend authentication, RBAC (`requireAuth`, `requireRole`), input validation, and rate limiting on sensitive triggers.
+
 ---
 
 ## 6. Strict Negative Constraints

@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import PropertyCard from '@/components/ui/cards/PropertyCard';
 import { formatPesoShort, getPropertyThumbnail } from '@/utils/appointmentHelpers';
 
 const AVAILABILITY_META = {
@@ -175,138 +176,16 @@ export function PropertyPickerModal({
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8 max-h-160 overflow-y-auto p-1">
             {filtered.map((prop) => {
               const isSelected = String(prop.id) === String(selectedPropertyId);
-              const propertyStatus =
-                prop.standard_status ||
-                prop.standardStatus ||
-                (prop.status === 'AVAILABLE'
-                  ? 'Available'
-                  : prop.status === 'SOLD'
-                    ? 'Sold'
-                    : prop.status === 'RESERVED'
-                      ? 'Reserved'
-                      : prop.status || 'Active');
-              const imageUrl = getPropertyThumbnail(prop);
-              const areaValue = prop.living_area ?? prop.lot_size_area ?? prop.sqm;
-              const areaUnit =
-                prop.living_area != null
-                  ? prop.living_area_units || 'sqm'
-                  : prop.lot_size_area != null
-                    ? prop.lot_size_units || 'sqm'
-                    : 'sqm';
-              const priceLabel = formatPesoShort(prop.price_raw ?? prop.price);
               return (
-                <Button
+                <PropertyCard
                   key={prop.id}
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
+                  property={prop}
+                  isSelected={isSelected}
+                  onSelect={() => {
                     onSelect?.(prop);
                     onOpenChange?.(false);
                   }}
-                  className={`group h-full w-full p-4 rounded-3xl flex-col items-stretch justify-between gap-4 text-left whitespace-normal transition-all duration-200 ${
-                    isSelected
-                      ? 'border-primary ring-2 ring-primary/30 bg-surface shadow-lg'
-                      : 'border-outline bg-surface shadow-xs hover:shadow-md hover:border-primary/50'
-                  }`}
-                >
-                  <div className="flex flex-col gap-3.5 w-full">
-                    {/* Square Photo inside padded card (matching PropertyCard UI) */}
-                    <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-surface-variant border border-outline/60 shrink-0">
-                      {imageUrl ? (
-                        <img
-                          src={imageUrl}
-                          alt={prop.title}
-                          className="size-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="size-full flex items-center justify-center">
-                          <Building2 className="size-8 text-on-surface-variant" />
-                        </div>
-                      )}
-
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap max-w-[80%]">
-                        <Badge
-                          variant="outline"
-                          className="bg-surface/95 text-on-surface border-outline/60 text-xs font-medium rounded-full px-2.5 py-0.5 shadow-xs gap-1"
-                        >
-                          <Tag className="size-3 text-primary" />
-                          For Sale
-                        </Badge>
-                        <StatusBadge status={propertyStatus} className="shadow-xs" />
-                      </div>
-
-                      {isSelected && (
-                        <span className="absolute top-3 right-3 size-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-sm">
-                          <Check className="size-4" />
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Body matching PropertyCard UI */}
-                    <div className="flex flex-col gap-2 px-1">
-                      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-600">
-                        <span className="w-4 h-0.5 bg-orange-500 rounded-full shrink-0" />
-                        <span className="truncate">
-                          {prop.property_type || prop.property_sub_type || prop.property_category || 'Residential'}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <h4 className="text-xl font-bold text-on-surface group-hover:text-primary tracking-tight line-clamp-2 leading-tight transition-colors">
-                          {prop.title}
-                          <span className="text-secondary">.</span>
-                        </h4>
-                        <span className="text-xs font-medium text-on-surface-variant flex items-center gap-1.5">
-                          <MapPin className="size-3.5 text-primary shrink-0" />
-                          <span className="truncate">{prop.location}</span>
-                        </span>
-                      </div>
-
-                      {/* Specs Row: beds, baths, floor area */}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant pt-0.5 tabular-nums">
-                        {prop.beds != null && (
-                          <span className="inline-flex items-center gap-1">
-                            <BedDouble className="size-3.5 text-on-surface-variant" />
-                            <strong className="font-medium text-on-surface">{prop.beds}</strong> beds
-                          </span>
-                        )}
-                        {prop.baths != null && (
-                          <span className="inline-flex items-center gap-1">
-                            <Bath className="size-3.5 text-on-surface-variant" />
-                            <strong className="font-medium text-on-surface">{prop.baths}</strong> baths
-                          </span>
-                        )}
-                        {areaValue != null && (
-                          <span className="inline-flex items-center gap-1">
-                            <Maximize2 className="size-3.5 text-on-surface-variant" />
-                            <strong className="font-medium text-on-surface">{areaValue}</strong> {areaUnit}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Footer Price + Selection Status */}
-                  <div className="w-full pt-3 border-t border-outline/60 px-1 flex items-center justify-between gap-2">
-                    <span className="text-base font-bold text-primary tabular-nums">
-                      {priceLabel.startsWith('₱') ? (
-                        <>
-                          <span className="text-black mr-0.5">₱</span>
-                          {priceLabel.slice(1)}
-                        </>
-                      ) : (
-                        priceLabel
-                      )}
-                    </span>
-                    <Badge
-                      variant={isSelected ? 'default' : 'outline'}
-                      className="rounded-full text-xs font-medium"
-                    >
-                      {isSelected ? 'Selected' : 'Select'}
-                    </Badge>
-                  </div>
-                </Button>
+                />
               );
             })}
 

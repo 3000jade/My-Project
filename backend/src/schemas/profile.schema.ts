@@ -21,7 +21,6 @@ export const updateProfileSchema = z.object({
   dhsud_accreditation_no: z.string().optional(),
   dhsud_validity: z.string().optional(),
   firm_name: z.string().optional(),
-  experience_years: z.number().int().nonnegative().optional(),
   date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format').nullable().optional(),
   gender: z.enum(['Male', 'Female', 'Prefer not to say']).nullable().optional(),
   emergency_contact_name: z.string().max(120).nullable().optional(),
@@ -40,3 +39,11 @@ export const updateProfileSchema = z.object({
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const deleteAccountSchema = z.object({
+  confirmation: z.literal('DELETE', {
+    message: 'Please type DELETE to confirm permanent account deletion.',
+  }),
+});
+
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;

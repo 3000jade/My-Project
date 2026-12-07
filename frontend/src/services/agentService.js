@@ -118,14 +118,6 @@ export function normalizeAgent(raw = {}) {
     ? statusStr
     : 'PENDING';
 
-  let experience = null;
-  if (raw.experience_years !== null && raw.experience_years !== undefined && raw.experience_years !== '') {
-    const num = Number(raw.experience_years);
-    if (!isNaN(num)) {
-      experience = num;
-    }
-  }
-
   const prcLicenseNo = raw.prc_license_no || '';
   const prcValidity = raw.prc_validity || '';
 
@@ -207,7 +199,6 @@ export function normalizeAgent(raw = {}) {
     departed_at: raw.departed_at || null,
     departure_reason: raw.departure_reason || '',
     supporting_documents: cleanDocs,
-    experience_years: experience,
     bio: raw.bio || '',
     created_at: raw.created_at || null,
     assigned_properties_count: Number(raw.assigned_properties_count || 0),
@@ -385,6 +376,30 @@ export const agentService = {
     const url = agentId ? `/agents/${agentId}/audit-events` : '/agents/audit-events';
     const response = await apiClient.get(url, { params: { limit } });
     return response?.data || response || [];
+  },
+
+  /**
+   * List active broker accounts for agent reassignment
+   */
+  async listBrokers() {
+    const response = await apiClient.get('/agents/brokers');
+    return response?.data || response || [];
+  },
+
+  /**
+   * Send direct in-app notification and/or email to an agent
+   */
+  async sendAgentMessage(agentId, payload) {
+    const response = await apiClient.post(`/agents/${agentId}/message`, payload);
+    return response?.data || response;
+  },
+
+  /**
+   * Reassign an agent to a different supervising broker workspace
+   */
+  async reassignAgentBroker(agentId, payload) {
+    const response = await apiClient.post(`/agents/${agentId}/reassign-broker`, payload);
+    return response?.data || response;
   },
 };
 

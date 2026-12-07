@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { DashboardService } from '../services/dashboard.service';
 import { queryDashboardSchema } from '../schemas/dashboard.schema';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import type { ApiResponse } from '../types/api';
 
 export class DashboardController {
@@ -10,13 +11,12 @@ export class DashboardController {
    */
   public static async getSummary(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const user = req.user;
-      const rawRole = (req.query.role as string) || (user?.role as string) || 'broker';
-      const rawAgentId = (req.query.agentId as string) || (user?.id as string) || undefined;
+      const scope = resolveWorkspaceScope(req.user);
+      const effectiveRole = scope.role === 'agent' ? 'agent' : 'broker';
 
       const parseResult = queryDashboardSchema.safeParse({
-        role: rawRole,
-        agentId: rawAgentId,
+        role: effectiveRole,
+        agentId: scope.isAgent ? scope.userId : undefined,
       });
 
       if (!parseResult.success) {
@@ -29,7 +29,11 @@ export class DashboardController {
         return;
       }
 
-      const summary = await DashboardService.getSummary(parseResult.data);
+      const summary = await DashboardService.getSummary({
+        ...parseResult.data,
+        brokerId: scope.isAdmin ? undefined : scope.brokerId,
+        isAdmin: scope.isAdmin,
+      });
 
       res.status(200).json({
         success: true,

@@ -1,18 +1,23 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Building2, Clock } from 'lucide-react';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
 import { sortInquiriesByDate } from '../../../components/inquiries/InquiryFilterToolbar';
 import InquiryConversationPanel from '../../../components/inquiries/InquiryConversationPanel';
 import { useToast } from '../../../components/ui';
+import { useAuth } from '../../../context/AuthContext';
 import { inquiryService } from '../../../services/inquiryService';
 import { useStaffInquiryTyping } from '../../../hooks/useStaffInquiryTyping';
 import { agentService } from '../../../services/agentService';
 
-export default function BrokerInquiries() {
+export default function BrokerInquiries({ scope = 'overview' }) {
   const navigate = useNavigate();
+  const { id } = useParams();
+  const { user } = useAuth();
   const { toast } = useToast();
+  const isOverviewScope = scope === 'overview';
+  const isTeamScope = scope === 'team';
 
   const [inquiries, setInquiries] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -26,7 +31,137 @@ export default function BrokerInquiries() {
   const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
   const [connectingSession, setConnectingSession] = useState(false);
-  const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping();
+  const [joiningBroker, setJoiningBroker] = useState(false);
+  const handleIncomingMessage = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    const msg = payload?.message;
+    if (!targetId || !msg) return;
+    const submissionAtt = (Array.isArray(msg.attachments) ? msg.attachments : []).find(
+      (a) => a?.type === 'inquiry_form_submission'
+    );
+    const submittedFd = submissionAtt?.formData || {};
+
+    setInquiries((prev) =>
+      prev.map((inq) => {
+        if (String(inq.id) !== targetId) return inq;
+        const existing = Array.isArray(inq.messages) ? inq.messages : [];
+        if (
+          (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
+          (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
+        ) {
+          return inq;
+        }
+        return {
+          ...inq,
+          ...(submittedFd.fullName ? { client_name: submittedFd.fullName } : {}),
+          ...(submittedFd.email ? { client_email: submittedFd.email } : {}),
+          ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
+          ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
+          ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
+          ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
+          last_message: msg.content || inq.last_message,
+          ...(payload.operationalStatus ? { operational_status: payload.operationalStatus } : {}),
+          messages: [...existing, msg],
+        };
+      })
+    );
+  }, []);
+
+  const handleBrokerInvited = useCallback(
+    (payload) => {
+      const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+      if (!targetId) return;
+      setInquiries((prev) => {
+        const exists = prev.some((inq) => String(inq.id) === targetId);
+        if (!exists) return prev;
+        return prev.map((inq) =>
+          String(inq.id) === targetId
+            ? { ...inq, broker_invite: payload.brokerInvite || { status: 'invited' } }
+            : inq
+        );
+      });
+      toast({
+        title: 'Broker Invited to Chat',
+        description: `${payload?.brokerInvite?.invitedByName || 'An agent'} invited you to join ${payload?.clientName || 'a client'}'s conversation.`,
+      });
+    },
+    [toast]
+  );
+
+  const handlePresence = useCallback((payload) => {
+    if (!payload) return;
+    if (payload.role === 'client' && payload.inquiryId) {
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(payload.inquiryId)
+            ? { ...inq, client_online: Boolean(payload.online) }
+            : inq
+        )
+      );
+    } else if (payload.role === 'agent' && payload.agentId) {
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.agent_id || '') === String(payload.agentId)
+            ? { ...inq, agent_online: Boolean(payload.online) }
+            : inq
+        )
+      );
+    }
+  }, []);
+
+  const handleStatusChange = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    if (!targetId) return;
+    setInquiries((prev) =>
+      prev.map((inq) =>
+        String(inq.id) === targetId
+          ? {
+              ...inq,
+              ...(payload?.status ? { status: String(payload.status).toUpperCase() } : {}),
+              ...(payload?.preferred_date ? { preferred_date: payload.preferred_date } : {}),
+              updated_at: new Date().toISOString(),
+            }
+          : inq
+      )
+    );
+  }, []);
+
+  const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping({
+    onMessage: handleIncomingMessage,
+    onBrokerInvited: handleBrokerInvited,
+    onPresence: handlePresence,
+    onStatusChange: handleStatusChange,
+  });
+
+  const handleJoinBroker = async (inquiryId) => {
+    setJoiningBroker(true);
+    try {
+      const res = await inquiryService.joinBrokerChat(inquiryId);
+      setInquiries((prev) =>
+        prev.map((inq) =>
+          String(inq.id) === String(inquiryId)
+            ? {
+                ...inq,
+                broker_invite: res?.inquiry?.brokerInvite || { status: 'joined' },
+                chat_session: res?.inquiry?.chatSession || { status: 'ongoing' },
+                messages: res?.systemMessage
+                  ? [...(inq.messages || []), res.systemMessage]
+                  : inq.messages,
+              }
+            : inq
+        )
+      );
+      toast({ title: 'Joined 3-Way Chat', description: 'You are now live in the conversation.' });
+    } catch (err) {
+      toast({
+        title: 'Could not join chat',
+        description: err?.response?.data?.error || err?.message || 'Unable to join.',
+        variant: 'destructive',
+      });
+    } finally {
+      setJoiningBroker(false);
+    }
+  };
 
   const handleConnectSession = async (inquiryId) => {
     setConnectingSession(true);
@@ -63,6 +198,7 @@ export default function BrokerInquiries() {
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const optimisticMsg = {
       id: `msg-${Date.now()}`,
+      requestId,
       sender: 'broker',
       sender_name: 'Broker Desk',
       timestamp: 'Just now',
@@ -72,19 +208,39 @@ export default function BrokerInquiries() {
     };
 
     try {
-      await inquiryService.addMessage(inquiryId, text, requestId).catch(() => null);
+      const saved = await inquiryService.addMessage(inquiryId, text, requestId, attachments);
+      const committedMsg = {
+        ...optimisticMsg,
+        ...(saved?.id ? { id: saved.id } : {}),
+        ...(saved?.requestId ? { requestId: saved.requestId } : {}),
+        ...(saved?.timestamp ? { timestamp: saved.timestamp } : {}),
+      };
       setInquiries((prev) =>
-        prev.map((inq) =>
-          String(inq.id) === String(inquiryId)
-            ? {
-                ...inq,
-                last_message: text,
-                messages: [...(inq.messages || []), optimisticMsg],
-              }
-            : inq
-        )
+        prev.map((inq) => {
+          if (String(inq.id) !== String(inquiryId)) return inq;
+          const existing = Array.isArray(inq.messages) ? inq.messages : [];
+          if (
+            (committedMsg.id && existing.some((m) => m.id && String(m.id) === String(committedMsg.id))) ||
+            (committedMsg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(committedMsg.requestId)))
+          ) {
+            return { ...inq, last_message: text };
+          }
+          return {
+            ...inq,
+            last_message: text,
+            chat_session: { ...(inq.chat_session || {}), status: 'ongoing' },
+            messages: [...existing, committedMsg],
+          };
+        })
       );
       toast({ title: 'Reply sent', description: 'Your message was added to the conversation.' });
+    } catch (err) {
+      toast({
+        title: 'Reply failed',
+        description: err?.response?.data?.error || err?.message || 'Could not send reply.',
+        variant: 'destructive',
+      });
+      throw err;
     } finally {
       setSendingReply(false);
     }
@@ -113,13 +269,20 @@ export default function BrokerInquiries() {
     loadInquiries();
   }, [loadInquiries]);
 
-  const totalCount = inquiries.length;
-  const activeCount = inquiries.filter((i) => i.business_status !== 'inactive').length;
-  const inactiveCount = inquiries.filter((i) => i.business_status === 'inactive').length;
-  const unassignedCount = inquiries.filter((i) => i.operational_status === 'unassigned' || !i.agent_id).length;
-  const overdueCount = inquiries.filter((i) => i.operational_status === 'overdue').length;
+  const scopedInquiries = inquiries.filter((inq) => {
+    if (isOverviewScope) return true;
+    const hasAgent = Boolean(inq.agent_id);
+    const isSelf = hasAgent && user?.id && String(inq.agent_id) === String(user.id);
+    return isTeamScope ? hasAgent && !isSelf : !hasAgent || isSelf;
+  });
 
-  const filtered = inquiries.filter((inq) => {
+  const totalCount = scopedInquiries.length;
+  const activeCount = scopedInquiries.filter((i) => i.business_status !== 'inactive').length;
+  const inactiveCount = scopedInquiries.filter((i) => i.business_status === 'inactive').length;
+  const unassignedCount = scopedInquiries.filter((i) => i.operational_status === 'unassigned' || !i.agent_id).length;
+  const overdueCount = scopedInquiries.filter((i) => i.operational_status === 'overdue').length;
+
+  const filtered = scopedInquiries.filter((inq) => {
     const clientName = inq.client_name || '';
     const propertyTitle = inq.property_title || '';
     const message = inq.last_message || '';
@@ -201,9 +364,30 @@ export default function BrokerInquiries() {
 
   return (
     <InquiryOverviewShell
-      testId="broker-inquiries-portal"
-      title="Inquiries"
-      subtitle="Monitor incoming client requests, oversee consultant communication, and enforce response SLAs."
+      key={scope}
+      testId={
+        isOverviewScope
+          ? 'broker-inquiries-overview-portal'
+          : isTeamScope
+            ? 'broker-team-inquiries-portal'
+            : 'broker-inquiries-portal'
+      }
+      title={
+        isOverviewScope
+          ? 'Inquiries Overview'
+          : isTeamScope
+            ? 'Team Inquiries'
+            : 'My Inquiries'
+      }
+      subtitle={
+        isOverviewScope
+          ? 'Monitor all firm inquiries, track agent assignments, and enforce response SLAs.'
+          : isTeamScope
+            ? 'Oversee client inquiries assigned to your agents in a live split-view inbox.'
+            : 'Handle direct and unassigned client inquiries in a live split-view inbox.'
+      }
+      defaultViewMode={isOverviewScope ? 'table' : 'split'}
+      initialSelectedId={id || null}
       onRefresh={loadInquiries}
       loading={loading}
       error={error ? `Failed to load firm inquiries: ${error}` : null}
@@ -211,7 +395,7 @@ export default function BrokerInquiries() {
       queueTabs={[
         { value: 'ALL', label: `All (${totalCount})` },
         { value: 'ACTIVE', label: `Active (${activeCount})` },
-        { value: 'UNASSIGNED', label: `Unassigned (${unassignedCount})` },
+        ...(!isTeamScope ? [{ value: 'UNASSIGNED', label: `Unassigned (${unassignedCount})` }] : []),
         { value: 'OVERDUE', label: `Overdue SLA (${overdueCount})` },
         { value: 'INACTIVE', label: `Inactive (${inactiveCount})` },
       ]}
@@ -234,16 +418,20 @@ export default function BrokerInquiries() {
             { label: 'Reopened', value: 'REOPENED' },
           ],
         },
-        {
-          label: 'Consultant',
-          value: agentFilter,
-          onChange: setAgentFilter,
-          placeholder: 'All Agents',
-          options: [
-            { label: 'All Agents', value: 'ALL' },
-            ...agents.map((a) => ({ label: a.name || a.fullName, value: a.id })),
-          ],
-        },
+        ...(isOverviewScope || isTeamScope
+          ? [
+              {
+                label: 'Consultant',
+                value: agentFilter,
+                onChange: setAgentFilter,
+                placeholder: 'All Agents',
+                options: [
+                  { label: 'All Agents', value: 'ALL' },
+                  ...agents.map((a) => ({ label: a.name || a.fullName, value: a.id })),
+                ],
+              },
+            ]
+          : []),
       ]}
       sortBy={sortBy}
       onSortChange={setSortBy}
@@ -264,6 +452,8 @@ export default function BrokerInquiries() {
       connectingSession={connectingSession}
       typingByInquiryId={typingByInquiryId}
       onTypingChange={handleTypingChange}
+      onJoinBroker={handleJoinBroker}
+      joiningBroker={joiningBroker}
       onOpenItem={(row) => navigate(`/broker/inquiries/${row.id}`)}
       renderQuickView={(inq) => (
         <InquiryConversationPanel

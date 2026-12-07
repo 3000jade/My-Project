@@ -3,18 +3,36 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, CheckCircle2, XCircle, AlertOctagon, ShieldCheck, 
   ExternalLink, FileText, Building2, Calendar, Phone, Mail, 
-  Award, Clock, ChevronRight, AlertTriangle, Edit3, MoreVertical,
-  Send, MapPin, Check, Plus, SlidersHorizontal, TrendingUp,
-  BarChart2, PieChart, Info, AlertCircle, X, Shield, UserX
+  Clock, AlertTriangle, Edit3,
+  Send, MapPin, Check, Plus,
+  AlertCircle, Shield, UserX,
+  MessageSquare, ArrowRightLeft, ChevronDown
 } from 'lucide-react';
 import { Search } from 'lucide-react';
 import DashboardModal from '../../../components/dashboard/DashboardModal';
 import { agentService } from '../../../services/agentService';
-import { Spinner, Card, CardContent, KpiCard, useToast, Toaster } from '../../../components/ui';
+import { agentCredentialsService } from '../../../services/agentCredentialsService';
+import apiClient from '../../../services/apiClient';
+import { inquiryService } from '../../../services/inquiryService';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, KpiCard, useToast, Toaster } from '../../../components/ui';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
 import { Input } from '../../../components/ui/input';
 import { Alert, AlertTitle, AlertDescription } from '../../../components/ui/alert';
+import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '../../../components/ui/dropdown-menu';
+import {
+  SectionStack,
+  BentoGrid,
+  BentoMain,
+  BentoRail,
+} from '../../../components/ui/layout/LayoutPrimitives';
 import { AgentDetailSkeleton } from '../../../components/dashboard/skeletons';
 import { propertyService } from '../../../services/propertyService';
 import { cn } from '../../../utils/cn';
@@ -62,7 +80,9 @@ export default function BrokerAgentDetail() {
   
   // Tab Navigation State
   const [activeTab, setActiveTab] = useState('overview'); // overview, credentials, listings, schedule, activity
-  const [credentialSubTab, setCredentialSubTab] = useState('prc'); // prc, dhsud, valid_id, supporting
+  const [selectedDocIndex, setSelectedDocIndex] = useState(0);
+  const [credentialDocs, setCredentialDocs] = useState([]);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState('');
   const [listingsFilter, setListingsFilter] = useState('ALL'); // ALL, ACTIVE, NEEDS_APPROVAL, UNDER_CONTRACT, SOLD
 
   // Modals & Actions
@@ -84,6 +104,18 @@ export default function BrokerAgentDetail() {
   const [resubmitOpen, setResubmitOpen] = useState(false);
   const [resubmitPrc, setResubmitPrc] = useState('');
   const [resubmitDhsud, setResubmitDhsud] = useState('');
+  const [agentInquiries, setAgentInquiries] = useState([]);
+  const [reassignInqModal, setReassignInqModal] = useState({ open: false, inquiry: null });
+  const [reassignInqAgentId, setReassignInqAgentId] = useState('');
+  const [messageModalOpen, setMessageModalOpen] = useState(false);
+  const [messageChannel, setMessageChannel] = useState('both');
+  const [messageSubject, setMessageSubject] = useState('');
+  const [messageBody, setMessageBody] = useState('');
+  const [reassignBrokerModalOpen, setReassignBrokerModalOpen] = useState(false);
+  const [brokersList, setBrokersList] = useState([]);
+  const [targetBrokerId, setTargetBrokerId] = useState('');
+  const [fallbackAgentId, setFallbackAgentId] = useState('');
+  const [reassignBrokerReason, setReassignBrokerReason] = useState('Brokerage workspace reassignment');
   const [updating, setUpdating] = useState(false);
   const { toast } = useToast();
 
@@ -101,15 +133,17 @@ export default function BrokerAgentDetail() {
       setLoading(true);
       setError(null);
       try {
-        const [data, events, allAgents, elig] = await Promise.all([
+        const [data, events, allAgents, elig, inqList] = await Promise.all([
           agentService.getAgentById(id),
           Promise.resolve(agentService.getAuditEvents?.(id)).catch(() => []),
           Promise.resolve(agentService.getAgents?.()).catch(() => []),
           Promise.resolve(agentService.checkEligibility?.(id)).catch(() => null),
+          Promise.resolve(inquiryService.getInquiries?.({ agentId: id })).catch(() => []),
         ]);
         if (mounted) {
           setAuditEvents(Array.isArray(events) ? events : []);
           setEligibility(elig);
+          setAgentInquiries(Array.isArray(inqList) ? inqList : []);
           setRosterAgents(
             Array.isArray(allAgents)
               ? allAgents.filter((a) => String(a.id) !== String(id))
@@ -140,6 +174,75 @@ export default function BrokerAgentDetail() {
 
   const [assignedProps, setAssignedProps] = useState([]);
   const [listingsLoading, setListingsLoading] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    if (!id) return undefined;
+    agentCredentialsService
+      .listAgentCredentials(id)
+      .then((docs) => {
+        if (mounted && Array.isArray(docs)) {
+          setCredentialDocs(docs);
+        }
+      })
+      .catch(() => {
+        if (mounted) setCredentialDocs([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [id]);
+
+  const mergedCredentialDocs = (() => {
+    const profileDocs = Array.isArray(agent?.supporting_documents) ? agent.supporting_documents : [];
+    const seen = new Set();
+    const combined = [];
+    for (const doc of [...credentialDocs, ...profileDocs]) {
+      if (!doc) continue;
+      const key = doc.id || doc.viewUrl || doc.name;
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
+      combined.push(doc);
+    }
+    return combined;
+  })();
+
+  const safeDocIdx = selectedDocIndex < mergedCredentialDocs.length ? selectedDocIndex : 0;
+  const activeCredentialDoc = mergedCredentialDocs[safeDocIdx] || null;
+  const activeCredentialRawUrl = activeCredentialDoc
+    ? activeCredentialDoc.viewUrl ||
+      (activeCredentialDoc.id
+        ? `/api/agent-credentials/${activeCredentialDoc.id}/content`
+        : activeCredentialDoc.webViewLink) ||
+      ''
+    : '';
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    setPreviewBlobUrl('');
+    if (!activeCredentialRawUrl || !activeCredentialRawUrl.startsWith('/api/')) {
+      return undefined;
+    }
+    const apiPath = activeCredentialRawUrl.replace(/^\/api/, '');
+    apiClient
+      .get(apiPath, { responseType: 'blob' })
+      .then((res) => {
+        if (!active) return;
+        const blob = res?.data instanceof Blob ? res.data : res;
+        if (blob instanceof Blob) {
+          objectUrl = URL.createObjectURL(blob);
+          setPreviewBlobUrl(objectUrl);
+        }
+      })
+      .catch(() => {
+        if (active) setPreviewBlobUrl('');
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [activeCredentialRawUrl]);
 
   useEffect(() => {
     let mounted = true;
@@ -363,6 +466,97 @@ export default function BrokerAgentDetail() {
     }
   };
 
+  const handleOpenMessageModal = () => {
+    setMessageChannel('both');
+    setMessageSubject('');
+    setMessageBody('');
+    setMessageModalOpen(true);
+  };
+
+  const handleSendAgentMessage = async () => {
+    if (!messageSubject.trim() || !messageBody.trim()) {
+      showToast('Subject and message are required.', 'destructive');
+      return;
+    }
+    setUpdating(true);
+    try {
+      await agentService.sendAgentMessage(agent.id, {
+        channel: messageChannel,
+        subject: messageSubject.trim(),
+        message: messageBody.trim(),
+      });
+      setMessageModalOpen(false);
+      showToast('Message dispatched to agent.');
+      const refreshedEvents = await agentService.getAuditEvents(agent.id).catch(() => []);
+      if (Array.isArray(refreshedEvents)) setAuditEvents(refreshedEvents);
+    } catch (err) {
+      showToast(err.message || 'Failed to send message.', 'destructive');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleOpenReassignBrokerModal = async () => {
+    setReassignBrokerModalOpen(true);
+    try {
+      const list = await agentService.listBrokers();
+      const filtered = Array.isArray(list)
+        ? list.filter((b) => String(b.id) !== String(agent?.supervising_broker_id || ''))
+        : [];
+      setBrokersList(filtered);
+      if (filtered.length > 0 && !targetBrokerId) {
+        setTargetBrokerId(filtered[0].id);
+      }
+    } catch {
+      setBrokersList([]);
+    }
+  };
+
+  const handleConfirmReassignBroker = async () => {
+    if (!targetBrokerId) {
+      showToast('Please select a destination broker.', 'destructive');
+      return;
+    }
+    setUpdating(true);
+    try {
+      await agentService.reassignAgentBroker(agent.id, {
+        targetBrokerId,
+        fallbackAgentId: fallbackAgentId || null,
+        reason: reassignBrokerReason.trim() || 'Brokerage workspace reassignment',
+      });
+      setReassignBrokerModalOpen(false);
+      showToast('Agent reassigned to the target broker workspace.');
+      navigate('/broker/agents');
+    } catch (err) {
+      showToast(err.message || 'Failed to reassign broker.', 'destructive');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const handleConfirmReassignInquiry = async () => {
+    if (!reassignInqModal.inquiry || !reassignInqAgentId) {
+      showToast('Please select a target agent.', 'destructive');
+      return;
+    }
+    setUpdating(true);
+    try {
+      await inquiryService.assignAgent(
+        reassignInqModal.inquiry.id,
+        reassignInqAgentId,
+        `Reassigned from ${agent.name} via Agent Management`
+      );
+      setAgentInquiries((prev) => prev.filter((inq) => inq.id !== reassignInqModal.inquiry.id));
+      setReassignInqModal({ open: false, inquiry: null });
+      setReassignInqAgentId('');
+      showToast('Inquiry reassigned successfully.');
+    } catch (err) {
+      showToast(err.message || 'Failed to reassign inquiry.', 'destructive');
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   const handleResubmitCredentials = async (e) => {
     e.preventDefault();
     if (!agent || !resubmitPrc.trim()) return;
@@ -410,7 +604,7 @@ export default function BrokerAgentDetail() {
         upcoming_appointments_count: 0,
       }));
       showToast('Agent offboarded as Departed. Closed sales attribution preserved.');
-    } catch (err) {
+    } catch {
       setAgent(prev => ({
         ...prev,
         verification_status: 'SUSPENDED',
@@ -494,195 +688,269 @@ export default function BrokerAgentDetail() {
   });
 
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full">
-      <div>
-        {/* Screen 3 Profile Header Banner */}
-        <Card className="bg-white rounded-xl border border-[#E2E8F0] shadow-xs">
-          <CardContent className="p-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="flex items-center gap-4">
+    <SectionStack gap="6" className="w-full min-w-0 max-w-full font-sans">
+      {/* Profile Header Banner */}
+      <Card className="bg-surface rounded-xl border border-outline shadow-2xs py-0">
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex items-center gap-6">
               <div className="relative shrink-0">
                 <AgentAvatar
                   src={agent.avatar}
                   name={agent.name}
-                  size="w-16 h-16"
-                  textSize="text-xl"
+                  size="size-24 sm:size-28"
+                  textSize="text-2xl sm:text-3xl"
                 />
                 {agent.verification_status === 'VERIFIED' && (
-                  <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full"></span>
+                  <span
+                    className="absolute bottom-1 right-1 size-4 bg-emerald-500 border-2 border-white rounded-full"
+                    aria-hidden="true"
+                  />
                 )}
               </div>
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#1E293B] tracking-tight">
+              <div className="flex flex-col gap-2 min-w-0">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <h1 className="text-xl sm:text-2xl font-bold text-on-surface tracking-tight">
                     {agent.name}
                   </h1>
-                  {renderStatusBadge(agent.verification_status)}
-                  {eligibility && (() => {
-                    const leadElig = eligibility?.operations?.receive_lead || eligibility;
-                    return (
-                      <Badge variant={leadElig.allowed ? 'success' : 'destructive'}>
-                        {leadElig.allowed
-                          ? 'Eligible for Live Leads'
-                          : `Blocked: ${leadElig.reason || 'INELIGIBLE'}`}
-                      </Badge>
-                    );
-                  })()}
+                  <div className="flex items-center gap-4 flex-wrap text-xs font-semibold">
+                    {(() => {
+                      const st = String(agent.verification_status || 'PENDING').toUpperCase();
+                      const dotClass =
+                        st === 'VERIFIED'
+                          ? 'bg-emerald-500'
+                          : st === 'REJECTED' || st === 'SUSPENDED'
+                            ? 'bg-red-500'
+                            : 'bg-amber-500';
+                      const textClass =
+                        st === 'VERIFIED'
+                          ? 'text-emerald-700'
+                          : st === 'REJECTED' || st === 'SUSPENDED'
+                            ? 'text-red-600'
+                            : 'text-amber-700';
+                      const label =
+                        st === 'VERIFIED'
+                          ? 'Verified'
+                          : st === 'REJECTED'
+                            ? 'Rejected'
+                            : st === 'SUSPENDED'
+                              ? 'Suspended'
+                              : 'Pending Review';
+                      return (
+                        <span className="inline-flex items-center gap-2">
+                          <span className={cn('size-2 rounded-full', dotClass)} aria-hidden="true" />
+                          <span className={textClass}>{label}</span>
+                        </span>
+                      );
+                    })()}
+                    {eligibility && (() => {
+                      const leadElig = eligibility?.operations?.receive_lead || eligibility;
+                      return (
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className={cn(
+                              'size-2 rounded-full',
+                              leadElig.allowed ? 'bg-emerald-500' : 'bg-red-500'
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span className={leadElig.allowed ? 'text-emerald-700' : 'text-red-600'}>
+                            {leadElig.allowed
+                              ? 'Eligible for Live Leads'
+                              : `Blocked: ${leadElig.reason || 'INELIGIBLE'}`}
+                          </span>
+                        </span>
+                      );
+                    })()}
+                  </div>
                 </div>
-                <p className="text-xs sm:text-sm text-[#64748B] mt-0.5 capitalize">
-                  {agent.role || 'Agent'} • {
-                    agent.experience_years === 0
-                      ? '0 years of experience'
-                      : agent.experience_years
-                        ? `${agent.experience_years} years of experience`
-                        : 'Experience not provided'
-                  }
+                <p className="text-xs sm:text-sm text-on-surface-variant capitalize">
+                  {agent.role || 'Agent'}
                 </p>
-                {/* 3-Dimensional Lifecycle Status Strip */}
-                <div className="flex items-center flex-wrap gap-2 mt-2.5">
-                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F8FAFC] text-[#1E293B] border border-[#E2E8F0]">
-                    Account: <strong className="uppercase">{agent.membership_status || 'active'}</strong>
+                {/* 3-Dimensional Lifecycle Status Strip (No-Pill Plain Text) */}
+                <div className="flex items-center flex-wrap gap-x-4 gap-y-1 text-xs text-on-surface-variant">
+                  <span>
+                    Account:{' '}
+                    <strong className="font-semibold text-on-surface capitalize">
+                      {agent.membership_status || 'active'}
+                    </strong>
                   </span>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F8FAFC] text-[#0F766E] border border-[#E2E8F0]">
-                    Profile: <strong className="uppercase">{(agent.onboarding_status || 'complete').replace('_', ' ')}</strong>
+                  <span>
+                    Profile:{' '}
+                    <strong className="font-semibold text-primary capitalize">
+                      {(agent.onboarding_status || 'complete').replace('_', ' ')}
+                    </strong>
                   </span>
-                  <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#F8FAFC] text-[#1E293B] border border-[#E2E8F0]">
-                    Leads: <strong className="uppercase">{agent.routing_availability || 'available'}</strong>
+                  <span>
+                    Leads:{' '}
+                    <strong className="font-semibold text-on-surface capitalize">
+                      {agent.routing_availability || 'available'}
+                    </strong>
                   </span>
                   {agent.can_create_listings && (
-                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Can Create Listings
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                      <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                      <span>Can Create Listings</span>
                     </span>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Profile Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0 mt-3 sm:mt-0">
+            {/* Decluttered Profile Action Buttons + Manage Dropdown */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleOpenMessageModal}
+                className="h-10 px-3.5 bg-surface border-outline text-on-surface gap-1.5 normal-case"
+              >
+                <MessageSquare className="size-4 text-primary" />
+                <span>Message</span>
+              </Button>
+
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => navigate(`/broker/agents/${agent.id}/edit`)}
-                className="h-11 px-3.5 bg-white border-[#E2E8F0] text-[#1E293B] gap-1.5 normal-case"
+                className="h-10 px-3.5 bg-surface border-outline text-on-surface gap-1.5 normal-case"
               >
-                <Edit3 className="size-3.5 text-[#64748B]" />
+                <Edit3 className="size-4 text-on-surface-variant" />
                 <span>Edit</span>
               </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenTransferOrDepart('transfer')}
-                className="h-11 px-3.5 bg-white border-[#E2E8F0] text-[#1E293B] gap-1.5 normal-case"
-              >
-                <Send className="size-3.5 text-[#0F766E]" />
-                <span>Transfer Work</span>
-              </Button>
-
-              {agent.membership_status !== 'departed' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleOpenTransferOrDepart('depart')}
-                  className="h-11 px-3.5 bg-white hover:bg-rose-50 text-rose-700 border-rose-200 gap-1.5 normal-case"
-                >
-                  <UserX className="size-3.5 text-rose-600" />
-                  <span>Depart Agent</span>
-                </Button>
-              )}
-
-              {agent.verification_status !== 'SUSPENDED' ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSuspendModalOpen(true)}
-                  className="h-11 px-3.5 bg-white hover:bg-rose-50 text-rose-700 border-rose-200 gap-1.5 normal-case"
-                >
-                  <AlertOctagon className="size-3.5 text-rose-600" />
-                  <span>Suspend</span>
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleApplyAction('VERIFIED')}
-                  className="h-11 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 gap-1.5 normal-case"
-                >
-                  <CheckCircle2 className="size-3.5 text-emerald-600" />
-                  <span>Reactivate</span>
-                </Button>
-              )}
-
-              {failedTransferId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleRetryTransfer}
-                  disabled={updating}
-                  className="h-11 px-3.5"
-                >
-                  Retry Transfer
-                </Button>
-              )}
-
-              {(agent.verification_status === 'REJECTED' ||
-                agent.license_status === 'INCOMPLETE' ||
-                eligibility?.reason === 'INCOMPLETE_CREDENTIAL') && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setResubmitPrc(agent.prc_license_no || '');
-                    setResubmitDhsud(agent.dhsud_accreditation_no || '');
-                    setResubmitOpen(true);
-                  }}
-                  className="h-11 px-3.5"
-                >
-                  Resubmit Credentials
-                </Button>
-              )}
 
               {agent.verification_status !== 'VERIFIED' && (
                 <Button
                   type="button"
                   onClick={() => setConfirmModal({ open: true, action: 'VERIFIED' })}
-                  className="h-11 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white gap-1.5 normal-case"
+                  className="h-10 px-4 bg-primary hover:bg-primary-hover text-white gap-1.5 normal-case"
                 >
-                  <CheckCircle2 className="size-3.5" />
+                  <CheckCircle2 className="size-4" />
                   <span>Approve & Verify</span>
                 </Button>
               )}
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 px-3.5 bg-surface border-outline text-on-surface gap-1.5 normal-case"
+                  >
+                    <span>Manage</span>
+                    <ChevronDown className="size-4 text-on-surface-variant" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52 p-1 rounded-xl border border-outline bg-surface shadow-lg text-xs z-30">
+                  <DropdownMenuItem
+                    onClick={handleOpenReassignBrokerModal}
+                    className="flex items-center gap-2 px-3 py-2 font-medium text-on-surface rounded-lg cursor-pointer"
+                  >
+                    <ArrowRightLeft className="size-3.5 text-primary" />
+                    <span>Reassign Broker</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => handleOpenTransferOrDepart('transfer')}
+                    className="flex items-center gap-2 px-3 py-2 font-medium text-on-surface rounded-lg cursor-pointer"
+                  >
+                    <Send className="size-3.5 text-primary" />
+                    <span>Transfer Work</span>
+                  </DropdownMenuItem>
+                  {(agent.verification_status === 'REJECTED' ||
+                    agent.license_status === 'INCOMPLETE' ||
+                    eligibility?.reason === 'INCOMPLETE_CREDENTIAL') && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setResubmitPrc(agent.prc_license_no || '');
+                        setResubmitDhsud(agent.dhsud_accreditation_no || '');
+                        setResubmitOpen(true);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 font-medium text-on-surface rounded-lg cursor-pointer"
+                    >
+                      <FileText className="size-3.5 text-on-surface-variant" />
+                      <span>Resubmit Credentials</span>
+                    </DropdownMenuItem>
+                  )}
+                  {failedTransferId && (
+                    <DropdownMenuItem
+                      onClick={handleRetryTransfer}
+                      className="flex items-center gap-2 px-3 py-2 font-medium text-on-surface rounded-lg cursor-pointer"
+                    >
+                      <Clock className="size-3.5 text-amber-600" />
+                      <span>Retry Transfer</span>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="my-1 bg-outline" />
+                  {agent.verification_status !== 'SUSPENDED' ? (
+                    <DropdownMenuItem
+                      onClick={() => setSuspendModalOpen(true)}
+                      className="flex items-center gap-2 px-3 py-2 font-medium text-rose-700 rounded-lg cursor-pointer"
+                    >
+                      <AlertOctagon className="size-3.5 text-rose-600" />
+                      <span>Suspend Agent</span>
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      onClick={() => handleApplyAction('VERIFIED')}
+                      className="flex items-center gap-2 px-3 py-2 font-medium text-emerald-700 rounded-lg cursor-pointer"
+                    >
+                      <CheckCircle2 className="size-3.5 text-emerald-600" />
+                      <span>Reactivate Agent</span>
+                    </DropdownMenuItem>
+                  )}
+                  {agent.membership_status !== 'departed' && (
+                    <DropdownMenuItem
+                      onClick={() => handleOpenTransferOrDepart('depart')}
+                      className="flex items-center gap-2 px-3 py-2 font-medium text-rose-700 rounded-lg cursor-pointer"
+                    >
+                      <UserX className="size-3.5 text-rose-600" />
+                      <span>Depart Agent</span>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
-          {/* Navigation Tabs Matching Mockup Screen 3 */}
-          <div className="flex items-center gap-4 sm:gap-6 mt-6 pt-4 border-t border-[#E2E8F0] overflow-x-auto scrollbar-none whitespace-nowrap text-xs font-semibold">
-            {[
-              { id: 'overview', label: 'Overview' },
-              { id: 'credentials', label: 'Credentials' },
-              { id: 'listings', label: `Listings (${assignedProps.length})` },
-              { id: 'schedule', label: 'Schedule & Calendar' },
-              { id: 'activity', label: 'Activity' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "pb-2 border-b-2 transition-colors cursor-pointer shrink-0",
-                  activeTab === tab.id
-                    ? "border-[#0F766E] text-[#0F766E]"
-                    : "border-transparent text-[#64748B] hover:text-[#1E293B]"
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {/* Medium-Scaled Segmented Navigation Tabs */}
+          <div className="mt-6 pt-4 border-t border-outline">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+              <TabsList className="w-full lg:w-auto h-11 justify-start overflow-x-auto scrollbar-none bg-surface-variant p-1 rounded-lg">
+                <TabsTrigger value="overview" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <ShieldCheck className="size-4" />
+                  <span>Overview</span>
+                </TabsTrigger>
+                <TabsTrigger value="credentials" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <FileText className="size-4" />
+                  <span>Credentials</span>
+                </TabsTrigger>
+                <TabsTrigger value="listings" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <Building2 className="size-4" />
+                  <span>Listings</span>
+                  <span className="px-2 py-0.5 rounded-full text-xs bg-surface text-on-surface-variant border border-outline tabular-nums">
+                    {assignedProps.length}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="inquiries" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <Mail className="size-4" />
+                  <span>Inquiries</span>
+                  <span className="px-2 py-0.5 rounded-full text-xs bg-surface text-on-surface-variant border border-outline tabular-nums">
+                    {agentInquiries.length}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="schedule" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <Calendar className="size-4" />
+                  <span>Schedule &amp; Calendar</span>
+                </TabsTrigger>
+                <TabsTrigger value="activity" className="h-9 px-4 text-sm gap-2 normal-case tracking-normal">
+                  <Clock className="size-4" />
+                  <span>Activity</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
           </CardContent>
         </Card>
-      </div>
 
       {/* Rejection Notice Banner if Rejected */}
       {agent.verification_status === 'REJECTED' && agent.rejection_remarks && (
@@ -699,12 +967,15 @@ export default function BrokerAgentDetail() {
       {/* TAB 1: OVERVIEW (Screen 3 & Screen 10 Completeness)                      */}
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <BentoGrid className="items-start">
           
           {/* Left Column (Contact Information & Actions) ~35% */}
-          <div className="lg:col-span-4 space-y-6">
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-              <h3 className="text-sm font-bold text-[#1E293B]">Contact Information</h3>
+          <BentoRail className="space-y-6">
+            <Card>
+              <CardHeader className="pb-3">
+                <h3 className="text-sm font-bold text-[#1E293B]">Contact Information</h3>
+              </CardHeader>
+              <CardContent className="space-y-4 pt-0">
               
               <div className="space-y-3 text-xs">
                 <div className="flex items-center gap-3">
@@ -767,26 +1038,31 @@ export default function BrokerAgentDetail() {
                     <span>Send Message</span>
                   </a>
                 ) : (
-                  <button
+                  <Button
+                    type="button"
+                    variant="outline"
                     disabled
-                    className="w-full h-10 bg-slate-100 text-slate-400 border border-[#E2E8F0] rounded-lg text-xs font-semibold flex items-center justify-center gap-2 cursor-not-allowed"
+                    className="w-full h-10 bg-slate-100 text-slate-400 border border-[#E2E8F0] rounded-lg text-xs font-semibold gap-2"
                   >
                     <Send className="w-4 h-4" />
                     <span>Contact Not Available</span>
-                  </button>
+                  </Button>
                 )}
               </div>
-            </div>
+              </CardContent>
+            </Card>
 
             {/* License Information Plinth */}
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-              <h3 className="text-sm font-bold text-[#1E293B]">License Information</h3>
-              
+            <Card>
+              <CardHeader className="pb-3">
+                <h3 className="text-sm font-bold text-[#1E293B]">License Information</h3>
+              </CardHeader>
+              <CardContent className="pt-0">
               <div className="space-y-3 text-xs">
                 <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] flex items-center justify-between">
                   <div>
                     <span className="text-[10px] text-[#64748B] uppercase font-semibold block">PRC License No.</span>
-                    <span className="font-mono font-bold text-[#1E293B]">{agent.prc_license_no || 'Not provided'}</span>
+                    <span className="font-sans tabular-nums font-bold text-[#1E293B]">{agent.prc_license_no || 'Not provided'}</span>
                   </div>
                   {renderLicenseBadge(agent.license_status)}
                 </div>
@@ -794,14 +1070,14 @@ export default function BrokerAgentDetail() {
                 <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] flex items-center justify-between">
                   <div>
                     <span className="text-[10px] text-[#64748B] uppercase font-semibold block">DHSUD Accreditation</span>
-                    <span className="font-mono font-bold text-[#1E293B]">{agent.dhsud_accreditation_no || 'Not provided'}</span>
+                    <span className="font-sans tabular-nums font-bold text-[#1E293B]">{agent.dhsud_accreditation_no || 'Not provided'}</span>
                   </div>
                   {agent.dhsud_accreditation_no ? (
                     <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Accredited
                     </span>
                   ) : (
-                    <span className="text-[#94A3B8] text-xs font-mono">—</span>
+                    <span className="text-[#94A3B8] text-xs font-sans tabular-nums">—</span>
                   )}
                 </div>
 
@@ -817,13 +1093,17 @@ export default function BrokerAgentDetail() {
                   </span>
                 </div>
               </div>
-            </div>
+              </CardContent>
+            </Card>
 
             {/* Verification Documents (Google Drive) Plinth */}
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-3">
-              <span className="font-bold text-[#1E293B] uppercase tracking-wider text-[11px] block">
-                Verification Documents (Google Drive)
-              </span>
+            <Card>
+              <CardHeader className="pb-3">
+                <span className="font-bold text-[#1E293B] uppercase tracking-wider text-[11px] block">
+                  Verification Documents (Google Drive)
+                </span>
+              </CardHeader>
+              <CardContent className="pt-0">
               {agent.supporting_documents && agent.supporting_documents.length > 0 ? (
                 <div className="space-y-2">
                   {agent.supporting_documents.map((doc, idx) => (
@@ -839,7 +1119,7 @@ export default function BrokerAgentDetail() {
                         href={doc.webViewLink || '#'}
                         target="_blank"
                         rel="noreferrer"
-                        className="px-2.5 py-1 bg-white hover:bg-slate-50 text-[#0F766E] border border-[#E2E8F0] rounded text-xs font-semibold font-mono transition-colors shadow-2xs flex items-center gap-1"
+                        className="px-2.5 py-1 bg-white hover:bg-slate-50 text-[#0F766E] border border-[#E2E8F0] rounded text-xs font-semibold font-sans transition-colors shadow-2xs flex items-center gap-1"
                       >
                         <span>Inspect on Drive</span>
                         <ExternalLink className="w-3 h-3" />
@@ -850,16 +1130,19 @@ export default function BrokerAgentDetail() {
               ) : (
                 <p className="text-xs text-[#64748B] italic">No supporting documents uploaded.</p>
               )}
-            </div>
-          </div>
+              </CardContent>
+            </Card>
+          </BentoRail>
 
           {/* Right Column (Performance KPIs + Screen 10 Completeness) ~65% */}
-          <div className="lg:col-span-8 min-w-0 space-y-6">
+          <BentoMain className="min-w-0 space-y-6">
             
             {/* Performance Overview (4 KPI Cards Matching Screen 3) */}
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-4">
-              <h3 className="text-sm font-bold text-[#1E293B]">Performance Overview</h3>
-              
+            <Card>
+              <CardHeader className="pb-3">
+                <h3 className="text-sm font-bold text-[#1E293B]">Performance Overview</h3>
+              </CardHeader>
+              <CardContent className="pt-0">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
                 <KpiCard
                   size="sm"
@@ -882,19 +1165,23 @@ export default function BrokerAgentDetail() {
                   value={`₱${(agent.total_sales_value || 0).toLocaleString()}`}
                 />
               </div>
-            </div>
+              </CardContent>
+            </Card>
 
             {/* Validation Checklist / Profile Completeness (Dynamic) */}
-            <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-2xs space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
-                <div>
-                  <h3 className="text-sm font-bold text-[#1E293B]">Profile Completeness & Verification Audit</h3>
-                  <p className="text-xs text-[#64748B]">Dynamic onboarding checklist computed from agent profile and regulatory credentials</p>
+            <Card>
+              <CardHeader className="pb-3 border-b border-[#E2E8F0]">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#1E293B]">Profile Completeness & Verification Audit</h3>
+                    <p className="text-xs text-[#64748B]">Dynamic onboarding checklist computed from agent profile and regulatory credentials</p>
+                  </div>
+                  <span className="text-xs font-bold font-sans tabular-nums text-[#0F766E] bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200 shrink-0">
+                    {agent.completeness?.percent ?? 100}% Complete
+                  </span>
                 </div>
-                <span className="text-xs font-bold font-mono text-[#0F766E] bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
-                  {agent.completeness?.percent ?? 100}% Complete
-                </span>
-              </div>
+              </CardHeader>
+              <CardContent className="pt-5">
 
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
                 {/* SVG Completeness Donut (Left ~30%) */}
@@ -915,7 +1202,7 @@ export default function BrokerAgentDetail() {
                       />
                     </svg>
                     <div className="absolute text-center">
-                      <p className="text-xl font-bold font-mono text-[#1E293B]">{agent.completeness?.percent ?? 100}%</p>
+                      <p className="text-xl font-bold font-sans tabular-nums text-[#1E293B]">{agent.completeness?.percent ?? 100}%</p>
                       <p className="text-[10px] text-[#64748B] uppercase font-semibold">Complete</p>
                     </div>
                   </div>
@@ -959,224 +1246,231 @@ export default function BrokerAgentDetail() {
                   ))}
                 </div>
               </div>
-            </div>
+              </CardContent>
+            </Card>
 
-          </div>
+          </BentoMain>
 
-        </div>
+        </BentoGrid>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: CREDENTIAL VERIFICATION (Screen 5)                                */}
+      {/* TAB 2: CREDENTIAL VERIFICATION (50/50 Split View: PRC + Documents)       */}
       {/* ========================================================================= */}
-      {activeTab === 'credentials' && (
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-2xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0]">
-            <div>
-              <h2 className="text-lg font-bold text-[#1E293B]">Credential Verification</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Review and validate submitted government credentials and licenses.</p>
-            </div>
-            
-            {/* Action Bar */}
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setConfirmModal({ open: true, action: 'REJECTED' })}
-                className="h-9 px-4 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-              >
-                <XCircle className="w-4 h-4" />
-                <span>Reject</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmModal({ open: true, action: 'VERIFIED' })}
-                className="h-9 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Approve & Verify</span>
-              </button>
-            </div>
-          </div>
+      {activeTab === 'credentials' && (() => {
+        const docs = mergedCredentialDocs;
+        const safeIdx = safeDocIdx;
+        const selectedDoc = activeCredentialDoc;
+        const selectedUrl = previewBlobUrl || activeCredentialRawUrl;
+        const isImageDoc = Boolean(
+          selectedDoc &&
+            (/\.(png|jpe?g|webp|gif)$/i.test(selectedDoc.name || '') ||
+              String(selectedDoc.mimeType || '').startsWith('image/'))
+        );
 
-          {/* Document Sub-Tabs Matching Screen 5 */}
-          <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-2 text-xs font-semibold">
-            {[
-              { id: 'prc', label: 'PRC License' },
-              { id: 'dhsud', label: 'DHSUD Accreditation' },
-              { id: 'valid_id', label: 'Valid ID' },
-              { id: 'supporting', label: 'Supporting Documents' }
-            ].map(sub => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setCredentialSubTab(sub.id)}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg transition-colors cursor-pointer",
-                  credentialSubTab === sub.id
-                    ? "bg-[#0F766E] text-white"
-                    : "text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100"
-                )}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
+        return (
+          <Card className="bg-surface border border-outline rounded-xl shadow-xs">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-outline pb-4">
+              <div>
+                <CardTitle className="text-lg font-semibold text-on-surface">
+                  Credential Verification
+                </CardTitle>
+                <CardDescription>
+                  Review PRC license details alongside uploaded compliance documents.
+                </CardDescription>
+              </div>
 
-          {/* Credential Content View */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            
-            {/* Visual Photo Card Preview (Simulated PRC ID Card) ~65% */}
-            <div className="lg:col-span-8 bg-[#F8FAFC] border-2 border-dashed border-[#CBD5E1] rounded-lg p-6 flex flex-col items-center justify-center min-h-[320px]">
-              {credentialSubTab === 'prc' && (
-                <div className="w-full max-w-md bg-white rounded-xl border border-[#CBD5E1] shadow-md p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b pb-3 border-slate-200">
-                    <div className="flex items-center gap-2">
-                      <Shield className="w-6 h-6 text-[#0F766E]" />
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Republic of the Philippines</p>
-                        <p className="text-xs font-bold text-[#1E293B]">Professional Regulation Commission</p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-mono text-[#0F766E] font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                      REG-LIC
-                    </span>
-                  </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setConfirmModal({ open: true, action: 'REJECTED' })}
+                  className="h-10 border-red-200 text-red-600 hover:bg-red-50"
+                >
+                  <XCircle className="size-4 mr-1.5" />
+                  <span>Reject</span>
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setConfirmModal({ open: true, action: 'VERIFIED' })}
+                  className="h-10 bg-primary hover:bg-primary-hover text-white"
+                >
+                  <CheckCircle2 className="size-4 mr-1.5" />
+                  <span>Approve &amp; Verify</span>
+                </Button>
+              </div>
+            </CardHeader>
 
-                  <div className="flex gap-4 items-center">
-                    <AgentAvatar
-                      src={agent.avatar}
-                      name={agent.name}
-                      size="w-20 h-24"
-                      textSize="text-2xl"
-                    />
-                    <div className="space-y-1 text-xs">
-                      <p className="text-[10px] text-[#64748B] uppercase">Full Name</p>
-                      <p className="font-bold text-[#1E293B] text-sm">{agent.name}</p>
-                      <p className="text-[10px] text-[#64748B] uppercase mt-2">Registration No.</p>
-                      <p className="font-mono font-bold text-[#0F766E]">{agent.prc_license_no || 'Not provided'}</p>
-                      <p className="text-[10px] text-[#64748B] uppercase mt-2">Designation</p>
-                      <p className="font-medium text-[#1E293B] capitalize">{agent.role || 'Agent'}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-200 text-[11px] text-[#64748B]">
-                    <span>Valid Until: <strong>{agent.prc_validity ? agent.prc_validity.split('T')[0] : 'Not provided'}</strong></span>
-                    <span className="font-semibold text-emerald-600 flex items-center gap-1">
-                      {renderLicenseBadge(agent.license_status)}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {credentialSubTab === 'dhsud' && (
-                <div className="w-full max-w-md bg-white rounded-xl border border-[#CBD5E1] shadow-md p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b pb-3 border-slate-200">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Department of Human Settlements and Urban Development</p>
-                      <p className="text-xs font-bold text-[#1E293B]">DHSUD Accreditation Certificate</p>
-                    </div>
-                  </div>
-                  <div className="space-y-2 text-xs">
-                    <p className="text-sm font-bold text-[#1E293B]">{agent.name}</p>
-                    <p className="text-[#64748B]">Accreditation ID: <span className="font-mono font-bold text-[#1E293B]">{agent.dhsud_accreditation_no || 'Not provided'}</span></p>
-                    <p className="text-[#64748B]">Expiry: <span className="font-semibold text-[#1E293B]">{agent.dhsud_validity ? agent.dhsud_validity.split('T')[0] : 'Not provided'}</span></p>
-                  </div>
-                </div>
-              )}
-
-              {credentialSubTab === 'valid_id' && (
-                <div className="w-full max-w-md bg-white rounded-xl border border-[#CBD5E1] shadow-md p-5 text-center space-y-2 text-xs">
-                  <ShieldCheck className="w-10 h-10 text-teal-600 mx-auto" />
-                  <p className="font-bold text-[#1E293B]">Government Issued ID</p>
-                  <p className="text-[#64748B]">Verified during broker onboarding review</p>
-                </div>
-              )}
-
-              {credentialSubTab === 'supporting' && (
-                <div className="w-full max-w-md space-y-3">
-                  <span className="font-bold text-[#1E293B] uppercase tracking-wider text-[11px] block text-center">
-                    Google Drive Documents
-                  </span>
-                  {agent.supporting_documents && agent.supporting_documents.length > 0 ? (
-                    agent.supporting_documents.map((doc, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-3 rounded-lg bg-white border border-[#CBD5E1] text-xs">
-                        <div className="flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-[#0F766E]" />
-                          <span className="font-medium text-[#1E293B]">{doc.name || 'Document Attachment'}</span>
+            <CardContent className="p-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left Split (50%): PRC License Card + Licensure Details */}
+                <Card className="lg:col-span-6 bg-background border border-outline rounded-xl shadow-none">
+                  <CardHeader className="pb-3 border-b border-outline">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Shield className="size-5 text-primary shrink-0" />
+                        <div>
+                          <CardTitle className="text-base font-semibold text-on-surface">
+                            PRC License
+                          </CardTitle>
+                          <CardDescription className="text-xs">
+                            Professional Regulation Commission
+                          </CardDescription>
                         </div>
-                        <a
-                          href={doc.viewUrl || (doc.id ? `/api/agent-credentials/${doc.id}/content` : doc.webViewLink) || '#'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="px-3 py-1 bg-white hover:bg-slate-50 text-[#0F766E] border border-[#CBD5E1] rounded text-xs font-semibold flex items-center gap-1 shadow-2xs"
-                        >
-                          <span>Inspect on Drive</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
                       </div>
-                    ))
-                  ) : (
-                    <p className="p-3 text-xs text-[#64748B] italic bg-white rounded-lg border border-[#CBD5E1] text-center">
-                      No supporting documents uploaded.
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
+                      <span className="text-xs font-mono font-semibold text-primary">
+                        REG-LIC
+                      </span>
+                    </div>
+                  </CardHeader>
 
-            {/* Metadata Card ~35% */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] p-4 space-y-3 text-xs">
-                <span className="text-[10px] text-[#64748B] uppercase font-bold tracking-wider block">Licensure Details</span>
-                <div>
-                  <span className="text-[10px] text-[#64748B] block">PRC Registration No.</span>
-                  <span className="font-mono font-bold text-sm text-[#1E293B]">{agent.prc_license_no || 'Not provided'}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-[#64748B] block">Valid Until</span>
-                  <span className="font-semibold text-[#1E293B]">{agent.prc_validity ? agent.prc_validity.split('T')[0] : 'Not provided'}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-[#64748B] block">Role Designation</span>
-                  <span className="font-semibold text-[#1E293B] capitalize">{agent.role || 'Agent'}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-[#64748B] block">Verification Status</span>
-                  <span className="mt-1 inline-block">{renderStatusBadge(agent.verification_status)}</span>
-                </div>
-              </div>
-
-              {/* Supporting Document List */}
-              <div className="bg-white rounded-lg border border-[#E2E8F0] p-4 space-y-2">
-                <span className="font-bold text-[#1E293B] uppercase tracking-wider text-[11px] block">
-                  Document Attachments
-                </span>
-                <div className="space-y-1.5">
-                  {agent.supporting_documents && agent.supporting_documents.length > 0 ? (
-                    agent.supporting_documents.map((doc, idx) => (
-                      <div key={idx} className="flex items-center justify-between p-2 rounded bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
-                        <span className="font-medium text-[#1E293B]">{doc.name || `Document #${idx + 1}`}</span>
-                        <a
-                          href={doc.viewUrl || (doc.id ? `/api/agent-credentials/${doc.id}/content` : doc.webViewLink) || '#'}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-[#0F766E] font-semibold flex items-center gap-1 hover:underline text-[11px]"
-                        >
-                          <span>Inspect on Drive</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                  <CardContent className="p-6 flex flex-col gap-6">
+                    <div className="p-4 rounded-xl bg-surface border border-outline flex items-center gap-4">
+                      <AgentAvatar
+                        src={agent.avatar}
+                        name={agent.name}
+                        size="size-20"
+                        textSize="text-xl"
+                      />
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <span className="text-xs uppercase tracking-wider text-on-surface-variant">
+                          Full Name
+                        </span>
+                        <span className="text-sm font-bold text-on-surface truncate">
+                          {agent.name}
+                        </span>
+                        <span className="text-xs uppercase tracking-wider text-on-surface-variant pt-1">
+                          Registration No.
+                        </span>
+                        <span className="font-mono text-sm font-bold text-primary truncate">
+                          {agent.prc_license_no || 'Not provided'}
+                        </span>
                       </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-[#64748B] italic">No document attachments uploaded.</p>
-                  )}
-                </div>
-              </div>
-            </div>
+                    </div>
 
-          </div>
-        </div>
-      )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="flex flex-col gap-1">
+                        <span className="uppercase tracking-wider text-on-surface-variant">
+                          Valid Until
+                        </span>
+                        <span className="text-sm font-semibold text-on-surface tabular-nums">
+                          {agent.prc_validity ? agent.prc_validity.split('T')[0] : 'Not provided'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="uppercase tracking-wider text-on-surface-variant">
+                          License Status
+                        </span>
+                        <div>{renderLicenseBadge(agent.license_status)}</div>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="uppercase tracking-wider text-on-surface-variant">
+                          Role Designation
+                        </span>
+                        <span className="text-sm font-semibold text-on-surface capitalize">
+                          {agent.role || 'Agent'}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <span className="uppercase tracking-wider text-on-surface-variant">
+                          Verification Status
+                        </span>
+                        <div>{renderStatusBadge(agent.verification_status)}</div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Right Split (50%): Uploaded Documents + Inline Preview */}
+                <Card className="lg:col-span-6 bg-background border border-outline rounded-xl shadow-none">
+                  <CardHeader className="pb-3 border-b border-outline flex flex-row items-center justify-between gap-2">
+                    <div>
+                      <CardTitle className="text-base font-semibold text-on-surface">
+                        Uploaded Documents
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        {docs.length} file{docs.length === 1 ? '' : 's'} attached
+                      </CardDescription>
+                    </div>
+                    {selectedUrl && (
+                      <Button asChild variant="outline" size="sm" className="h-9 shrink-0">
+                        <a href={selectedUrl} target="_blank" rel="noreferrer">
+                          <span>Open</span>
+                          <ExternalLink className="size-3.5 ml-1.5" />
+                        </a>
+                      </Button>
+                    )}
+                  </CardHeader>
+
+                  <CardContent className="p-6 flex flex-col gap-4">
+                    {docs.length === 0 ? (
+                      <div className="p-8 rounded-xl bg-surface border border-dashed border-outline-variant text-center flex flex-col items-center gap-2">
+                        <FileText className="size-8 text-on-surface-variant" />
+                        <p className="text-sm font-semibold text-on-surface">
+                          No documents uploaded
+                        </p>
+                        <p className="text-xs text-on-surface-variant">
+                          Supporting files uploaded by the agent will appear here for inspection.
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex flex-col gap-2">
+                          {docs.map((doc, idx) => {
+                            const isSelected = idx === safeIdx;
+                            return (
+                              <Button
+                                key={doc.id || idx}
+                                type="button"
+                                variant="outline"
+                                onClick={() => setSelectedDocIndex(idx)}
+                                className={cn(
+                                  'w-full h-11 justify-between px-3 font-normal',
+                                  isSelected
+                                    ? 'border-primary bg-teal-50/60 text-primary font-semibold'
+                                    : 'bg-surface border-outline text-on-surface'
+                                )}
+                              >
+                                <span className="flex items-center gap-2 min-w-0 truncate">
+                                  <FileText className="size-4 shrink-0" />
+                                  <span className="truncate">
+                                    {doc.name || `Document #${idx + 1}`}
+                                  </span>
+                                </span>
+                                <span className="text-xs text-on-surface-variant shrink-0">
+                                  {isSelected ? 'Previewing' : 'Select'}
+                                </span>
+                              </Button>
+                            );
+                          })}
+                        </div>
+
+                        {selectedUrl && (
+                          <div className="rounded-xl border border-outline bg-surface overflow-hidden">
+                            {isImageDoc ? (
+                              <img
+                                src={selectedUrl}
+                                alt={selectedDoc?.name || 'Uploaded credential document'}
+                                className="w-full max-h-80 object-contain bg-surface-variant"
+                              />
+                            ) : (
+                              <iframe
+                                title={selectedDoc?.name || 'Document preview'}
+                                src={selectedUrl}
+                                className="w-full h-80 border-0 bg-surface-variant"
+                              />
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* TAB 3: AGENT LISTINGS (Screen 6)                                         */}
@@ -1304,34 +1598,132 @@ export default function BrokerAgentDetail() {
       )}
 
       {/* ========================================================================= */}
+      {/* TAB 3B: ASSIGNED INQUIRIES & REASSIGNMENT                                 */}
+      {/* ========================================================================= */}
+      {activeTab === 'inquiries' && (
+        <div className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-2xs space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-lg font-bold text-[#1E293B]">Assigned Inquiries</h2>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/broker/inquiries')}
+              className="text-xs"
+            >
+              Open Inquiries Queue
+            </Button>
+          </div>
+          {agentInquiries.length === 0 ? (
+            <p className="text-sm text-[#64748B] py-6 text-center">
+              No inquiries are currently assigned to {agent.name}.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] text-[#64748B]">
+                    <th className="py-2.5 px-3 font-semibold">Client</th>
+                    <th className="py-2.5 px-3 font-semibold">Property</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {agentInquiries.map((inq) => (
+                    <tr key={inq.id} className="hover:bg-slate-50">
+                      <td className="py-3 px-3">
+                        <div className="font-semibold text-[#1E293B]">{inq.name}</div>
+                        <div className="text-[11px] text-[#64748B]">{inq.email}</div>
+                      </td>
+                      <td className="py-3 px-3 text-[#334155]">
+                        {inq.propertyTitle || inq.property_title || 'General Inquiry'}
+                      </td>
+                      <td className="py-3 px-3">
+                        <Badge variant="outline" className="uppercase text-[10px]">
+                          {inq.status || 'new'}
+                        </Badge>
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              setReassignInqAgentId(rosterAgents[0]?.id || '');
+                              setReassignInqModal({ open: true, inquiry: inq });
+                            }}
+                          >
+                            Reassign
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => navigate(`/broker/inquiries/${inq.id}`)}
+                          >
+                            Open
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* TAB 5: ACTIVITY TIMELINE                                                  */}
       {/* ========================================================================= */}
       {activeTab === 'activity' && (
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-2xs space-y-4">
-          <h2 className="text-lg font-bold text-[#1E293B]">Agent Activity & Audit Log</h2>
-          <div className="space-y-4 pt-2">
-            {(auditEvents && auditEvents.length > 0
-              ? auditEvents.map((ev) => ({
-                  time: ev.created_at ? new Date(ev.created_at).toLocaleString() : 'Recent',
-                  text: `${ev.action || 'Event'}${ev.notes ? ` — ${ev.notes}` : ''}`,
-                }))
-              : [
-                  { time: '2 hours ago', text: 'Updated profile information and mobile contact number.' },
-                  { time: '1 day ago', text: 'Assigned new luxury listing "Modern House at BGC".' },
-                  { time: '3 days ago', text: 'Submitted updated PRC license renewal documentation.' },
-                  { time: '1 week ago', text: 'Recorded closed sale for "Forbes Park Luxury Estate".' }
-                ]
-            ).map((act, idx) => (
-              <div key={idx} className="flex items-start gap-3 text-xs">
-                <span className="w-2 h-2 rounded-full bg-[#0F766E] mt-1.5 shrink-0"></span>
-                <div>
-                  <p className="font-medium text-[#1E293B]">{act.text}</p>
-                  <p className="text-[11px] text-[#64748B]">{act.time}</p>
-                </div>
+        <Card className="bg-surface rounded-xl border border-outline shadow-2xs py-0">
+          <CardHeader className="px-6 pt-5 pb-3 border-b border-outline flex flex-row items-center justify-between space-y-0">
+            <div>
+              <h2 className="text-sm font-semibold text-on-surface">Agent Activity & Audit Log</h2>
+              <p className="text-xs text-on-surface-variant">Chronological record of credential, assignment, and communication events</p>
+            </div>
+            <Badge variant="outline" className="text-[11px]">Live</Badge>
+          </CardHeader>
+          <CardContent className="p-6">
+            {auditEvents && auditEvents.length > 0 ? (
+              <div className="space-y-4">
+                {auditEvents.map((ev, idx) => {
+                  const eventLabel = String(ev.event_type || ev.action || 'EVENT').toUpperCase();
+                  const dotColor = eventLabel.includes('SUSPEND') || eventLabel.includes('REJECT')
+                    ? 'bg-rose-500'
+                    : eventLabel.includes('PENDING') || eventLabel.includes('REASSIGN')
+                      ? 'bg-amber-500'
+                      : 'bg-primary';
+                  return (
+                    <div key={ev.id || idx} className="flex items-start justify-between gap-4 text-xs">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className={cn('size-2.5 rounded-full mt-1.5 shrink-0', dotColor)} />
+                        <div className="min-w-0 space-y-1">
+                          <span className="inline-block px-2 py-0.5 rounded bg-surface-variant text-[10px] font-semibold text-on-surface tracking-wide">
+                            {eventLabel}
+                          </span>
+                          <p className="text-xs text-on-surface-variant">
+                            {ev.reason || ev.notes || 'Agent profile event recorded'}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[11px] text-on-surface-variant shrink-0 tabular-nums mt-0.5">
+                        {ev.created_at ? new Date(ev.created_at).toLocaleString() : 'Recent'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
-        </div>
+            ) : (
+              <p className="text-xs text-on-surface-variant py-4 text-center">
+                No recorded events yet. Actions taken on this agent profile will appear here.
+              </p>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {/* TRANSFER WORK MODAL                                                       */}
@@ -1781,7 +2173,171 @@ export default function BrokerAgentDetail() {
           </div>
         </form>
       </DashboardModal>
+
+      {/* CONTACT AGENT (MESSAGE / EMAIL) MODAL */}
+      <DashboardModal
+        isOpen={messageModalOpen}
+        onClose={() => setMessageModalOpen(false)}
+        title={`Message or Email ${agent.name}`}
+        subtitle="Send an in-app notification, a direct email, or both. All messages are recorded in the agent's Activity Log."
+        actions={
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => setMessageModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleSendAgentMessage} disabled={updating}>
+              {updating ? 'Sending...' : 'Send Message'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="agent-msg-channel" className="text-xs font-semibold text-[#1E293B]">
+              Delivery Channel
+            </label>
+            <select
+              id="agent-msg-channel"
+              value={messageChannel}
+              onChange={(e) => setMessageChannel(e.target.value)}
+              className="w-full h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1E293B]"
+            >
+              <option value="both">Both Email & In-App Notification</option>
+              <option value="notification">In-App Notification Only</option>
+              <option value="email">Direct Email Only ({agent.email})</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="agent-msg-subject" className="text-xs font-semibold text-[#1E293B]">
+              Subject
+            </label>
+            <Input
+              id="agent-msg-subject"
+              value={messageSubject}
+              onChange={(e) => setMessageSubject(e.target.value)}
+              placeholder="e.g. Urgent viewing follow-up or credential update"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="agent-msg-body" className="text-xs font-semibold text-[#1E293B]">
+              Message
+            </label>
+            <textarea
+              id="agent-msg-body"
+              rows={4}
+              value={messageBody}
+              onChange={(e) => setMessageBody(e.target.value)}
+              placeholder="Write your message to the agent..."
+              className="w-full rounded-lg border border-[#E2E8F0] bg-white p-3 text-sm text-[#1E293B]"
+            />
+          </div>
+        </div>
+      </DashboardModal>
+
+      {/* REASSIGN AGENT TO DIFFERENT BROKER MODAL */}
+      <DashboardModal
+        isOpen={reassignBrokerModalOpen}
+        onClose={() => setReassignBrokerModalOpen(false)}
+        title={`Reassign ${agent.name} to Another Broker`}
+        subtitle="Existing properties, inquiries, and appointments remain in the current broker's workspace."
+        actions={
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => setReassignBrokerModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleConfirmReassignBroker} disabled={updating || !targetBrokerId}>
+              {updating ? 'Reassigning...' : 'Confirm Broker Reassignment'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="target-broker-select" className="text-xs font-semibold text-[#1E293B]">
+              Destination Broker
+            </label>
+            <select
+              id="target-broker-select"
+              value={targetBrokerId}
+              onChange={(e) => setTargetBrokerId(e.target.value)}
+              className="w-full h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1E293B]"
+            >
+              {brokersList.length === 0 && <option value="">No other active brokers found</option>}
+              {brokersList.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}{b.firm_name ? ` (${b.firm_name})` : ''} — {b.email}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="fallback-agent-select" className="text-xs font-semibold text-[#1E293B]">
+              Current Workspace Records Handoff (Optional)
+            </label>
+            <select
+              id="fallback-agent-select"
+              value={fallbackAgentId}
+              onChange={(e) => setFallbackAgentId(e.target.value)}
+              className="w-full h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1E293B]"
+            >
+              <option value="">Leave unassigned in current broker workspace</option>
+              {rosterAgents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  Transfer active work to {a.name} ({a.email})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="reassign-broker-reason" className="text-xs font-semibold text-[#1E293B]">
+              Reason / Audit Note
+            </label>
+            <Input
+              id="reassign-broker-reason"
+              value={reassignBrokerReason}
+              onChange={(e) => setReassignBrokerReason(e.target.value)}
+            />
+          </div>
+        </div>
+      </DashboardModal>
+
+      {/* REASSIGN INDIVIDUAL INQUIRY MODAL */}
+      <DashboardModal
+        isOpen={reassignInqModal.open}
+        onClose={() => setReassignInqModal({ open: false, inquiry: null })}
+        title="Reassign Inquiry"
+        subtitle={reassignInqModal.inquiry ? `Move inquiry from ${reassignInqModal.inquiry.name} to another agent in your workspace.` : ''}
+        actions={
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => setReassignInqModal({ open: false, inquiry: null })}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleConfirmReassignInquiry} disabled={updating || !reassignInqAgentId}>
+              {updating ? 'Reassigning...' : 'Reassign Inquiry'}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-2">
+          <label htmlFor="reassign-inq-agent" className="text-xs font-semibold text-[#1E293B]">
+            Select Target Agent
+          </label>
+          <select
+            id="reassign-inq-agent"
+            value={reassignInqAgentId}
+            onChange={(e) => setReassignInqAgentId(e.target.value)}
+            className="w-full h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1E293B]"
+          >
+            {rosterAgents.length === 0 && <option value="">No other agents in this workspace</option>}
+            {rosterAgents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.email})
+              </option>
+            ))}
+          </select>
+        </div>
+      </DashboardModal>
       <Toaster position="top-right" />
-    </div>
+    </SectionStack>
   );
 }

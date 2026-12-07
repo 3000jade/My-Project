@@ -20,7 +20,7 @@ const sendMailSchema = z.object({
 router.post(
   '/send',
   requireAuth,
-  requireRole(['broker', 'admin']),
+  requireRole(['broker', 'sales_admin', 'admin']),
   shareEmailRateLimiter,
   validateBody(sendMailSchema),
   MailController.sendMail

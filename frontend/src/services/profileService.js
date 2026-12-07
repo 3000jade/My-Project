@@ -38,7 +38,6 @@ export const mockDefaultProfiles = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2022-0941',
     dhsud_validity: '2027-04-30',
     firm_name: 'Precision Trust Realty Operations Inc.',
-    experience_years: 12,
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
   },
@@ -58,7 +57,6 @@ export const mockDefaultProfiles = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2023-0182',
     dhsud_validity: '2026-12-31',
     firm_name: 'Precision Trust Realty Operations Inc.',
-    experience_years: 6,
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
   },
@@ -115,7 +113,6 @@ export function normalizeProfile(raw = {}) {
     dhsud_accreditation_no: raw.dhsud_accreditation_no ?? '',
     dhsud_validity: raw.dhsud_validity ?? '',
     firm_name: raw.firm_name ?? '',
-    experience_years: raw.experience_years ?? 0,
     verification_status: raw.verification_status || 'PENDING',
     updated_at: raw.updated_at || new Date().toISOString(),
   };
@@ -146,6 +143,16 @@ export const profileService = {
       return normalizeProfile(response.data);
     }
     throw new Error('Failed to save profile changes.');
+  },
+
+  /**
+   * Permanently delete current client user account
+   */
+  async deleteAccount(confirmation) {
+    const response = await apiClient.delete('/profile', {
+      data: { confirmation },
+    });
+    return response?.data ?? response;
   },
 };
 

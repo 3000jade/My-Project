@@ -135,7 +135,7 @@ export default function AdminSessionManagementPanel() {
   const hasActiveFilters = Boolean(search.trim()) || roleFilter !== 'all' || statusFilter !== 'active';
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <SessionMetricsStrip
         stats={stats}
         loading={loading && !stats}
@@ -152,10 +152,10 @@ export default function AdminSessionManagementPanel() {
         </Alert>
       )}
 
-      <Card>
-        <CardContent className="p-4 space-y-4">
+      <Card className="border-outline bg-surface shadow-xs">
+        <CardContent className="p-6 flex flex-col gap-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
               <div className="relative flex-1 max-w-sm">
                 <Search className="size-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <Input
@@ -165,7 +165,7 @@ export default function AdminSessionManagementPanel() {
                     setPage(1);
                   }}
                   placeholder="Search user name or email..."
-                  className="pl-9"
+                  className="h-10 pl-9 text-sm"
                   aria-label="Search sessions by user"
                 />
               </div>
@@ -176,6 +176,7 @@ export default function AdminSessionManagementPanel() {
                   setRoleFilter(e.target.value);
                   setPage(1);
                 }}
+                className="h-10 text-sm"
                 aria-label="Filter by role"
               >
                 <NativeSelectOption value="all">All Roles</NativeSelectOption>
@@ -191,6 +192,7 @@ export default function AdminSessionManagementPanel() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
+                className="h-10 text-sm"
                 aria-label="Filter by session status"
               >
                 <NativeSelectOption value="active">Active</NativeSelectOption>
@@ -204,18 +206,16 @@ export default function AdminSessionManagementPanel() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={loadSessions}
                 disabled={loading}
               >
-                <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw data-icon="inline-start" className={loading ? 'motion-safe:animate-spin' : ''} />
                 <span>Refresh</span>
               </Button>
 
               <Button
                 type="button"
                 variant="destructive"
-                size="sm"
                 disabled={loading || !stats?.revocableActiveSessions}
                 onClick={() =>
                   setModal({
@@ -225,20 +225,20 @@ export default function AdminSessionManagementPanel() {
                   })
                 }
               >
-                <ShieldAlert className="size-4" />
+                <ShieldAlert data-icon="inline-start" />
                 <span>Sign Out All Users</span>
               </Button>
             </div>
           </div>
 
           {loading ? (
-            <div className="space-y-2 py-4">
+            <div className="flex flex-col gap-2 py-4">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
             </div>
           ) : groups.length === 0 ? (
-            <div className="py-10 text-center space-y-2">
+            <div className="py-10 text-center flex flex-col items-center gap-2">
               <p className="text-sm font-medium text-on-surface">No sessions found</p>
               <p className="text-xs text-on-surface-variant">
                 No user sessions match your current search or filter settings.
@@ -349,7 +349,7 @@ export default function AdminSessionManagementPanel() {
                       {isExpanded && (
                         <TableRow className="bg-surface-variant/40 hover:bg-surface-variant/40">
                           <TableCell colSpan={6} className="p-4">
-                            <div className="space-y-2">
+                            <div className="flex flex-col gap-2">
                               {group.sessions.map((session) => {
                                 const parsed = parseUserAgent(session.userAgent);
                                 return (
@@ -357,7 +357,7 @@ export default function AdminSessionManagementPanel() {
                                     key={session.id}
                                     className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-outline bg-surface p-4"
                                   >
-                                    <div className="space-y-1">
+                                    <div className="flex flex-col gap-1">
                                       <div className="flex flex-wrap items-center gap-2">
                                         <Monitor className="size-4 text-on-surface-variant" />
                                         <span className="text-sm font-medium text-on-surface" title={session.userAgent}>

@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import { InquiryService } from '../services/inquiry.service';
 import { AuditService } from '../services/audit.service';
+import { AppointmentService } from '../services/appointment.service';
 import { GmailService } from '../services/gmail.service';
 import { AgentService } from '../services/agent.service';
 import { config } from '../config';
 import { subscribeInquiryStream } from '../utils/inquiryStream';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import logger from '../utils/logger';
 import type { ApiResponse } from '../types/api';
 
@@ -160,9 +162,9 @@ export class InquiryController {
       const search = req.query.search as string | undefined;
       let agentId = req.query.agentId as string | undefined;
 
-      const user = (req as any).user;
-      if (user && user.role === 'agent') {
-        agentId = user.id;
+      const scope = resolveWorkspaceScope((req as any).user);
+      if (scope.isAgent) {
+        agentId = scope.userId;
       }
 
       const inquiries = await InquiryService.listInquiries({
@@ -170,6 +172,7 @@ export class InquiryController {
         businessStatus,
         operationalStatus,
         agentId,
+        brokerId: !scope.isAdmin && scope.brokerId ? scope.brokerId : undefined,
         type,
         search,
       });
@@ -228,10 +231,17 @@ export class InquiryController {
   public static async getById(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
       const id = String(req.params.id);
+      const scope = resolveWorkspaceScope((req as any).user);
       const user = (req as any).user;
-      const requesterRole = user?.role || 'public';
+      const requesterRole = scope.role || 'public';
 
-      const inquiry = await InquiryService.getInquiryById(id, requesterRole, user?.id, user?.email);
+      const inquiry = await InquiryService.getInquiryById(
+        id,
+        requesterRole,
+        user?.id,
+        user?.email,
+        scope.isAdmin ? undefined : scope.brokerId
+      );
 
       if (!inquiry) {
         res.status(404).json({
@@ -513,6 +523,68 @@ export class InquiryController {
   }
 
   /**
+   * POST /api/inquiries/:id/invite-broker
+   */
+  public static async inviteBroker(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const updated = await InquiryService.inviteBroker(
+        id,
+        {
+          actorId: user?.id || 'agent',
+          actorRole: user?.role || 'agent',
+          actorName: user?.full_name || user?.name || 'Assigned Consultant',
+        },
+        req.body?.note
+      );
+
+      res.status(200).json({
+        success: true,
+        data: updated,
+        message: 'Managing Broker invited to join the conversation.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /access denied|not authorized/i.test(err.message) ? 403 : 400;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error inviting broker.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/inquiries/:id/join-broker
+   */
+  public static async joinBrokerChat(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const result = await InquiryService.joinBrokerChat(id, {
+        actorId: user?.id || 'broker',
+        actorRole: user?.role || 'broker',
+        actorName: user?.full_name || user?.name || 'Managing Broker',
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: 'Joined the 3-way client conversation.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /access denied|not authorized/i.test(err.message) ? 403 : 400;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error joining conversation.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
    * POST /api/inquiries/:id/chat-session/end
    * End communication episode without inactivating inquiry (LIFE-01)
    */
@@ -741,16 +813,40 @@ export class InquiryController {
     try {
       const id = String(req.params.id);
       const user = (req as any).user;
-      const timeline = await AuditService.getInquiryActivityTimeline(id, user?.role || 'client');
+      const role = String(user?.user_metadata?.role || user?.role || 'client').toLowerCase();
+
+      const inquiry = await InquiryService.getInquiryById(id);
+      if (inquiry && role === 'client') {
+        InquiryService.assertInquiryAccess(inquiry, 'client', user?.id, user?.email);
+      }
+
+      const [events, allAppointments, kycRecord] = await Promise.all([
+        AuditService.getInquiryActivityTimeline(id, role),
+        AppointmentService.listAppointments().catch(() => []),
+        InquiryService.getReservationKyc(id, {
+          id: user?.id,
+          role,
+          email: user?.email,
+        }).catch(() => null),
+      ]);
+      const appointments = allAppointments.filter((a) => String(a.inquiry_id || '') === id);
+      const reservationKyc = kycRecord
+        ? {
+            reviewStatus: kycRecord.reviewStatus || 'pending_review',
+            brokerNote: kycRecord.brokerNote || '',
+            updatedAt: kycRecord.updatedAt || kycRecord.reviewedAt || null,
+          }
+        : null;
 
       res.status(200).json({
         success: true,
-        data: timeline,
+        data: { events, appointments, reservationKyc },
         message: 'Inquiry activity timeline retrieved.',
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(500).json({
+      const status = /unauthorized/i.test(err.message) ? 403 : 500;
+      res.status(status).json({
         success: false,
         error: err.message || 'Error fetching activity timeline.',
         timestamp: new Date().toISOString(),
@@ -926,6 +1022,98 @@ export class InquiryController {
     const role = String(user.user_metadata?.role || user.role || 'agent').toLowerCase();
     const unsubscribe = subscribeInquiryStream(String(user.id), role, res);
     req.on('close', unsubscribe);
+  }
+
+  /**
+   * GET /api/inquiries/:id/reservation-kyc
+   */
+  public static async getReservationKyc(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const role = String(user?.user_metadata?.role || user?.role || '').toLowerCase();
+      const kyc = await InquiryService.getReservationKyc(id, { id: user?.id, role });
+
+      res.status(200).json({
+        success: true,
+        data: kyc,
+        message: kyc ? 'Reservation KYC retrieved.' : 'No reservation KYC submitted yet.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /unauthorized/i.test(err.message) ? 403 : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error retrieving reservation KYC.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PUT /api/inquiries/:id/reservation-kyc
+   */
+  public static async upsertReservationKyc(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const role = String(user?.user_metadata?.role || user?.role || '').toLowerCase();
+      const name = user?.user_metadata?.full_name || user?.name || user?.email;
+      const saved = await InquiryService.upsertReservationKyc(id, req.body, {
+        id: user?.id,
+        role,
+        name,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: saved,
+        message: 'Stage 3 Reservation & KYC submitted for Broker review.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /unauthorized/i.test(err.message) ? 403 : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error saving reservation KYC.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/inquiries/:id/reservation-kyc/review
+   */
+  public static async reviewReservationKyc(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const user = (req as any).user;
+      const role = String(user?.user_metadata?.role || user?.role || '').toLowerCase();
+      const name = user?.user_metadata?.full_name || user?.name || user?.email;
+      const updated = await InquiryService.reviewReservationKyc(id, req.body, {
+        id: user?.id,
+        role,
+        name,
+      });
+
+      res.status(200).json({
+        success: true,
+        data: updated,
+        message: 'Reservation KYC review recorded.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = /unauthorized/i.test(err.message)
+        ? 403
+        : /not found/i.test(err.message)
+        ? 404
+        : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Error reviewing reservation KYC.',
+        timestamp: new Date().toISOString(),
+      });
+    }
   }
 }
 

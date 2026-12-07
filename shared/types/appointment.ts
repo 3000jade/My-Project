@@ -4,9 +4,11 @@
 
 export type AppointmentStatus =
   | 'REQUESTED'
+  | 'PENDING_APPROVAL'
   | 'CONFIRMED'
   | 'COMPLETED'
   | 'CANCELLED'
+  | 'REJECTED'
   | 'NO_SHOW';
 
 export type AppointmentType =
@@ -77,6 +79,7 @@ export interface AppointmentItemDTO {
   notes?: string;
   internal_notes?: string;
   cancellation_reason?: string | null;
+  rejection_reason?: string | null;
   reschedule_reason?: string | null;
   has_conflict?: boolean;
   conflict_reason?: string | null;

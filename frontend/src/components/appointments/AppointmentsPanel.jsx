@@ -1,12 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, CalendarDays, Clock, Compass, List, Plus, RefreshCw, Search } from 'lucide-react';
-import { toast } from 'sonner';
+import {
+  Calendar,
+  CalendarDays,
+  Check,
+  Clock,
+  Compass,
+  List,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { useToast } from '@/components/ui/toast';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   Table,
@@ -53,6 +67,7 @@ const STATUS_BADGE = {
   CONFIRMED: { label: 'Confirmed', className: 'bg-blue-50 text-blue-700 border-blue-200' },
   COMPLETED: { label: 'Completed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   CANCELLED: { label: 'Cancelled', className: 'bg-slate-100 text-slate-600 border-slate-200 line-through' },
+  REJECTED: { label: 'Rejected', className: 'bg-red-50 text-red-700 border-red-200' },
   NO_SHOW: { label: 'No-Show', className: 'bg-red-50 text-red-600 border-red-200' },
 };
 
@@ -66,10 +81,12 @@ export default function AppointmentsPanel({
   onOpenSchedulingSettings,
   schedulingSettingsLabel,
 }) {
+  const { toast } = useToast();
   const isStaff = role === 'broker' || role === 'agent';
   const isBroker = role === 'broker';
 
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('calendar');
   const [clientTimeFilter, setClientTimeFilter] = useState('UPCOMING');
   const [actionError, setActionError] = useState('');
@@ -78,21 +95,34 @@ export default function AppointmentsPanel({
   // Dialog & Sheet states
   const [detailTarget, setDetailTarget] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [rescheduleForm, setRescheduleForm] = useState({ date: '', time: '10:00', duration: 60, reason: '' });
   const [reassignTarget, setReassignTarget] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialDate, setCreateInitialDate] = useState('');
 
+  const pendingApprovals = useMemo(() => {
+    if (!isBroker) return [];
+    return appointments.filter(
+      (item) => item.status === 'PENDING_APPROVAL' || item.status === 'REQUESTED'
+    );
+  }, [appointments, isBroker]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const todayStr = new Date().toISOString().split('T')[0];
     return appointments.filter((item) => {
+      if (isStaff && statusFilter !== 'ALL' && item.status !== statusFilter) {
+        return false;
+      }
       if (role === 'client') {
+        if (item.status !== 'CONFIRMED' && item.status !== 'COMPLETED') {
+          return false;
+        }
         const isPast =
           item.status === 'COMPLETED' ||
-          item.status === 'CANCELLED' ||
-          item.status === 'NO_SHOW' ||
           item.appointment_date < todayStr;
         if (clientTimeFilter === 'UPCOMING' && isPast) return false;
         if (clientTimeFilter === 'PAST' && !isPast) return false;
@@ -104,18 +134,46 @@ export default function AppointmentsPanel({
       }
       return true;
     });
-  }, [appointments, role, clientTimeFilter, search]);
+  }, [appointments, role, isStaff, statusFilter, clientTimeFilter, search]);
 
   const handleStatusChange = async (apt, nextStatus) => {
     setBusyId(apt.id);
     setActionError('');
     try {
       await appointmentService.updateAppointment(apt.id, { status: nextStatus });
-      toast.success(`Appointment marked ${STATUS_BADGE[nextStatus]?.label || nextStatus}.`);
+      toast({
+        title: 'Appointment Updated',
+        description: `Appointment marked ${STATUS_BADGE[nextStatus]?.label || nextStatus}.`,
+      });
       setDetailTarget(null);
       if (onRefresh) await onRefresh();
     } catch (err) {
       setActionError(err?.response?.data?.error || err?.message || 'Could not update appointment.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmReject = async (e) => {
+    e.preventDefault();
+    if (!rejectTarget) return;
+    setBusyId(rejectTarget.id);
+    setActionError('');
+    try {
+      await appointmentService.updateAppointment(rejectTarget.id, {
+        status: 'REJECTED',
+        rejection_reason: rejectReason.trim() || 'Declined by Managing Broker.',
+      });
+      toast({
+        title: 'Appointment Rejected',
+        description: 'The agent and client have been notified.',
+      });
+      setRejectTarget(null);
+      setRejectReason('');
+      setDetailTarget(null);
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      setActionError(err?.response?.data?.error || err?.message || 'Could not reject appointment.');
     } finally {
       setBusyId(null);
     }
@@ -127,7 +185,7 @@ export default function AppointmentsPanel({
     setActionError('');
     try {
       await appointmentService.updateAppointment(cancelTarget.id, { status: 'CANCELLED' });
-      toast.success('Appointment cancelled.');
+      toast({ title: 'Appointment Cancelled' });
       setCancelTarget(null);
       setDetailTarget(null);
       if (onRefresh) await onRefresh();
@@ -163,7 +221,7 @@ export default function AppointmentsPanel({
         duration_minutes: rescheduleForm.duration,
         reschedule_reason: rescheduleForm.reason.trim() || undefined,
       });
-      toast.success('Appointment rescheduled.');
+      toast({ title: 'Appointment Rescheduled' });
       setRescheduleTarget(null);
       if (onRefresh) await onRefresh();
     } catch (err) {
@@ -199,7 +257,7 @@ export default function AppointmentsPanel({
           location,
         });
       }
-      toast.success(`Reassignment saved. Update notice emailed to ${appointment.client_name}.`);
+      toast({ title: 'Reassignment Saved', description: `Update notice emailed to ${appointment.client_name}.` });
       setReassignTarget(null);
       if (onRefresh) await onRefresh();
     } catch (err) {
@@ -280,7 +338,98 @@ export default function AppointmentsPanel({
             </Alert>
           )}
 
-          {/* Search Bar */}
+          {/* Pending Broker Approval Queue */}
+          {isBroker && pendingApprovals.length > 0 && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Clock className="size-4 text-amber-700 shrink-0" />
+                  <span className="text-sm font-semibold text-amber-950">
+                    Pending Broker Approval
+                  </span>
+                  <Badge variant="outline" className="bg-surface text-amber-800 border-amber-300 tabular-nums">
+                    {pendingApprovals.length}
+                  </Badge>
+                </div>
+                <span className="text-xs text-amber-800">
+                  Review agent-endorsed and requested viewing schedules
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {pendingApprovals.map((apt) => (
+                  <div
+                    key={apt.id}
+                    className="rounded-xl border border-outline bg-surface p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-on-surface truncate">
+                          {apt.property_title || 'Property Viewing'}
+                        </span>
+                        <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200">
+                          {STATUS_BADGE[apt.status]?.label || 'Pending Approval'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-on-surface-variant mt-1">
+                        Client: <span className="font-medium text-on-surface">{apt.client_name}</span>
+                        {apt.agent_name ? ` · Endorsed by ${apt.agent_name}` : ''}
+                        {' · '}
+                        <span className="tabular-nums font-medium text-on-surface">
+                          {apt.appointment_date} at {apt.appointment_time}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      {apt.inquiry_id && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          asChild
+                          className="min-h-11 px-3"
+                        >
+                          <Link to={`/broker/inquiries/${apt.inquiry_id}`}>
+                            Open Inquiry
+                          </Link>
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busyId === apt.id}
+                        onClick={() => {
+                          setRejectTarget(apt);
+                          setRejectReason('');
+                        }}
+                        className="min-h-11 px-3 border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                        <span>Reject</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busyId === apt.id}
+                        onClick={() => handleStatusChange(apt, 'CONFIRMED')}
+                        className="min-h-11 px-3.5 gap-1.5"
+                      >
+                        {busyId === apt.id ? (
+                          <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Check className="size-4" aria-hidden="true" />
+                        )}
+                        <span>Approve</span>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Search & Status Filter Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1">
               <Search className="size-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -292,6 +441,22 @@ export default function AppointmentsPanel({
                 className="pl-9"
               />
             </div>
+
+            {isStaff && (
+              <NativeSelect
+                aria-label="Filter appointments by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="w-full sm:w-52 h-10 text-sm"
+              >
+                <NativeSelectOption value="ALL">All Statuses</NativeSelectOption>
+                <NativeSelectOption value="PENDING_APPROVAL">Pending Approval</NativeSelectOption>
+                <NativeSelectOption value="CONFIRMED">Confirmed</NativeSelectOption>
+                <NativeSelectOption value="COMPLETED">Completed</NativeSelectOption>
+                <NativeSelectOption value="REJECTED">Rejected</NativeSelectOption>
+                <NativeSelectOption value="CANCELLED">Cancelled</NativeSelectOption>
+              </NativeSelect>
+            )}
 
             {role === 'client' && (
               <div className="flex items-center gap-2 shrink-0">
@@ -443,7 +608,7 @@ export default function AppointmentsPanel({
         onSaveInternalNotes={async (a, internalNotes) => {
           try {
             await appointmentService.updateAppointment(a.id, { internal_notes: internalNotes });
-            toast.success('Internal note saved.');
+            toast({ title: 'Internal Note Saved' });
             setDetailTarget((prev) => (prev ? { ...prev, internal_notes: internalNotes } : prev));
             if (onRefresh) await onRefresh();
           } catch (err) {
@@ -529,6 +694,66 @@ export default function AppointmentsPanel({
         initialDate={createInitialDate}
         onCreated={handleCreated}
       />
+
+      {/* Reject Appointment Dialog */}
+      <Dialog
+        open={Boolean(rejectTarget)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRejectTarget(null);
+            setRejectReason('');
+          }
+        }}
+      >
+        <DialogContent className="w-11/12 max-w-md p-6 gap-4">
+          <DialogHeader>
+            <DialogTitle className="text-lg">Reject Endorsed Appointment</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleConfirmReject} className="flex flex-col gap-4">
+            <p className="text-sm text-on-surface-variant">
+              Provide a short reason for rejecting{' '}
+              <span className="font-semibold text-on-surface">
+                {rejectTarget?.property_title || 'this viewing'}
+              </span>{' '}
+              so the agent can propose another slot.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="reject-apt-reason">Reason</Label>
+              <Textarea
+                id="reject-apt-reason"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="e.g. Property unavailable on requested date, please reschedule..."
+                rows={3}
+                className="text-sm resize-none"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setRejectTarget(null);
+                  setRejectReason('');
+                }}
+                disabled={busyId === rejectTarget?.id}
+              >
+                {ACTION_LABELS.cancel}
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={busyId === rejectTarget?.id}
+              >
+                {busyId === rejectTarget?.id && (
+                  <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" />
+                )}
+                Confirm Rejection
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { authService, hasRole as authHasRole, can as authCan } from '../services/authService';
 import { sessionCoordinator } from '../services/sessionCoordinator';
+import apiClient from '../services/apiClient';
 
 const AuthContext = createContext(null);
 
@@ -50,6 +51,18 @@ export function AuthProvider({ children }) {
       unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user?.id || String(user.role || '').toLowerCase() !== 'agent') return undefined;
+
+    const pingPresence = () => {
+      apiClient.post('/agents/me/presence').catch(() => {});
+    };
+
+    pingPresence();
+    const interval = setInterval(pingPresence, 60_000);
+    return () => clearInterval(interval);
+  }, [user?.id, user?.role]);
 
   const applyAuthenticatedUser = (authData) => {
     if (user && authData?.user && user.id !== authData.user.id) {

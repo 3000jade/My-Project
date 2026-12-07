@@ -201,6 +201,11 @@ export default function PortalClientsPage({ role = 'agent' }) {
       brokerNote,
       reviewedBy: user?.name || 'Supervising Broker',
     });
+    if (selectedClient.reservationKyc && inquiryService.reviewReservationKyc) {
+      inquiryService
+        .reviewReservationKyc(selectedClient.inquiryId, { status, brokerNote })
+        .catch(() => {});
+    }
     if (updated) {
       setSubmittedRecords(listSubmittedClientRecords());
       toast.success(
@@ -251,6 +256,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
         purchase_timeline: selectedClient.purchaseTimeline,
         client_message: selectedClient.clientMessage,
       },
+      reservationKyc: selectedClient.reservationKyc || null,
     };
   }, [selectedClient]);
 
@@ -311,7 +317,16 @@ export default function PortalClientsPage({ role = 'agent' }) {
         header: 'Review Status',
         render: (row) => {
           const badgeMeta = REVIEW_BADGE_MAP[row.reviewStatus] || REVIEW_BADGE_MAP.not_submitted;
-          return <Badge variant={badgeMeta.variant}>{badgeMeta.label}</Badge>;
+          return (
+            <div className="flex flex-col items-start gap-1">
+              <Badge variant={badgeMeta.variant}>{badgeMeta.label}</Badge>
+              {row.reservationKyc && (
+                <Badge variant="outline" className="text-xs">
+                  Stage 3 KYC Attached
+                </Badge>
+              )}
+            </div>
+          );
         },
       },
       {

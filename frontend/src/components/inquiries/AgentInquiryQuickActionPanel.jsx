@@ -1,19 +1,34 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BookmarkCheck,
   Building2,
   CalendarPlus,
+  ChevronRight,
+  ClipboardList,
+  Clock,
+  CreditCard,
   FileText,
   Mail,
   MapPin,
   Phone,
   Search,
   User,
+  Wallet,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import StatusBadge from '@/components/dashboard/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { mockProperties } from '@/mockData/mockProperties';
+import { Button } from '@/components/ui/button';
+import { PropertyPickerModal } from '@/components/appointments/VisualAssignmentPickers';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { propertyService } from '@/services/propertyService';
 import {
   CLIENT_RECORDS_UPDATED_EVENT,
@@ -21,11 +36,18 @@ import {
   getSubmittedClientRecord,
   loadInquirySuggestions,
   normalizePropertyRecord,
+  saveInquirySuggestions,
 } from './inquiryAutoFillHelper';
+import AgentInquiryFormModal from './AgentInquiryFormModal';
 import QuickActionListingTab from './QuickActionListingTab';
-import QuickActionSuggestionsTab from './QuickActionSuggestionsTab';
 import QuickActionScheduleTab from './QuickActionScheduleTab';
-import QuickActionInquiryFormTab from './QuickActionInquiryFormTab';
+
+const QUICK_ACTION_ICONS = {
+  details: ClipboardList,
+  form: FileText,
+  schedule: CalendarPlus,
+  suggest: Search,
+};
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -36,13 +58,17 @@ function getInitials(name = '') {
 
 export default function AgentInquiryQuickActionPanel({
   inquiry = null,
+  viewerRole = 'agent',
   propertyLinkTo = null,
   onSendReply,
   sendingReply = false,
   onPipelineChange,
 }) {
-  const [activeTab, setActiveTab] = useState('listing');
-  const [catalog, setCatalog] = useState(() => mockProperties.map(normalizePropertyRecord));
+  const [activeAction, setActiveAction] = useState('details');
+  const [activeFormModal, setActiveFormModal] = useState(null);
+  const [suggestPickerOpen, setSuggestPickerOpen] = useState(false);
+  const ActiveActionIcon = QUICK_ACTION_ICONS[activeAction] || ClipboardList;
+  const [catalog, setCatalog] = useState([]);
   const [selectedCount, setSelectedCount] = useState(
     () => loadInquirySuggestions(inquiry?.id).length
   );
@@ -86,29 +112,79 @@ export default function AgentInquiryQuickActionPanel({
     };
   }, []);
 
-  const activeProperty = useMemo(() => {
-    if (!inquiry) return null;
-    const matchById = catalog.find((p) => String(p.id) === String(inquiry.property_id));
-    if (matchById) return matchById;
-    const matchByTitle = inquiry.property_title
-      ? catalog.find(
-          (p) => String(p.title).toLowerCase() === String(inquiry.property_title).toLowerCase()
-        )
+  const { activeProperty, hasSelectedProperty } = useMemo(() => {
+    if (!inquiry) return { activeProperty: null, hasSelectedProperty: false };
+    const genericTitles = new Set([
+      '',
+      'property inquiry',
+      'general inquiry',
+      'premier estate portfolio',
+      'premier estate portfolio asset',
+      'no property selected',
+    ]);
+    const cleanTitle = String(inquiry.property_title || '').trim().toLowerCase();
+    const matchById = inquiry.property_id
+      ? catalog.find((p) => String(p.id) === String(inquiry.property_id))
       : null;
-    if (matchByTitle) return matchByTitle;
-    return normalizePropertyRecord({
-      id: inquiry.property_id || 'listing-1',
-      title: inquiry.property_title || 'Property Inquiry',
-      price: inquiry.property_price || 'Price upon request',
-      location: inquiry.property_location || inquiry.location || 'Metro Manila',
-    });
+    if (matchById) return { activeProperty: matchById, hasSelectedProperty: true };
+    const matchByTitle =
+      cleanTitle && !genericTitles.has(cleanTitle)
+        ? catalog.find((p) => String(p.title || '').trim().toLowerCase() === cleanTitle)
+        : null;
+    if (matchByTitle) return { activeProperty: matchByTitle, hasSelectedProperty: true };
+
+    const hasExplicit = Boolean(inquiry.property_id) && !genericTitles.has(cleanTitle);
+
+    return {
+      activeProperty: hasExplicit
+        ? normalizePropertyRecord({
+            id: inquiry.property_id,
+            title: inquiry.property_title,
+            price: inquiry.property_price || 'Price upon request',
+            location: inquiry.property_location || inquiry.location || 'Metro Manila',
+          })
+        : null,
+      hasSelectedProperty: hasExplicit,
+    };
   }, [catalog, inquiry]);
 
   if (!inquiry) return null;
 
+  const handleSelectSuggestedProperty = async (picked) => {
+    if (!picked || !inquiry) return;
+    const normalized = normalizePropertyRecord(picked);
+    const existing = loadInquirySuggestions(inquiry.id);
+    const nextList = [
+      normalized,
+      ...existing.filter((item) => String(item.id) !== String(normalized.id)),
+    ].slice(0, MAX_SUGGESTED_PROPERTIES);
+    saveInquirySuggestions(inquiry.id, nextList);
+    setSelectedCount(nextList.length);
+
+    if (onSendReply) {
+      const cardAttachment = {
+        type: 'property_card',
+        id: normalized.id,
+        title: normalized.title,
+        price: normalized.price,
+        location: normalized.location,
+        image: normalized.image,
+        propertyType: normalized.propertyType,
+        status: normalized.status,
+      };
+      await onSendReply(
+        `I'd like to recommend ${normalized.title} (${normalized.price}) for your consideration:`,
+        [cardAttachment]
+      );
+      toast.success(`Sent ${normalized.title} to client chat.`);
+    } else {
+      toast.success(`Selected ${normalized.title}.`);
+    }
+  };
+
   return (
     <div
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3 flex-1 min-h-0"
       data-testid="agent-inquiry-quick-action-panel"
     >
       {/* Full Client Details at Top */}
@@ -186,77 +262,211 @@ export default function AgentInquiryQuickActionPanel({
         )}
       </div>
 
-      {/* 4-Tab Quick Action Control Plane */}
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex flex-col gap-3">
-        <TabsList className="grid grid-cols-4 w-full h-auto p-1 bg-background border border-outline">
-          <TabsTrigger
-            value="listing"
-            className="flex flex-col items-center gap-1 py-2 px-1 text-xs font-semibold min-h-11"
-          >
-            <Building2 className="size-3.5 shrink-0" />
-            <span>Listing</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="suggest"
-            className="flex flex-col items-center gap-1 py-2 px-1 text-xs font-semibold min-h-11"
-          >
-            <Search className="size-3.5 shrink-0" />
-            <span className="tabular-nums">
-              Suggest{selectedCount > 0 ? ` (${selectedCount}/${MAX_SUGGESTED_PROPERTIES})` : ''}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="schedule"
-            className="flex flex-col items-center gap-1 py-2 px-1 text-xs font-semibold min-h-11"
-          >
-            <CalendarPlus className="size-3.5 shrink-0" />
-            <span>Schedule</span>
-          </TabsTrigger>
-          <TabsTrigger
-            value="form"
-            className="flex flex-col items-center gap-1 py-2 px-1 text-xs font-semibold min-h-11"
-          >
-            <FileText className="size-3.5 shrink-0" />
-            <span>Form</span>
-          </TabsTrigger>
-        </TabsList>
+      {/* Quick Action Dropdown */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+            Quick Action
+          </span>
+          <Select value={activeAction} onValueChange={setActiveAction}>
+            <SelectTrigger
+              aria-label="Select quick action"
+              className="h-10 w-full bg-primary text-white border-primary hover:bg-primary/90 text-sm font-medium [&_svg]:text-white"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <ActiveActionIcon className="size-4 text-white shrink-0" />
+                <SelectValue />
+              </span>
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectGroup>
+                <SelectItem value="details">
+                  <span className="flex items-center gap-2">
+                    <ClipboardList className="size-4 text-primary shrink-0" />
+                    <span>Client Inquiry Details</span>
+                  </span>
+                </SelectItem>
+                <SelectItem value="form">
+                  <span className="flex items-center gap-2">
+                    <FileText className="size-4 text-primary shrink-0" />
+                    <span>Inquiry Form</span>
+                  </span>
+                </SelectItem>
+                <SelectItem value="schedule">
+                  <span className="flex items-center gap-2">
+                    <CalendarPlus className="size-4 text-primary shrink-0" />
+                    <span>Appointment Scheduling</span>
+                  </span>
+                </SelectItem>
+                <SelectItem value="suggest">
+                  <span className="flex items-center gap-2">
+                    <Search className="size-4 text-primary shrink-0" />
+                    <span className="tabular-nums">
+                      Suggest Properties
+                      {selectedCount > 0 ? ` (${selectedCount}/${MAX_SUGGESTED_PROPERTIES})` : ''}
+                    </span>
+                  </span>
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
 
-        <TabsContent value="listing" className="mt-0">
-          <QuickActionListingTab
-            inquiry={inquiry}
-            property={activeProperty}
-            propertyLinkTo={propertyLinkTo}
-          />
-        </TabsContent>
+        <div className="border-t border-outline pt-3 flex flex-col gap-3 flex-1 min-h-0">
+          {activeAction === 'details' && (
+            <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-on-surface-variant">
+                <ClipboardList className="size-3.5 text-primary shrink-0" />
+                <span>Inquiry Details</span>
+              </span>
 
-        <TabsContent value="suggest" className="mt-0">
-          <QuickActionSuggestionsTab
-            inquiry={inquiry}
-            properties={catalog}
-            onSendReply={onSendReply}
-            sendingReply={sendingReply}
-            onSelectionCountChange={setSelectedCount}
-          />
-        </TabsContent>
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline">
+                <div className="flex items-start gap-1.5 min-w-0">
+                  <Wallet className="size-3.5 text-primary shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="text-on-surface-variant block">Budget</span>
+                    <span className="font-semibold text-on-surface tabular-nums truncate block">
+                      {submittedRecord?.budgetRange ||
+                        (hasSelectedProperty ? inquiry.property_price : '') ||
+                        'Undecided'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-start gap-1.5 min-w-0">
+                  <CreditCard className="size-3.5 text-primary shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="text-on-surface-variant block">Financing</span>
+                    <span className="font-semibold text-on-surface truncate block">
+                      {submittedRecord?.financingMode || 'Undecided'}
+                    </span>
+                  </div>
+                </div>
+                <div className="col-span-2 flex items-start gap-1.5 min-w-0">
+                  <Clock className="size-3.5 text-primary shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <span className="text-on-surface-variant block">Target Timeline</span>
+                    <span className="font-semibold text-on-surface truncate block">
+                      {submittedRecord?.purchaseTimeline || 'Undecided'}
+                    </span>
+                  </div>
+                </div>
+              </div>
 
-        <TabsContent value="schedule" className="mt-0">
-          <QuickActionScheduleTab
-            inquiry={inquiry}
-            property={activeProperty}
-            onPipelineChange={onPipelineChange}
-            onSendReply={onSendReply}
-          />
-        </TabsContent>
+              <div className="pt-3 border-t border-outline">
+                <QuickActionListingTab
+                  inquiry={inquiry}
+                  property={activeProperty}
+                  propertyLinkTo={propertyLinkTo}
+                  hasProperty={hasSelectedProperty}
+                  embedded
+                />
+              </div>
+            </div>
+          )}
 
-        <TabsContent value="form" className="mt-0">
-          <QuickActionInquiryFormTab
-            inquiry={inquiry}
-            property={activeProperty}
-            onSendReply={onSendReply}
-            sendingReply={sendingReply}
-          />
-        </TabsContent>
-      </Tabs>
+          {activeAction === 'form' && (
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setActiveFormModal('general')}
+                className="w-full min-h-11 justify-between px-3 text-left font-medium"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <FileText className="size-4 text-primary shrink-0" />
+                  <span className="truncate">General Client Detail</span>
+                </span>
+                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setActiveFormModal('schedule')}
+                className="w-full min-h-11 justify-between px-3 text-left font-medium"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <CalendarPlus className="size-4 text-primary shrink-0" />
+                  <span className="truncate">Schedule Inquiry</span>
+                </span>
+                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setActiveFormModal('reservation')}
+                className="w-full min-h-11 justify-between px-3 text-left font-medium"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <BookmarkCheck className="size-4 text-primary shrink-0" />
+                  <span className="truncate">Reservation Inquiry</span>
+                </span>
+                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+              </Button>
+            </div>
+          )}
+
+          {activeAction === 'schedule' && (
+            <QuickActionScheduleTab
+              inquiry={inquiry}
+              viewerRole={viewerRole}
+              property={activeProperty}
+              onPipelineChange={onPipelineChange}
+              onSendReply={onSendReply}
+              onOpenScheduleForm={() => setActiveFormModal('schedule')}
+            />
+          )}
+
+          {activeAction === 'suggest' && (
+            <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                  <Building2 className="size-3.5 text-primary shrink-0" />
+                  <span>Property Suggestions</span>
+                </div>
+                {selectedCount > 0 && (
+                  <Badge variant="outline" className="text-xs tabular-nums">
+                    {selectedCount}/{MAX_SUGGESTED_PROPERTIES} sent
+                  </Badge>
+                )}
+              </div>
+
+              <Button
+                type="button"
+                onClick={() => setSuggestPickerOpen(true)}
+                disabled={sendingReply}
+                className="w-full min-h-11"
+              >
+                <Search data-icon="inline-start" />
+                <span>Select Property</span>
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <PropertyPickerModal
+        open={suggestPickerOpen}
+        onOpenChange={setSuggestPickerOpen}
+        properties={catalog}
+        selectedPropertyId={activeProperty?.id || ''}
+        onSelect={handleSelectSuggestedProperty}
+      />
+
+      <AgentInquiryFormModal
+        open={Boolean(activeFormModal)}
+        onOpenChange={(open) => {
+          if (!open) setActiveFormModal(null);
+        }}
+        formType={activeFormModal}
+        inquiry={inquiry}
+        property={activeProperty}
+        properties={catalog}
+        onSendReply={onSendReply}
+        sendingReply={sendingReply}
+        onPipelineChange={onPipelineChange}
+      />
     </div>
   );
 }

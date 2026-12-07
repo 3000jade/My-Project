@@ -5,8 +5,11 @@ import { AgentAvailabilityService } from '../services/agentAvailability.service'
 import { AgentTransferService } from '../services/agentTransfer.service';
 import { AgentEligibilityService } from '../services/agentEligibility.service';
 import { AgentPresenceService } from '../services/agentPresence.service';
+import { GmailService } from '../services/gmail.service';
+import { NotificationService } from '../services/notification.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
-import { isSupabaseConfigured } from '../config/supabase';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
+import { isSupabaseConfigured, supabaseAdmin } from '../config/supabase';
 import type { ApiResponse } from '../types/api';
 
 const DEFAULT_BROKERAGE_ID = '00000000-0000-0000-0000-000000000001';
@@ -125,13 +128,13 @@ export class AgentController {
    */
   public static async list(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const status = req.query.status as string | undefined;
       const membership_status = req.query.membership_status as string | undefined;
       const onboarding_status = req.query.onboarding_status as string | undefined;
       const routing_availability = req.query.routing_availability as string | undefined;
       const license_status = req.query.license_status as string | undefined;
       const team_id = req.query.team_id as string | undefined;
-      const brokerage_id = req.query.brokerage_id as string | undefined;
       const search = req.query.search as string | undefined;
 
       const agents = await AgentService.listAgents({
@@ -141,9 +144,9 @@ export class AgentController {
         routing_availability,
         license_status,
         team_id,
-        brokerage_id,
+        supervising_broker_id: !scope.isAdmin && scope.brokerId ? scope.brokerId : undefined,
         search,
-      });
+      } as any);
 
       res.status(200).json({
         success: true,
@@ -166,7 +169,10 @@ export class AgentController {
    */
   public static async create(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
-      const actor = req.user ? { id: req.user.id, role: req.user.role || 'broker' } : undefined;
+      const scope = resolveWorkspaceScope(req.user);
+      const actor = req.user
+        ? { id: scope.userId, role: scope.role || 'broker', brokerage_id: scope.brokerId || undefined }
+        : undefined;
       const created = await AgentService.createAgent(req.body, actor);
       res.status(201).json({
         success: true,
@@ -184,6 +190,17 @@ export class AgentController {
     }
   }
 
+  private static canAccessAgent(req: Request, agent: any): boolean {
+    const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
+    if (scope.isAdmin || scope.role === 'public') return true;
+    if (scope.isAgent) return scope.userId === agent.id;
+    if (scope.isBroker) {
+      const supervising = agent?.supervising_broker_id;
+      return !supervising || supervising === scope.brokerId;
+    }
+    return false;
+  }
+
   /**
    * GET /api/agents/:id
    */
@@ -196,6 +213,15 @@ export class AgentController {
         res.status(404).json({
           success: false,
           error: `Agent with ID "${id}" was not found.`,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (!AgentController.canAccessAgent(req, agent)) {
+        res.status(403).json({
+          success: false,
+          error: 'Forbidden: Agent belongs to a different broker workspace.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -241,6 +267,24 @@ export class AgentController {
         res.status(400).json({
           success: false,
           error: 'verification_status is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const existing = await AgentService.getAgentById(id);
+      if (!existing) {
+        res.status(404).json({
+          success: false,
+          error: `Agent with ID "${id}" was not found.`,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      if (!AgentController.canAccessAgent(req, existing)) {
+        res.status(403).json({
+          success: false,
+          error: 'Forbidden: Agent belongs to a different broker workspace.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -312,6 +356,17 @@ export class AgentController {
             timestamp: new Date().toISOString(),
           });
           return;
+        }
+        if (user.role === 'broker') {
+          const existing = await AgentService.getAgentById(id);
+          if (existing && !AgentController.canAccessAgent(req, existing)) {
+            res.status(403).json({
+              success: false,
+              error: 'Forbidden: Agent belongs to a different broker workspace.',
+              timestamp: new Date().toISOString(),
+            });
+            return;
+          }
         }
       }
 
@@ -402,8 +457,11 @@ export class AgentController {
    */
   public static async listTeams(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
-      const brokerageId = (req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
-      const teams = await AgentTeamService.listTeams(brokerageId);
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
+      const brokerId = scope.isAdmin
+        ? ((req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
+      const teams = await AgentTeamService.listTeams(brokerId);
       res.status(200).json({
         success: true,
         data: teams,
@@ -424,12 +482,14 @@ export class AgentController {
    */
   public static async createTeam(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const { name, description, lead_agent_id, brokerage_id } = req.body;
+      const effectiveBrokerId = scope.isAdmin ? (brokerage_id || DEFAULT_BROKERAGE_ID) : (scope.brokerId || DEFAULT_BROKERAGE_ID);
       const created = await AgentTeamService.createTeam({
         name,
         description,
         lead_agent_id,
-        brokerage_id: brokerage_id || DEFAULT_BROKERAGE_ID,
+        brokerage_id: effectiveBrokerId,
       });
 
       res.status(201).json({
@@ -452,8 +512,11 @@ export class AgentController {
    */
   public static async updateTeam(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const teamId = String(req.params.teamId);
-      const brokerageId = (req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
+      const brokerageId = scope.isAdmin
+        ? ((req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
       const updated = await AgentTeamService.updateTeam(teamId, req.body, brokerageId);
 
       if (!updated) {
@@ -485,8 +548,11 @@ export class AgentController {
    */
   public static async deleteTeam(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const teamId = String(req.params.teamId);
-      const brokerageId = (req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
+      const brokerageId = scope.isAdmin
+        ? ((req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
       const deleted = await AgentTeamService.deleteTeam(teamId, brokerageId);
 
       if (!deleted) {
@@ -612,8 +678,11 @@ export class AgentController {
    */
   public static async previewResponsibilities(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const id = String(req.params.id);
-      const brokerageId = (req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
+      const brokerageId = scope.isAdmin
+        ? ((req.query.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
       const preview = await AgentTransferService.previewResponsibilities(id, brokerageId);
 
       res.status(200).json({
@@ -636,9 +705,12 @@ export class AgentController {
    */
   public static async transferResponsibilities(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope(req.user);
       const id = String(req.params.id);
-      const actorId = req.user?.id || 'broker';
-      const brokerageId = (req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
+      const actorId = scope.userId || 'broker';
+      const brokerageId = scope.isAdmin
+        ? ((req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
 
       const result = await AgentTransferService.executeTransfer(id, req.body, actorId, brokerageId);
 
@@ -695,9 +767,12 @@ export class AgentController {
    */
   public static async departAgent(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope(req.user);
       const id = String(req.params.id);
-      const actorId = req.user?.id || 'broker';
-      const brokerageId = (req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID;
+      const actorId = scope.userId || 'broker';
+      const brokerageId = scope.isAdmin
+        ? ((req.body.brokerage_id as string) || DEFAULT_BROKERAGE_ID)
+        : (scope.brokerId || DEFAULT_BROKERAGE_ID);
 
       const result = await AgentTransferService.departAgent(id, req.body, actorId, brokerageId);
 
@@ -784,6 +859,161 @@ export class AgentController {
       data: { online: true },
       timestamp: new Date().toISOString(),
     });
+  }
+
+  /**
+   * GET /api/agents/brokers
+   * List active broker accounts for reassignment
+   */
+  public static async listBrokers(_req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const brokers = await AgentService.listBrokers();
+      res.status(200).json({
+        success: true,
+        data: brokers,
+        message: 'Brokers retrieved successfully.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Error retrieving brokers.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/agents/:id/message
+   * Send an in-app notification and/or direct email to an agent and record an audit event
+   */
+  public static async sendMessage(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const agent = await AgentService.getAgentById(id);
+      if (!agent) {
+        res.status(404).json({
+          success: false,
+          error: `Agent with ID "${id}" was not found.`,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (!AgentController.canAccessAgent(req, agent)) {
+        res.status(403).json({
+          success: false,
+          error: 'Forbidden: Agent belongs to a different broker workspace.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const { channel = 'both', subject, message } = req.body;
+      const actor = req.user as any;
+      const senderName = actor?.fullName || actor?.profile?.full_name || actor?.email || 'Supervising Broker';
+      const senderRole = actor?.role || 'broker';
+
+      let notificationSent = false;
+      let emailSent = false;
+      let emailError: string | undefined;
+
+      if (channel === 'notification' || channel === 'both') {
+        await NotificationService.createNotification({
+          userId: agent.id,
+          type: 'system',
+          title: subject,
+          message: `${message} — From ${senderName}`,
+          relatedId: agent.id,
+        });
+        notificationSent = true;
+      }
+
+      if ((channel === 'email' || channel === 'both') && agent.email) {
+        const mailRes = await GmailService.sendDirectAgentMessage({
+          to: agent.email,
+          agentName: agent.name || 'Agent',
+          senderName,
+          senderRole,
+          subject,
+          message,
+        });
+        emailSent = Boolean(mailRes.success);
+        emailError = mailRes.error;
+      }
+
+      const auditPayload = {
+        actor_id: actor?.id || 'broker',
+        target_id: agent.id,
+        brokerage_id: (agent as any).supervising_broker_id || actor?.id || DEFAULT_BROKERAGE_ID,
+        event_type: 'AGENT_MESSAGE_SENT',
+        prior_status: agent.verification_status,
+        new_status: agent.verification_status,
+        reason: `[${channel.toUpperCase()}] ${subject}`,
+        changed_fields: { channel, subject, notificationSent, emailSent },
+      };
+      AgentEligibilityService.recordLocalAuditEvent(auditPayload);
+
+      if (isSupabaseConfigured) {
+        try {
+          await supabaseAdmin.from('agent_audit_events').insert({
+            actor_id: actor?.id || 'broker',
+            target_id: agent.id,
+            broker_id: (agent as any).supervising_broker_id || (actor?.role === 'broker' ? actor.id : null),
+            event_type: 'AGENT_MESSAGE_SENT',
+            prior_status: agent.verification_status,
+            new_status: agent.verification_status,
+            reason: `[${channel.toUpperCase()}] ${subject}`,
+            changed_fields: { channel, subject, notificationSent, emailSent },
+          });
+        } catch {
+          // Non-blocking audit persistence
+        }
+      }
+
+      res.status(200).json({
+        success: true,
+        data: { notificationSent, emailSent, emailError },
+        message: 'Message dispatched to agent.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to send message to agent.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/agents/:id/reassign-broker
+   * Reassign an agent to a different supervising broker while preserving workspace isolation
+   */
+  public static async reassignBroker(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = String(req.params.id);
+      const actor = req.user as any;
+      const result = await AgentService.reassignAgentToBroker(id, req.body, {
+        id: actor?.id || 'admin',
+        role: actor?.role || 'broker',
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: 'Agent reassigned to the target broker workspace.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const msg = String(err.message || '');
+      const status = msg.includes('Forbidden') ? 403 : msg.includes('not found') ? 404 : 400;
+      res.status(status).json({
+        success: false,
+        error: msg || 'Failed to reassign agent to broker.',
+        timestamp: new Date().toISOString(),
+      });
+    }
   }
 }
 

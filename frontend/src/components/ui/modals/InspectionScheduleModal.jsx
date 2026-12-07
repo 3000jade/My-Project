@@ -9,7 +9,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
+import AgentScheduleCalendarPicker from '@/components/appointments/AgentScheduleCalendarPicker';
 import { Input } from '@/components/ui/input';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Textarea } from '@/components/ui/textarea';
@@ -81,6 +81,7 @@ export default function InspectionScheduleModal({
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [hasSlotConflict, setHasSlotConflict] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !user) return;
@@ -101,8 +102,6 @@ export default function InspectionScheduleModal({
   const listingRefCode = property.listing_id || property.listingId || property.ref_code || property.id || '';
   const propertySubLabel =
     property.development || property.subdivision_name || property.subdivisionName || property.city || '';
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
   const selectedDateObj = parseLocalYmd(selectedDate);
 
   const needsFinancingCheck = ['Bank Financing', 'Pag-IBIG Housing Loan', 'In-House Financing'].includes(
@@ -111,6 +110,12 @@ export default function InspectionScheduleModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (hasSlotConflict) {
+      setSubmitError(
+        'This time overlaps an existing booking for this agent. Please choose an open time slot.'
+      );
+      return;
+    }
     setIsSubmitting(true);
     setSubmitError('');
 
@@ -253,17 +258,26 @@ export default function InspectionScheduleModal({
               <Field>
                 <FieldLabel>Preferred Date & Time *</FieldLabel>
                 <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 rounded-xl border border-outline bg-surface-variant/40 p-4">
-                  <div className="flex justify-center">
-                    <Calendar
-                      mode="single"
-                      selected={selectedDateObj}
-                      onSelect={(day) => {
-                        if (day) setSelectedDate(formatLocalYmd(day));
-                      }}
-                      disabled={{ before: todayStart }}
-                      className="rounded-lg border border-outline bg-surface"
-                    />
-                  </div>
+                  <AgentScheduleCalendarPicker
+                    agentId={assignedAgentId || ''}
+                    agentName={assignedAgentName}
+                    selectedDate={selectedDate}
+                    onSelectDate={(ymd) => {
+                      if (ymd) setSelectedDate(ymd);
+                    }}
+                    selectedTime={selectedTimeSlot}
+                    onSelectTime={(start24h) => {
+                      const [hStr, mStr] = String(start24h || '').split(':');
+                      const h24 = Number(hStr);
+                      if (!Number.isFinite(h24)) return;
+                      const period = h24 >= 12 ? 'PM' : 'AM';
+                      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+                      setSelectedHour(String(h12).padStart(2, '0'));
+                      setSelectedMinute(String(Number(mStr) || 0).padStart(2, '0'));
+                      setSelectedPeriod(period);
+                    }}
+                    onConflictChange={setHasSlotConflict}
+                  />
 
                   <div className="flex flex-col justify-between gap-4">
                     <div className="flex flex-col gap-3">
@@ -511,7 +525,7 @@ export default function InspectionScheduleModal({
               </Button>
               <Button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || hasSlotConflict}
                 className="bg-primary hover:bg-primary-hover text-white"
               >
                 {isSubmitting ? (

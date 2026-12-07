@@ -141,7 +141,6 @@ const BrokerAppointments = lazy(() => import('./pages/portals/broker/BrokerAppoi
 const BrokerFullViewMap = lazy(() => import('./pages/portals/broker/BrokerFullViewMap'));
 
 // Client Portal Pages
-const ClientDashboard = lazy(() => import('./pages/portals/client/ClientDashboard'));
 const ClientProfile = lazy(() => import('./pages/portals/client/ClientProfile'));
 const ClientSavedProperties = lazy(() => import('./pages/portals/client/ClientSavedProperties'));
 const ClientInquiries = lazy(() => import('./pages/portals/client/ClientInquiries'));
@@ -151,6 +150,14 @@ const ClientAppointments = lazy(() => import('./pages/portals/client/ClientAppoi
 const AdminUsersPage = lazy(() => import('./pages/portals/super-admin/AdminUsersPage'));
 const AdminCmsPage = lazy(() => import('./pages/portals/super-admin/AdminCmsPage'));
 const AdminDataManagementPage = lazy(() => import('./pages/portals/super-admin/AdminDataManagementPage'));
+
+// Sales Admin Portal Pages
+const SalesAdminDashboard = lazy(() => import('./pages/portals/sales-admin/SalesAdminDashboard'));
+const SalesAdminTransactions = lazy(() => import('./pages/portals/sales-admin/SalesAdminTransactions'));
+const SalesAdminNotifications = lazy(() => import('./pages/portals/sales-admin/SalesAdminNotifications'));
+const SalesAdminCommunication = lazy(() => import('./pages/portals/sales-admin/SalesAdminCommunication'));
+const SalesAdminReports = lazy(() => import('./pages/portals/sales-admin/SalesAdminReports'));
+const SalesAdminAnalytics = lazy(() => import('./pages/portals/sales-admin/SalesAdminAnalytics'));
 
 // Session Inactivity Watcher
 import SessionWatcher from './components/auth/SessionWatcher';
@@ -209,6 +216,12 @@ const ROUTE_TITLES = [
   ['/admin/users', 'Users'],
   ['/admin/cms', 'Website CMS'],
   ['/admin/data-management', 'Data Management'],
+  ['/sales-admin/dashboard', 'Overall Monitoring'],
+  ['/sales-admin/transactions', 'Sales Transactions'],
+  ['/sales-admin/notifications', 'Notifications'],
+  ['/sales-admin/communication', 'Communication'],
+  ['/sales-admin/reports', 'Reports'],
+  ['/sales-admin/analytics', 'Analytical Scale'],
 ];
 
 function getPageTitle(pathname) {
@@ -257,6 +270,7 @@ function AppRoutes() {
     pathnameLower.startsWith('/agent') ||
     pathnameLower.startsWith('/broker') ||
     pathnameLower.startsWith('/client') ||
+    pathnameLower.startsWith('/sales-admin') ||
     pathnameLower.startsWith('/admin');
 
   // If on Agent, Broker, or Client portals, render dashboard layouts without Public Header/Footer/ChatWidget
@@ -332,7 +346,23 @@ function AppRoutes() {
               path="inquiries"
               element={
                 <ProtectedRoute allowedRoles={['broker']} strictRole>
-                  <BrokerInquiries />
+                  <BrokerInquiries scope="overview" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/my"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <BrokerInquiries scope="broker" />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="inquiries/team"
+              element={
+                <ProtectedRoute allowedRoles={['broker']} strictRole>
+                  <BrokerInquiries scope="team" />
                 </ProtectedRoute>
               }
             />
@@ -390,8 +420,8 @@ function AppRoutes() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<Navigate to="/client/dashboard" replace />} />
-            <Route path="dashboard" element={<ClientDashboard />} />
+            <Route index element={<Navigate to="/client/inquiries" replace />} />
+            <Route path="dashboard" element={<Navigate to="/client/inquiries" replace />} />
             <Route path="saved-properties" element={<ClientSavedProperties />} />
             <Route
               path="inquiries"
@@ -426,6 +456,24 @@ function AppRoutes() {
             <Route path="users" element={<AdminUsersPage />} />
             <Route path="cms" element={<AdminCmsPage />} />
             <Route path="data-management" element={<AdminDataManagementPage />} />
+          </Route>
+
+          {/* Sales Admin Routes (Protected for Sales Admin & Super Admin) */}
+          <Route
+            path="/sales-admin"
+            element={
+              <ProtectedRoute allowedRoles={['sales_admin', 'admin']}>
+                <DashboardLayout role="sales_admin" title="Sales Admin" />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<Navigate to="/sales-admin/dashboard" replace />} />
+            <Route path="dashboard" element={<SalesAdminDashboard />} />
+            <Route path="transactions" element={<SalesAdminTransactions />} />
+            <Route path="notifications" element={<SalesAdminNotifications />} />
+            <Route path="communication" element={<SalesAdminCommunication />} />
+            <Route path="reports" element={<SalesAdminReports />} />
+            <Route path="analytics" element={<SalesAdminAnalytics />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

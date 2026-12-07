@@ -13,6 +13,8 @@ import {
   updateTeamSchema,
   transferResponsibilitiesSchema,
   departAgentSchema,
+  sendAgentMessageSchema,
+  reassignAgentBrokerSchema,
 } from '../schemas/agent.schema';
 
 const router = Router();
@@ -31,7 +33,8 @@ router.post('/teams', requireAuth, requireRole(['broker', 'admin']), validateBod
 router.put('/teams/:teamId', requireAuth, requireRole(['broker', 'admin']), validateBody(updateTeamSchema), AgentController.updateTeam);
 router.delete('/teams/:teamId', requireAuth, requireRole(['broker', 'admin']), AgentController.deleteTeam);
 
-// 4. Brokerage-wide Audit & Performance Summaries
+// 4. Brokerage-wide Audit, Brokers Directory & Performance Summaries
+router.get('/brokers', requireAuth, requireRole(['broker', 'admin']), AgentController.listBrokers);
 router.get('/audit-events', requireAuth, requireRole(['broker', 'admin']), AgentController.getAuditEvents);
 router.get('/performance/summary', requireAuth, requireRole(['broker', 'admin']), AgentController.getPerformance);
 router.post('/transfers/:transferId/retry', requireAuth, requireRole(['broker', 'admin']), AgentController.retryTransfer);
@@ -61,6 +64,20 @@ router.post(
 );
 router.get('/:id/audit-events', requireAuth, requireRole(['broker', 'admin']), AgentController.getAuditEvents);
 router.get('/:id/performance', requireAuth, requireRole(['agent', 'broker', 'admin']), AgentController.getPerformance);
+router.post(
+  '/:id/message',
+  requireAuth,
+  requireRole(['broker', 'admin']),
+  validateBody(sendAgentMessageSchema),
+  AgentController.sendMessage
+);
+router.post(
+  '/:id/reassign-broker',
+  requireAuth,
+  requireRole(['broker', 'admin']),
+  validateBody(reassignAgentBrokerSchema),
+  AgentController.reassignBroker
+);
 
 // 7. Single Agent Core CRUD
 router.get('/:id', requireAuth, requireRole(['broker', 'admin']), AgentController.getById);

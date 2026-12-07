@@ -34,7 +34,6 @@ export const updateAgentProfileSchema = z.object({
   prc_validity: z.string().optional(),
   dhsud_accreditation_no: z.union([z.string().min(5, 'DHSUD Accreditation must be at least 5 characters'), z.literal('')]).nullable().optional(),
   dhsud_validity: z.string().nullable().optional(),
-  experience_years: z.number().int().min(0).max(70).optional(),
   date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format').nullable().optional(),
   gender: z.enum(['Male', 'Female', 'Prefer not to say']).nullable().optional(),
   team_id: z.string().nullable().optional(),
@@ -119,3 +118,18 @@ export type UpdateAgentStatusInput = z.infer<typeof updateAgentStatusSchema>;
 export type UpdateAgentProfileInput = z.infer<typeof updateAgentProfileSchema>;
 export type QueryAgentInput = z.infer<typeof queryAgentSchema>;
 export type UpdateAgentAvailabilityInput = z.infer<typeof updateAgentAvailabilitySchema>;
+
+export const sendAgentMessageSchema = z.object({
+  channel: z.enum(['notification', 'email', 'both']).default('both'),
+  subject: z.string().trim().min(2, 'Subject must be at least 2 characters.').max(160),
+  message: z.string().trim().min(2, 'Message must be at least 2 characters.').max(4000),
+});
+
+export const reassignAgentBrokerSchema = z.object({
+  targetBrokerId: z.string().uuid('Target broker ID must be a valid UUID.'),
+  fallbackAgentId: z.string().uuid().optional().nullable(),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export type SendAgentMessageInput = z.infer<typeof sendAgentMessageSchema>;
+export type ReassignAgentBrokerInput = z.infer<typeof reassignAgentBrokerSchema>;

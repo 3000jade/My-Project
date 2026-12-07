@@ -90,8 +90,9 @@ export default function ResetPasswordPage() {
     }
 
     const nextFieldErrors = { password: '', confirm: '' };
-    if (newPassword.length < 8) {
-      nextFieldErrors.password = 'Password must be at least 8 characters long.';
+    if (!passwordStrength.allMet) {
+      nextFieldErrors.password =
+        'Password must meet all 4 rules (8+ characters, 1 uppercase letter, 1 number, 1 special symbol).';
     }
     if (newPassword !== confirmPassword) {
       nextFieldErrors.confirm = 'Passwords do not match. Please re-enter.';
@@ -435,7 +436,7 @@ export default function ResetPasswordPage() {
 
                       <Button
                         type="submit"
-                        disabled={loading || !newPassword || passwordMismatch}
+                        disabled={loading || !passwordStrength.allMet || !confirmPassword || passwordMismatch}
                         className={PRIMARY_BUTTON_CLASS}
                       >
                         {loading ? (

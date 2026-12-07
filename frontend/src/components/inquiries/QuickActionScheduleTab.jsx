@@ -1,162 +1,205 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
-  CalendarPlus,
+  Calendar,
   CheckCircle2,
+  Clock,
+  Eye,
+  FileText,
+  Loader2,
+  MapPin,
+  Send,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { useToast } from '@/components/ui/toast';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import NewAppointmentModal from '@/components/appointments/NewAppointmentModal';
-import {
-  INQUIRY_TYPE_OPTIONS,
-  PIPELINE_STAGE_META,
-  getInquiryPipelineState,
-  getInquiryTypeMeta,
-} from '@/utils/appointmentHelpers';
+import { appointmentService } from '@/services/appointmentService';
+import { inquiryService } from '@/services/inquiryService';
+import { getInquiryPipelineState } from '@/utils/appointmentHelpers';
+import { loadInquiryFormDraft } from './inquiryAutoFillHelper';
+import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
+
+export function getClientApprovedSchedules(inquiry) {
+  const messages = Array.isArray(inquiry?.messages) ? inquiry.messages : [];
+  const results = [];
+  const seen = new Set();
+
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const msg = messages[i];
+    const attachments = Array.isArray(msg?.attachments) ? msg.attachments : [];
+    for (let j = attachments.length - 1; j >= 0; j -= 1) {
+      const attachment = attachments[j];
+      if (
+        attachment?.type === 'inquiry_form_submission' &&
+        attachment?.formType === 'schedule' &&
+        attachment?.formData
+      ) {
+        const formId = String(attachment.formId || attachment.id || `schedule-${i}-${j}`);
+        if (seen.has(formId)) continue;
+        seen.add(formId);
+        results.push({
+          formId,
+          timestamp: msg?.timestamp || msg?.created_at || '',
+          formData: attachment.formData,
+        });
+      }
+    }
+  }
+  return results;
+}
+
+export function getLatestClientApprovedSchedule(inquiry) {
+  const schedules = getClientApprovedSchedules(inquiry);
+  return schedules[0]?.formData || null;
+}
+
+function mergeScheduleData(savedDraft, clientApprovedSchedule) {
+  if (!savedDraft && !clientApprovedSchedule) return null;
+  if (!clientApprovedSchedule) return savedDraft;
+  return {
+    ...(savedDraft || {}),
+    ...clientApprovedSchedule,
+  };
+}
 
 export default function QuickActionScheduleTab({
   inquiry = null,
-  property = null,
+  viewerRole = 'agent',
   onPipelineChange,
   onSendReply,
+  onOpenScheduleForm,
 }) {
+  const { toast } = useToast();
   const [pipeline, setPipeline] = useState(() => getInquiryPipelineState(inquiry));
-  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [submittingFormId, setSubmittingFormId] = useState(null);
+  const [submittedFormIds, setSubmittedFormIds] = useState(() => new Set());
+  const [reviewCard, setReviewCard] = useState(null);
 
   useEffect(() => {
     setPipeline(getInquiryPipelineState(inquiry));
+    setSubmittingFormId(null);
+    setSubmittedFormIds(new Set());
+    setReviewCard(null);
   }, [inquiry?.id]);
-
-  const typeMeta = getInquiryTypeMeta(pipeline.inquiry_type);
-  const stageMeta =
-    PIPELINE_STAGE_META[pipeline.pipeline_stage] || PIPELINE_STAGE_META.AGENT_REVIEWING;
-  const isPendingBrokerReview = pipeline.pipeline_stage === 'PENDING_BROKER_REVIEW';
-
-  const prefillInquiry = useMemo(() => {
-    if (!inquiry) return null;
-    return {
-      inquiry_id: inquiry.id,
-      inquiry_type: pipeline.inquiry_type,
-      client: {
-        id: inquiry.client_id || `client-${inquiry.id}`,
-        full_name: inquiry.client_name || 'Client',
-        email: inquiry.client_email || 'client@example.com',
-        phone: inquiry.client_phone || '+63 917 000 0000',
-      },
-      property: {
-        id: String(property?.id || inquiry.property_id || '1'),
-        title: property?.title || inquiry.property_title || 'Selected Property',
-        location:
-          property?.location || inquiry.property_location || inquiry.location || 'Metro Manila',
-        price: property?.price || inquiry.property_price || 0,
-      },
-      agent: inquiry.agent_id
-        ? {
-            id: inquiry.agent_id,
-            full_name: inquiry.agent_name || 'Assigned Agent',
-          }
-        : null,
-      notes: inquiry.last_message || inquiry.message || '',
-    };
-  }, [inquiry, property, pipeline.inquiry_type]);
 
   if (!inquiry) return null;
 
-  const updatePipeline = (patch, toastMsg) => {
-    const next = { ...pipeline, ...patch, updated_at: new Date().toISOString() };
-    setPipeline(next);
-    onPipelineChange?.(next);
-    if (toastMsg) toast.success(toastMsg);
-  };
+  const isBroker = viewerRole === 'broker';
+  const isPendingBrokerReview = pipeline.pipeline_stage === 'PENDING_BROKER_REVIEW';
+  const isConfirmedStage = pipeline.pipeline_stage === 'CONFIRMED';
+  const savedDraft = loadInquiryFormDraft(inquiry?.id);
+  const approvedSchedules = getClientApprovedSchedules(inquiry);
 
-  const handlePurposeChange = (nextType) => {
-    const nextMeta = getInquiryTypeMeta(nextType);
-    const nextStage = nextMeta.requiresBrokerApproval
-      ? 'PENDING_BROKER_REVIEW'
-      : pipeline.pipeline_stage === 'PENDING_BROKER_REVIEW'
-      ? 'AGENT_REVIEWING'
-      : pipeline.pipeline_stage;
+  const isEntrySubmitted = (formId) =>
+    submittedFormIds.has(formId) ||
+    ((isPendingBrokerReview || (isBroker && isConfirmedStage)) && submittedFormIds.size === 0);
 
-    updatePipeline(
-      { inquiry_type: nextType, pipeline_stage: nextStage, broker_review_note: '' },
-      nextMeta.requiresBrokerApproval
-        ? 'Escalated to Broker Review for Documentation & Reservation.'
-        : `Transactional purpose set to ${nextMeta.label}.`
+  const handleSubmitToBroker = async (targetEntry = null) => {
+    const entryKey = targetEntry?.formId || 'fallback';
+    if (submittingFormId || isEntrySubmitted(entryKey)) return;
+
+    const latestDraft = loadInquiryFormDraft(inquiry?.id);
+    const schedule = mergeScheduleData(
+      latestDraft,
+      targetEntry?.formData || getLatestClientApprovedSchedule(inquiry)
     );
-  };
 
-  const handleUpgradeToReservation = () => {
-    updatePipeline(
-      {
-        inquiry_type: 'DOCUMENTATION_RESERVATION',
-        pipeline_stage: 'PENDING_BROKER_REVIEW',
+    if (!schedule?.scheduleDate) {
+      onOpenScheduleForm?.();
+      return;
+    }
+
+    setSubmittingFormId(entryKey);
+    try {
+      const viewingMode = schedule.viewingMode || '';
+      const mappedType = /virtual|online|consult/i.test(viewingMode)
+        ? 'Online Consultation'
+        : 'Site Visit';
+
+      await appointmentService.createAppointment({
+        inquiry_id: inquiry.id,
+        client_id: inquiry.client_id || undefined,
+        property_id: String(
+          schedule.targetPropertyId || latestDraft?.targetPropertyId || inquiry.property_id || '1'
+        ),
+        property_title:
+          schedule.propertyTitle ||
+          schedule.targetReference ||
+          latestDraft?.targetReference ||
+          inquiry.property_title ||
+          'Property Viewing',
+        client_name: schedule.fullName || latestDraft?.fullName || inquiry.client_name || 'Client',
+        client_email: schedule.email || latestDraft?.email || inquiry.client_email || '',
+        client_phone:
+          schedule.mobile || latestDraft?.mobile || inquiry.client_phone || '+63 900 000 0000',
+        agent_id: inquiry.agent_id || undefined,
+        agent_name: schedule.agentName || latestDraft?.agentName || inquiry.agent_name || undefined,
+        appointment_date: schedule.scheduleDate,
+        appointment_time: schedule.scheduleTime || '10:00',
+        appointment_type: mappedType,
+        notes: schedule.scheduleNotes || '',
+        status: isBroker ? 'CONFIRMED' : 'PENDING_APPROVAL',
+      });
+
+      const next = {
+        ...pipeline,
+        pipeline_stage: isBroker ? 'CONFIRMED' : 'PENDING_BROKER_REVIEW',
         broker_review_note: '',
-      },
-      'Upgraded to Documentation & Reservation. Sent to Supervising Broker for approval.'
-    );
-  };
+        updated_at: new Date().toISOString(),
+      };
+      setSubmittedFormIds((prev) => {
+        const updated = new Set(prev);
+        updated.add(entryKey);
+        return updated;
+      });
+      setPipeline(next);
+      onPipelineChange?.(next);
+      try {
+        await inquiryService.updateInquiry(inquiry.id, {
+          status: 'scheduled',
+          preferred_date: schedule.scheduleDate,
+        });
+      } catch {
+        // Keep pipeline state even if optional update fails
+      }
+      toast({
+        title: isBroker ? 'Schedule Approved' : 'Submitted for Approval',
+        description: isBroker
+          ? 'Appointment confirmed and added to the client calendar.'
+          : 'Appointment endorsed to the Managing Broker for approval.',
+      });
 
-  const handleAppointmentCreated = async (appt) => {
-    updatePipeline(
-      {
-        pipeline_stage: 'SCHEDULED_PENDING_CLIENT',
-        linked_appointment_id: appt?.id || null,
-      },
-      'Appointment scheduled! Client approval link sent.'
-    );
-
-    if (onSendReply && appt) {
-      const dateStr = appt.appointment_date || 'scheduled date';
-      const timeStr = appt.appointment_time || '';
-      await onSendReply(
-        `Scheduled ${typeMeta.label} on ${dateStr}${timeStr ? ` at ${timeStr}` : ''}. Please confirm using your email approval link.`
-      );
+      if (onSendReply) {
+        const timePart = schedule.scheduleTime
+          ? schedule.scheduleEndTime
+            ? ` (${schedule.scheduleTime} – ${schedule.scheduleEndTime})`
+            : ` at ${schedule.scheduleTime}`
+          : '';
+        await onSendReply(
+          isBroker
+            ? `Appointment for ${schedule.scheduleDate}${timePart} has been approved and confirmed by the Managing Broker.`
+            : `Appointment request for ${schedule.scheduleDate}${timePart} has been submitted to the Managing Broker for review and approval.`
+        );
+      }
+    } catch (err) {
+      toast({
+        title: 'Submission Failed',
+        description: err?.response?.data?.error || err?.message || 'Unable to submit appointment to Broker.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSubmittingFormId(null);
     }
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid="quick-action-schedule-tab">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-          Transactional Schedule
-        </p>
-        <Badge variant="outline" className="text-xs font-semibold">
-          {stageMeta.label}
-        </Badge>
-      </div>
-
-      {/* Transactional Purpose Selector */}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="quick-action-purpose" className="text-xs font-semibold text-on-surface">
-          Transactional Purpose
-        </Label>
-        <NativeSelect
-          id="quick-action-purpose"
-          value={pipeline.inquiry_type}
-          onChange={(e) => handlePurposeChange(e.target.value)}
-          className="w-full h-10 text-xs"
-        >
-          {INQUIRY_TYPE_OPTIONS.map((opt) => (
-            <NativeSelectOption key={opt.key} value={opt.key}>
-              {opt.label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <p className="text-xs text-on-surface-variant leading-snug">{typeMeta.description}</p>
-      </div>
-
-      {/* Broker Approval Gate Notice */}
+    <div className="flex flex-col gap-4" data-testid="quick-action-schedule-tab">
       {isPendingBrokerReview && (
         <Alert className="border-amber-200 bg-amber-50 text-amber-900">
           <AlertTriangle className="size-4 text-amber-600" />
           <AlertDescription className="text-xs leading-relaxed">
-            <strong>Pending Broker Review</strong> — waiting for supervising broker approval before
-            scheduling Documentation &amp; Reservation.
+            <strong>Pending Approval</strong> — waiting for supervising broker review.
           </AlertDescription>
         </Alert>
       )}
@@ -170,45 +213,177 @@ export default function QuickActionScheduleTab({
       )}
 
       {pipeline.pipeline_stage === 'SCHEDULED_PENDING_CLIENT' && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 flex items-start gap-2 text-xs text-blue-800">
-          <CheckCircle2 className="size-4 shrink-0 mt-0.5 text-blue-600" />
-          <span>Slot held — waiting for client email link confirmation.</span>
+        <div className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-800">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-blue-600" />
+          <span>Slot held — waiting for client confirmation.</span>
         </div>
       )}
 
-      {/* Primary Action: Open Pre-filled Scheduler */}
-      <div className="flex flex-col gap-2 pt-1">
+      {approvedSchedules.length > 0 ? (
+        <div
+          className="flex max-h-72 flex-col gap-3 overflow-y-auto custom-scrollbar pr-1"
+          data-testid="client-approved-schedules-list"
+        >
+          {approvedSchedules.map((entry, index) => {
+            const isCurrent = index === 0;
+            const merged = mergeScheduleData(savedDraft, entry.formData);
+            const isCardSubmitted = isCurrent && isEntrySubmitted(entry.formId);
+            const isCardSubmitting = submittingFormId === entry.formId;
+
+            return (
+              <div
+                key={entry.formId}
+                className={
+                  isCurrent
+                    ? 'flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-on-surface'
+                    : 'flex flex-col gap-3 rounded-xl border border-outline bg-background p-4 text-xs text-on-surface'
+                }
+                data-testid={
+                  isCurrent ? 'client-approved-schedule-card' : 'previous-approved-schedule-card'
+                }
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-on-surface">
+                    Client Approved Schedule
+                  </span>
+                  <Badge variant={isCurrent ? 'success' : 'secondary'}>
+                    {isCurrent && <CheckCircle2 className="size-3.5" />}
+                    <span>{isCurrent ? 'Current' : 'Previous'}</span>
+                  </Badge>
+                </div>
+
+                <div className="flex flex-col gap-1 text-on-surface-variant">
+                  {merged?.scheduleDate && (
+                    <div className="flex items-center gap-2">
+                      <Calendar className="size-4 shrink-0 text-primary" />
+                      <span className="font-medium text-on-surface">
+                        {merged.scheduleDate}
+                      </span>
+                    </div>
+                  )}
+
+                  {merged?.scheduleTime && (
+                    <div className="flex items-center gap-2">
+                      <Clock className="size-4 shrink-0 text-primary" />
+                      <span className="font-medium text-on-surface">
+                        {merged.scheduleEndTime
+                          ? `${merged.scheduleTime} – ${merged.scheduleEndTime}`
+                          : merged.scheduleTime}
+                      </span>
+                    </div>
+                  )}
+
+                  {merged?.viewingMode && (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="size-4 shrink-0 text-primary" />
+                      <span className="font-medium text-on-surface">
+                        {merged.viewingMode}
+                      </span>
+                    </div>
+                  )}
+
+                  {merged?.scheduleNotes && (
+                    <div className="flex items-start gap-2 pt-1">
+                      <FileText className="mt-0.5 size-4 shrink-0 text-on-surface-variant" />
+                      <span className="leading-relaxed text-on-surface-variant">
+                        {merged.scheduleNotes}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      setReviewCard({
+                        formId: entry.formId,
+                        formType: 'schedule',
+                        formTitle: 'Schedule Inquiry',
+                        formData: merged,
+                        readOnly: true,
+                      })
+                    }
+                    className="w-full min-h-11 bg-surface"
+                  >
+                    <Eye data-icon="inline-start" />
+                    <span>Review Details</span>
+                  </Button>
+
+                  {isCurrent && (
+                    <Button
+                      type="button"
+                      onClick={() => handleSubmitToBroker(entry)}
+                      disabled={Boolean(submittingFormId) || isCardSubmitted}
+                      className="w-full min-h-11"
+                    >
+                      {isCardSubmitting ? (
+                        <Loader2 className="motion-safe:animate-spin" data-icon="inline-start" />
+                      ) : isCardSubmitted ? (
+                        <Clock data-icon="inline-start" />
+                      ) : (
+                        <Send data-icon="inline-start" />
+                      )}
+                      <span>
+                        {isCardSubmitted
+                          ? isBroker
+                            ? 'Confirmed'
+                            : 'Pending Approval'
+                          : isCardSubmitting
+                            ? 'Submitting...'
+                            : isBroker
+                              ? 'Approve & Confirm'
+                              : 'Submit for Approval'}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
         <Button
           type="button"
-          onClick={() => setScheduleOpen(true)}
-          disabled={isPendingBrokerReview}
+          onClick={() => handleSubmitToBroker(null)}
+          disabled={
+            Boolean(submittingFormId) ||
+            isPendingBrokerReview ||
+            (isBroker && isConfirmedStage)
+          }
           className="w-full min-h-11"
         >
-          <CalendarPlus data-icon="inline-start" />
-          <span>Open Scheduler</span>
+          {submittingFormId === 'fallback' ? (
+            <Loader2 className="motion-safe:animate-spin" data-icon="inline-start" />
+          ) : isPendingBrokerReview || (isBroker && isConfirmedStage) ? (
+            <Clock data-icon="inline-start" />
+          ) : (
+            <Send data-icon="inline-start" />
+          )}
+          <span>
+            {isPendingBrokerReview
+              ? 'Pending Approval'
+              : isBroker && isConfirmedStage
+                ? 'Confirmed'
+                : submittingFormId === 'fallback'
+                  ? 'Submitting...'
+                  : isBroker
+                    ? 'Approve & Confirm'
+                    : 'Submit for Approval'}
+          </span>
         </Button>
+      )}
 
-        {pipeline.inquiry_type !== 'DOCUMENTATION_RESERVATION' && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleUpgradeToReservation}
-            className="w-full min-h-10"
-          >
-            <ArrowUpRight data-icon="inline-start" />
-            <span>Upgrade to Reservation</span>
-          </Button>
-        )}
-      </div>
-
-      <NewAppointmentModal
-        open={scheduleOpen}
-        onOpenChange={setScheduleOpen}
-        role="agent"
-        currentUserId={inquiry.agent_id || 'agent-1'}
-        prefillInquiry={prefillInquiry}
-        onCreated={handleAppointmentCreated}
+      <UnifiedInquiryFormModal
+        open={Boolean(reviewCard)}
+        onOpenChange={(open) => {
+          if (!open) setReviewCard(null);
+        }}
+        mode="review"
+        readOnly
+        formCard={reviewCard}
+        inquiry={inquiry}
       />
     </div>
   );

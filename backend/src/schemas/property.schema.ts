@@ -273,3 +273,14 @@ export const queryEditRequestsSchema = z.object({
 });
 export type QueryEditRequestsInput = z.infer<typeof queryEditRequestsSchema>;
 
+export const markPropertySoldSchema = z.object({
+  tcp: z.coerce.number().finite().positive('Total Contract Price (TCP) must be greater than zero.'),
+  developerName: z.string().trim().min(2, 'Developer name is required.').max(150),
+  clientName: z.string().trim().min(2, 'Client name is required.').max(150),
+  proofOfTransactionUrl: z.string().trim().min(1, 'Proof of transaction is required.'),
+  proofOfTransactionName: z.string().trim().max(255).optional(),
+  saleDate: z.string().trim().optional(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export type MarkPropertySoldInput = z.infer<typeof markPropertySoldSchema>;
+

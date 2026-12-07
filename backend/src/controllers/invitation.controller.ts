@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { InvitationService } from '../services/invitation.service';
 import { AuthenticatedRequest } from '../middleware/auth.middleware';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import type { ApiResponse } from '../types/api';
 
 function classifyInvitationError(err: any): number {
@@ -117,8 +118,12 @@ export class InvitationController {
    */
   public static async list(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
+      const scope = resolveWorkspaceScope((req as AuthenticatedRequest).user);
       const status = req.query.status as string | undefined;
-      const list = await InvitationService.listInvitations(status);
+      const list = await InvitationService.listInvitations(
+        status,
+        !scope.isAdmin && scope.brokerId ? scope.brokerId : undefined
+      );
       res.status(200).json({
         success: true,
         data: list,

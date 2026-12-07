@@ -4,13 +4,14 @@ import {
   Building2, CheckCircle2, Plus, RotateCw, Edit3,
   MapPin, Maximize2, Bed, Bath, Copy, MoreVertical,
   Search, X, SlidersHorizontal, AlertCircle,
-  List, LayoutGrid, Map as MapIcon, Archive, Trash2, RotateCcw, UserCheck, History
+  List, LayoutGrid, Map as MapIcon, Archive, Trash2, RotateCcw, UserCheck, History, ChevronDown, Check
 } from 'lucide-react';
 import { GooglePropertyMap } from '../../../components/ui/map';
 import DataTable from '../../../components/dashboard/DataTable';
 import ProposalReviewDrawer from '../../../components/cms/ProposalReviewDrawer';
 import ReassignAgentModal from '../../../components/dashboard/ReassignAgentModal';
 import PropertyFilterToolbar from '../../../components/properties/PropertyFilterToolbar';
+import MarkSoldModal from '../../../components/properties/MarkSoldModal';
 import ArchivePropertyModal from '../../../components/ui/modals/ArchivePropertyModal';
 import DeletePropertyModal from '../../../components/ui/modals/DeletePropertyModal';
 import {
@@ -26,7 +27,7 @@ import auditService from '../../../services/auditService';
 import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../utils/cn';
 import { Button, buttonVariants } from '../../../components/ui/button';
-import { Card, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
+import { Badge, Card, Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from '../../../components/ui/empty';
 import { Spinner } from '../../../components/ui';
 import { TableSkeleton, CardGridSkeleton } from '../../../components/dashboard/skeletons';
@@ -117,16 +118,25 @@ const ACTIVITY_TTL_MS = 3 * 24 * 60 * 60 * 1000;
 
 const BROKER_STATUS_STYLES = {
   DRAFT: { label: 'Draft', pill: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
-  PENDING_APPROVAL: { label: 'Pending Approval', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 animate-pulse' },
+  PENDING_APPROVAL: { label: 'Pending Approval', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 motion-safe:animate-pulse' },
   AWAITING_AGENT: { label: 'Awaiting Agent', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
-  NEEDS_AGENT: { label: 'Needs Agent', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-400' },
-  AGENT_DECLINED: { label: 'Agent Declined', pill: 'bg-red-50 text-red-700 border-red-200', dot: 'bg-red-500' },
+  NEEDS_AGENT: { label: 'Needs Agent', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
+  AGENT_DECLINED: { label: 'Agent Declined', pill: 'bg-red-50 text-red-600 border-red-200', dot: 'bg-red-500' },
   PUBLISHED: { label: 'Published', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
-  RESERVED: { label: 'Reserved', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
-  UNPUBLISHED: { label: 'Off Market', pill: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
-  CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
-  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-300', dot: 'bg-slate-400' },
+  RESERVED: { label: 'Reserved', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
+  UNPUBLISHED: { label: 'Off Market', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-[#FF8559]' },
+  CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-500' },
+  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
 };
+
+const BROKER_QUICK_STATUS_OPTIONS = [
+  { key: 'PUBLISHED', label: 'Published', dot: 'bg-emerald-500', payload: { status: 'available', standard_status: 'Active', standardStatus: 'Active', is_published: true } },
+  { key: 'DRAFT', label: 'Draft', dot: 'bg-blue-500', payload: { status: 'pending', standard_status: 'Draft', standardStatus: 'Draft', is_published: false } },
+  { key: 'RESERVED', label: 'Reserved', dot: 'bg-indigo-500', payload: { status: 'reserved', standard_status: 'Pending', standardStatus: 'Pending' } },
+  { key: 'UNPUBLISHED', label: 'Off Market', dot: 'bg-orange-500', payload: { status: 'inactive', standard_status: 'Inactive', standardStatus: 'Inactive', is_published: false } },
+  { key: 'CLOSED', label: 'Closed / Sold', dot: 'bg-slate-500' },
+  { key: 'ARCHIVED', label: 'Archive', dot: 'bg-slate-400' },
+];
 
 function hasAssignedAgent(p) {
   const key = p.list_agent_key || p.listAgentKey || p.agent_id || p.agentId;
@@ -323,6 +333,20 @@ export default function BrokerProperties() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
   const [batchDeleteMode, setBatchDeleteMode] = useState(false);
+  const [markSoldTarget, setMarkSoldTarget] = useState(null);
+  const [statusUpdatingId, setStatusUpdatingId] = useState(null);
+  const [batchUpdating, setBatchUpdating] = useState(false);
+
+  const handleReserveClick = async (row) => {
+    const targetId = row.id || row.listingKey;
+    try {
+      const res = await propertyService.reserveProperty(targetId);
+      syncUpdatedPropertyRow(row, res, 'Active Under Contract');
+      showToast(`"${row.title}" marked as Reserved and unpublished.`);
+    } catch (err) {
+      showToast(err?.message || 'Failed to mark listing as Reserved.');
+    }
+  };
 
   const handleArchiveClick = (row) => {
     setTargetArchiveProperty(row);
@@ -394,6 +418,35 @@ export default function BrokerProperties() {
       );
     } catch (err) {
       showToast(err.message || 'Failed to reactivate listing.');
+    }
+  };
+
+  const handleQuickStatusChange = async (row, optionKey) => {
+    const currentStatus = getBrokerDisplayStatus(row);
+    if (optionKey === currentStatus) return;
+
+    if (optionKey === 'CLOSED') {
+      setMarkSoldTarget(row);
+      return;
+    }
+    if (optionKey === 'ARCHIVED') {
+      handleArchiveClick(row);
+      return;
+    }
+
+    const option = BROKER_QUICK_STATUS_OPTIONS.find((opt) => opt.key === optionKey);
+    if (!option?.payload) return;
+
+    const targetId = row.id || row.listingKey;
+    setStatusUpdatingId(targetId);
+    try {
+      const res = await propertyService.updateProperty(targetId, option.payload);
+      syncUpdatedPropertyRow(row, res, option.payload.standardStatus);
+      showToast(`Listing "${row.title}" status updated to ${option.label}.`);
+    } catch (err) {
+      showToast(err.message || 'Failed to update listing status.');
+    } finally {
+      setStatusUpdatingId(null);
     }
   };
 
@@ -895,16 +948,35 @@ export default function BrokerProperties() {
   // Batch Status Update
   const handleBatchStatusUpdate = async (newStatus, newStandardStatus) => {
     const keysToUpdate = Array.from(selectedKeys);
-    if (keysToUpdate.length === 0) return;
+    if (keysToUpdate.length === 0 || batchUpdating) return;
+
+    if (newStatus === 'SOLD' || newStandardStatus === 'Closed') {
+      if (keysToUpdate.length > 1) {
+        showToast('Select one property at a time to mark Sold (TCP and proof of transaction are required per listing).');
+        return;
+      }
+      const targetRow = properties.find((p) => (p.id || p.listingKey) === keysToUpdate[0]);
+      if (targetRow) {
+        setSelectedKeys(new Set());
+        setMarkSoldTarget(targetRow);
+      }
+      return;
+    }
+
     const previousProperties = properties;
+    const isReservedBatch = newStatus === 'RESERVED' || newStandardStatus === 'Active Under Contract';
+    const isActivateBatch = newStatus === 'AVAILABLE' || newStandardStatus === 'Active';
+    setBatchUpdating(true);
     setProperties(prev => prev.map(p => {
-      const key = p.listingKey || p.id;
+      const key = p.id || p.listingKey;
       if (selectedKeys.has(key)) {
         return {
           ...p,
           status: newStatus,
           standard_status: newStandardStatus || newStatus,
           standardStatus: newStandardStatus || newStatus,
+          ...(isReservedBatch ? { is_published: false, isPublished: false } : {}),
+          ...(isActivateBatch ? { is_published: true, isPublished: true } : {}),
         };
       }
       return p;
@@ -913,22 +985,30 @@ export default function BrokerProperties() {
 
     try {
       const results = await Promise.allSettled(
-        keysToUpdate.map(id => propertyService.updateProperty(id, {
-          status: newStatus,
-          standardStatus: newStandardStatus || newStatus
-        }))
+        keysToUpdate.map(id =>
+          isReservedBatch
+            ? propertyService.reserveProperty(id)
+            : propertyService.updateProperty(id, {
+                status: isActivateBatch ? 'available' : String(newStatus).toLowerCase(),
+                standard_status: newStandardStatus || newStatus,
+                standardStatus: newStandardStatus || newStatus,
+                ...(isActivateBatch ? { is_published: true, isPublished: true } : {}),
+              })
+        )
       );
       const failures = results.filter(r => r.status === 'rejected');
       if (failures.length > 0) {
-        showToast(`Partial failure: ${failures.length} listings failed to update. Re-syncing...`);
+        showToast(`Partial failure: ${failures.length} listings failed to update. Re-syncing...`, 'destructive');
         fetchProperties(true);
       } else {
-        showToast(`Updated ${keysToUpdate.length} listings to "${newStatus}"`);
+        showToast(`Updated ${keysToUpdate.length} listing${keysToUpdate.length === 1 ? '' : 's'} to "${newStandardStatus || newStatus}".`);
       }
     } catch (err) {
       console.error('Batch update API dispatch failure:', err);
       setProperties(previousProperties);
-      showToast('Batch update failed. Reverted changes.');
+      showToast('Batch update failed. Reverted changes.', 'destructive');
+    } finally {
+      setBatchUpdating(false);
     }
   };
 
@@ -1174,17 +1254,63 @@ export default function BrokerProperties() {
       render: (row) => {
         const displayStatus = getBrokerDisplayStatus(row);
         const cfg = BROKER_STATUS_STYLES[displayStatus] || BROKER_STATUS_STYLES.PUBLISHED;
+        const rowId = row.id || row.listingKey;
+        const isUpdating = statusUpdatingId === rowId;
 
         return (
-          <div className="flex items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
-              {displayStatus === 'ARCHIVED' ? (
-                <Archive className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
-              )}
-              {cfg.label}
-            </span>
+          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isUpdating}
+                    data-testid={`status-dropdown-trigger-${rowId}`}
+                    aria-label={`Change status from ${cfg.label}`}
+                    className="h-auto p-0 rounded-full hover:bg-transparent focus-visible:ring-2 focus-visible:ring-primary/20"
+                  />
+                }
+              >
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'normal-case tracking-normal gap-1.5 px-2.5 py-1 text-xs font-semibold border transition-opacity hover:opacity-90 cursor-pointer',
+                    cfg.pill
+                  )}
+                >
+                  {isUpdating ? (
+                    <Spinner className="size-3.5" />
+                  ) : displayStatus === 'ARCHIVED' ? (
+                    <Archive className="size-3.5 shrink-0" />
+                  ) : (
+                    <span className={cn('size-2 rounded-full shrink-0', cfg.dot)} />
+                  )}
+                  <span>{cfg.label}</span>
+                  <ChevronDown className="size-3.5 opacity-75 shrink-0" />
+                </Badge>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48 p-1.5 rounded-xl border-outline shadow-xl">
+                {BROKER_QUICK_STATUS_OPTIONS.map((opt) => {
+                  const isCurrent = displayStatus === opt.key;
+                  return (
+                    <DropdownMenuItem
+                      key={opt.key}
+                      disabled={isCurrent || isUpdating}
+                      onClick={() => handleQuickStatusChange(row, opt.key)}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium rounded-lg cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className={cn('size-2 rounded-full shrink-0', opt.dot)} />
+                        <span>{opt.label}</span>
+                      </span>
+                      {isCurrent && <Check className="size-3.5 text-primary shrink-0" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
             {displayStatus === 'PENDING_APPROVAL' && (
               <Button
                 type="button"
@@ -1224,19 +1350,19 @@ export default function BrokerProperties() {
               handleOpenAuditModal(row, activityBadge);
             }}
             className={cn(
-              'h-auto text-left rounded-lg px-2.5 py-1.5 -mx-2.5 flex flex-col items-start gap-0.5 border font-normal',
+              'group h-auto text-left rounded-lg px-2.5 py-1.5 -mx-2.5 flex flex-col items-start gap-0.5 border font-normal transition-colors',
               activityBadge === 'NEW'
                 ? 'bg-teal-50 border-primary/30 hover:bg-tertiary-container/60'
                 : activityBadge === 'EDITED'
                   ? 'bg-amber-50 border-amber-200 hover:bg-amber-100/70'
-                  : 'border-transparent hover:bg-slate-50'
+                  : 'border-transparent hover:bg-teal-50/70 hover:border-primary/30'
             )}
             title="Click to view audit trail and listing preview"
           >
             <div className="flex items-center gap-1.5">
               <span
                 className={cn(
-                  'text-sm font-medium leading-snug',
+                  'text-sm font-medium leading-snug transition-colors group-hover:text-primary group-hover:underline decoration-primary/40 underline-offset-2',
                   activityBadge === 'NEW'
                     ? 'text-primary font-semibold'
                     : activityBadge === 'EDITED'
@@ -1326,6 +1452,27 @@ export default function BrokerProperties() {
                   <History className="w-4 h-4 text-[#0F766E]" />
                   <span>Audit Trail</span>
                 </DropdownMenuItem>
+                {String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'CLOSED' && (
+                  <>
+                    <DropdownMenuSeparator className="my-1 bg-[#E2E8F0]" />
+                    {String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'ACTIVE UNDER CONTRACT' && (
+                      <DropdownMenuItem
+                        onClick={() => handleReserveClick(row)}
+                        className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                      >
+                        <AlertCircle className="w-4 h-4 text-amber-600" />
+                        <span>Mark as Reserved</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onClick={() => setMarkSoldTarget(row)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-[#0F766E] hover:bg-teal-50 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-[#0F766E]" />
+                      <span>Mark as Sold</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuSeparator className="my-1 bg-[#E2E8F0]" />
                 {isArchived ? (
                   <DropdownMenuItem
@@ -1440,6 +1587,99 @@ export default function BrokerProperties() {
       )
     }
   ];
+
+  const renderPropertyCard = (prop, { isMapMode = false } = {}) => {
+    const displayStatus = getBrokerDisplayStatus(prop);
+    const isArchivedCard = displayStatus === 'ARCHIVED';
+    const statusCfg = BROKER_STATUS_STYLES[displayStatus] || BROKER_STATUS_STYLES.PUBLISHED;
+    const priceDisplay = typeof prop.price === 'number'
+      ? `₱${prop.price.toLocaleString()}`
+      : (prop.price || 'Price upon request');
+    const isSelected = isMapMode && selectedMapPropertyId === prop.id;
+    const isHovered = isMapMode && hoveredMapPropertyId === prop.id;
+    const editPath = `/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`;
+
+    return (
+      <Card
+        key={prop.id}
+        onClick={() => (isMapMode ? setSelectedMapPropertyId(prop.id) : navigate(editPath))}
+        onMouseEnter={isMapMode ? () => setHoveredMapPropertyId(prop.id) : undefined}
+        onMouseLeave={isMapMode ? () => setHoveredMapPropertyId(null) : undefined}
+        className={cn(
+          '@container rounded-xl border bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between',
+          isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-outline',
+          isHovered && 'bg-teal-50/20',
+          isArchivedCard && 'opacity-75'
+        )}
+        data-testid={`${isMapMode ? 'map' : 'grid'}-property-card-${prop.id}`}
+        data-card="broker-card"
+      >
+        <div>
+          <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
+            {prop.mainImage || (prop.images && prop.images[0]) ? (
+              <img
+                src={prop.mainImage || prop.images[0]}
+                alt={prop.title}
+                className={cn(
+                  'w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none',
+                  isArchivedCard && 'grayscale-[35%]'
+                )}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-slate-300">
+                <Building2 className="w-12 h-12" />
+              </div>
+            )}
+            <div className="absolute top-3 left-3">
+              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs', statusCfg.pill)}>
+                {isArchivedCard ? (
+                  <Archive className="w-3 h-3 shrink-0" />
+                ) : (
+                  <span className={cn('w-1.5 h-1.5 rounded-full', statusCfg.dot)} />
+                )}
+                {statusCfg.label}
+              </span>
+            </div>
+          </div>
+          <div className="p-4 space-y-2">
+            <div className="text-xs font-mono text-primary font-semibold">
+              {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
+            </div>
+            <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
+              {prop.title}
+            </h4>
+            <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>{prop.city || prop.location || 'Metro Manila'}</span>
+            </p>
+            <div className="text-base font-extrabold text-primary font-mono pt-1">
+              {priceDisplay}
+            </div>
+          </div>
+        </div>
+        <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between text-xs text-on-surface-variant">
+          <div className="flex items-center gap-2.5 text-xs">
+            <span>{prop.bedrooms ?? 0} beds</span>
+            <span>&bull;</span>
+            <span>{prop.bathrooms ?? 0} baths</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(editPath);
+            }}
+            className="rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold gap-1.5 normal-case"
+            title="Edit listing in studio"
+          >
+            <Edit3 className="size-3" />
+            <span>Edit</span>
+          </Button>
+        </div>
+      </Card>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6 w-full min-w-0 max-w-full">
@@ -1693,90 +1933,9 @@ export default function BrokerProperties() {
                 <span className="font-semibold text-on-surface">Showing {filteredProperties.length} Properties</span>
                 <span className="text-xs font-mono">Click card or pin to highlight</span>
               </div>
-              {filteredProperties.map((prop) => {
-                const isSelected = selectedMapPropertyId === prop.id;
-                const isHovered = hoveredMapPropertyId === prop.id;
-                const priceDisplay = typeof prop.price === 'number'
-                  ? `₱${prop.price.toLocaleString()}`
-                  : (prop.price || 'Price upon request');
-
-                return (
-                  <div
-                    key={prop.id}
-                    onClick={() => setSelectedMapPropertyId(prop.id)}
-                    onMouseEnter={() => setHoveredMapPropertyId(prop.id)}
-                    onMouseLeave={() => setHoveredMapPropertyId(null)}
-                    className={cn(
-                      "@container p-4 rounded-xl border bg-surface transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md",
-                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-outline hover:border-outline-variant",
-                      isHovered && "bg-teal-50/20"
-                    )}
-                    data-testid={`map-property-card-${prop.id}`}
-                    data-card="broker-card"
-                  >
-                    <div className="flex flex-col @xs:flex-row gap-3">
-                      <div className="w-20 h-20 rounded-lg overflow-hidden bg-surface-variant shrink-0 border border-outline">
-                        {prop.mainImage || (prop.images && prop.images[0]) ? (
-                          <img
-                            src={prop.mainImage || prop.images[0]}
-                            alt={prop.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-slate-300">
-                            <Building2 className="w-8 h-8" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-mono text-primary font-semibold">{prop.listingKey || prop.listing_key || 'HSR-LISTING'}</span>
-                          <span className="text-xs font-bold uppercase px-2 py-0.5 rounded-full bg-surface-variant text-on-surface">
-                            {prop.standard_status || prop.standardStatus || prop.status || 'Active'}
-                          </span>
-                        </div>
-                        <h4 className="text-xs font-bold text-on-surface truncate leading-snug">
-                          {prop.title}
-                        </h4>
-                        <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
-                          <MapPin className="w-3 h-3 text-primary shrink-0" />
-                          <span>{prop.city || prop.location || 'Metro Manila'}</span>
-                        </p>
-                        <div className="text-sm font-extrabold text-primary font-mono">
-                          {priceDisplay}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-outline flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-3 text-xs text-on-surface-variant">
-                        {prop.bedrooms != null && (
-                          <span className="flex items-center gap-1">
-                            <Bed className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{prop.bedrooms} beds</span>
-                          </span>
-                        )}
-                        {prop.bathrooms != null && (
-                          <span className="flex items-center gap-1">
-                            <Bath className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{prop.bathrooms} baths</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Link
-                          to={`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          <span>Edit</span>
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {filteredProperties.map((prop) => renderPropertyCard(prop, { isMapMode: true }))}
+              </div>
             </div>
 
             {/* Right Sticky Cadastral Map Viewport */}
@@ -1794,84 +1953,7 @@ export default function BrokerProperties() {
           </div>
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="grid-view">
-            {filteredProperties.map((prop) => {
-              const displayStatus = getBrokerDisplayStatus(prop);
-              const isArchivedCard = displayStatus === 'ARCHIVED';
-              const statusCfg = BROKER_STATUS_STYLES[displayStatus] || BROKER_STATUS_STYLES.PUBLISHED;
-              const priceDisplay = typeof prop.price === 'number'
-                ? `₱${prop.price.toLocaleString()}`
-                : (prop.price || 'Price upon request');
-              return (
-                <Card
-                  key={prop.id}
-                  onClick={() => navigate(`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`)}
-                  className={`@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between ${isArchivedCard ? 'opacity-75' : ''}`}
-                  data-testid={`grid-property-card-${prop.id}`}
-                  data-card="broker-card"
-                >
-                  <div>
-                    <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
-                      {prop.mainImage || (prop.images && prop.images[0]) ? (
-                        <img
-                          src={prop.mainImage || prop.images[0]}
-                          alt={prop.title}
-                          className={`w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none ${isArchivedCard ? 'grayscale-[35%]' : ''}`}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-slate-300">
-                          <Building2 className="w-12 h-12" />
-                        </div>
-                      )}
-                      <div className="absolute top-3 left-3">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs ${statusCfg.pill}`}>
-                          {isArchivedCard ? (
-                            <Archive className="w-3 h-3 shrink-0" />
-                          ) : (
-                            <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
-                          )}
-                          {statusCfg.label}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="p-4 space-y-2">
-                      <div className="text-xs font-mono text-primary font-semibold">
-                        {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
-                      </div>
-                      <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
-                        {prop.title}
-                      </h4>
-                      <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
-                        <span>{prop.city || prop.location || 'Metro Manila'}</span>
-                      </p>
-                      <div className="text-base font-extrabold text-primary font-mono pt-1">
-                        {priceDisplay}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between text-xs text-on-surface-variant">
-                    <div className="flex items-center gap-2.5 text-xs">
-                      <span>{prop.bedrooms ?? 0} beds</span>
-                      <span>â€¢</span>
-                      <span>{prop.bathrooms ?? 0} baths</span>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/broker/properties/${prop.id || prop.listingKey || prop.listingId}/edit`);
-                      }}
-                      className="rounded-full bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold gap-1.5 normal-case"
-                      title="Edit listing in studio"
-                    >
-                      <Edit3 className="size-3" />
-                      <span>Edit</span>
-                    </Button>
-                  </div>
-                </Card>
-              );
-            })}
+            {filteredProperties.map((prop) => renderPropertyCard(prop))}
           </div>
         ) : (
           <DataTable
@@ -1896,68 +1978,74 @@ export default function BrokerProperties() {
 
       {/* Floating Batch Action Bar */}
       {selectedKeys.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-[#1E293B] text-white px-4 py-2.5 rounded-lg shadow-2xl flex items-center gap-4 text-xs border border-slate-700 motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200">
-          <div className="flex items-center gap-2 font-mono">
-            <span className="w-5 h-5 rounded-full bg-[#14B8A6] text-[#0F172A] font-bold flex items-center justify-center text-xs">
+        <div
+          role="region"
+          aria-label="Bulk property actions"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] sm:w-auto max-w-4xl bg-surface text-on-surface px-4 py-3 rounded-xl shadow-xl border border-outline flex flex-wrap items-center justify-between sm:justify-center gap-3 text-xs motion-safe:animate-in motion-safe:slide-in-from-bottom motion-safe:duration-200"
+        >
+          <div className="flex items-center gap-2">
+            <span className="size-6 rounded-full bg-primary text-white font-bold flex items-center justify-center text-xs tabular-nums">
               {selectedKeys.size}
             </span>
-            <span className="text-slate-300">selected</span>
+            <span className="font-semibold text-on-surface">selected</span>
           </div>
-          <div className="h-4 w-px bg-slate-700" />
-          <div className="flex items-center gap-2 font-mono text-xs">
+          <div className="hidden sm:block h-5 w-px bg-outline" />
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
-              size="sm"
+              disabled={batchUpdating}
               onClick={() => handleBatchStatusUpdate('AVAILABLE', 'Active')}
-              className="h-auto px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
+              className="h-10 px-4 bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
             >
-              Approve &amp; Activate
+              {batchUpdating ? <Spinner className="size-4 mr-1.5" /> : <Check className="size-4 mr-1.5" />}
+              <span>Approve &amp; Activate</span>
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
+              variant="outline"
+              disabled={batchUpdating}
               onClick={() => handleBatchStatusUpdate('RESERVED', 'Active Under Contract')}
-              className="h-auto px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white hover:text-white text-xs"
+              className="h-10 px-3 border-outline bg-surface text-on-surface hover:bg-surface-variant text-xs font-medium"
             >
-              Set Reserved
+              <span>Set Reserved</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={batchUpdating}
+              onClick={() => handleBatchStatusUpdate('SOLD', 'Closed')}
+              className="h-10 px-3 border-outline bg-surface text-on-surface hover:bg-surface-variant text-xs font-medium"
+            >
+              <span>Set Sold</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={batchUpdating}
+              onClick={handleBatchArchivePrompt}
+              className="h-10 px-3 border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 text-xs font-medium"
+            >
+              <Archive className="size-4 mr-1.5" />
+              <span>Archive</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={batchUpdating}
+              onClick={handleBatchDeletePrompt}
+              className="h-10 px-3 border-red-200 bg-red-50 text-red-600 hover:bg-red-100 text-xs font-medium"
+            >
+              <Trash2 className="size-4 mr-1.5" />
+              <span>Delete</span>
             </Button>
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              onClick={() => handleBatchStatusUpdate('SOLD', 'Closed')}
-              className="h-auto px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-white hover:text-white text-xs"
-            >
-              Set Sold
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleBatchArchivePrompt}
-              className="h-auto px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-xs flex items-center gap-1.5"
-            >
-              <Archive className="w-3.5 h-3.5" />
-              <span>Archive Selected</span>
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleBatchDeletePrompt}
-              className="h-auto px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs flex items-center gap-1.5"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Selected</span>
-            </Button>
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
+              disabled={batchUpdating}
               onClick={() => setSelectedKeys(new Set())}
-              className="h-auto p-0 text-slate-400 hover:text-white underline ml-1 text-xs"
+              className="h-10 px-3 text-on-surface-variant hover:text-on-surface text-xs font-medium"
             >
-              Deselect
+              <span>Clear</span>
             </Button>
           </div>
         </div>
@@ -2269,6 +2357,19 @@ export default function BrokerProperties() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <MarkSoldModal
+        isOpen={Boolean(markSoldTarget)}
+        onClose={() => setMarkSoldTarget(null)}
+        property={markSoldTarget}
+        onSuccess={(updatedProp) => {
+          if (markSoldTarget) {
+            syncUpdatedPropertyRow(markSoldTarget, updatedProp, 'Closed');
+            showToast(`"${markSoldTarget.title}" marked as Sold and recorded in Sales Registry.`);
+          }
+          setMarkSoldTarget(null);
+        }}
+      />
 
       <Toaster position="top-right" />
     </div>

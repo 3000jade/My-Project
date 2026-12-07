@@ -39,7 +39,6 @@ const TRACKED_KEYS = [
   'phone',
   'bio',
   'firm_name',
-  'experience_years',
   'prc_license_no',
   'prc_validity',
   'dhsud_accreditation_no',
@@ -115,7 +114,6 @@ export default function BrokerProfile() {
           phone: nextDraft.phone ?? '',
           bio: nextDraft.bio ?? '',
           firm_name: nextDraft.firm_name ?? '',
-          experience_years: Number(nextDraft.experience_years || 0),
           prc_license_no: nextDraft.prc_license_no ?? '',
           prc_validity: nextDraft.prc_validity ?? '',
           dhsud_accreditation_no: nextDraft.dhsud_accreditation_no ?? '',
@@ -161,40 +159,21 @@ export default function BrokerProfile() {
   };
 
   const identityExtraFields = (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <Field>
-        <FieldLabel htmlFor="broker-firm-name" className="text-sm font-medium text-on-surface">
-          Operating Entity / Firm Name
-        </FieldLabel>
-        <Input
-          id="broker-firm-name"
-          type="text"
-          value={draft.firm_name || ''}
-          onChange={(e) => setDraft((prev) => ({ ...prev, firm_name: e.target.value }))}
-          onFocus={() => setFocusedSection('identity')}
-          onBlur={() => setFocusedSection(null)}
-          placeholder="Precision Trust Realty Operations Inc."
-          className="h-10 bg-surface border-outline text-on-surface rounded-lg"
-        />
-      </Field>
-
-      <Field>
-        <FieldLabel htmlFor="broker-experience" className="text-sm font-medium text-on-surface">
-          Years Leading Brokerage
-        </FieldLabel>
-        <Input
-          id="broker-experience"
-          type="number"
-          min={0}
-          max={70}
-          value={draft.experience_years ?? 0}
-          onChange={(e) => setDraft((prev) => ({ ...prev, experience_years: e.target.value }))}
-          onFocus={() => setFocusedSection('identity')}
-          onBlur={() => setFocusedSection(null)}
-          className="h-10 bg-surface border-outline text-on-surface rounded-lg font-mono"
-        />
-      </Field>
-    </div>
+    <Field>
+      <FieldLabel htmlFor="broker-firm-name" className="text-sm font-medium text-on-surface">
+        Operating Entity / Firm Name
+      </FieldLabel>
+      <Input
+        id="broker-firm-name"
+        type="text"
+        value={draft.firm_name || ''}
+        onChange={(e) => setDraft((prev) => ({ ...prev, firm_name: e.target.value }))}
+        onFocus={() => setFocusedSection('identity')}
+        onBlur={() => setFocusedSection(null)}
+        placeholder="Precision Trust Realty Operations Inc."
+        className="h-10 bg-surface border-outline text-on-surface rounded-lg"
+      />
+    </Field>
   );
 
   const extraTabs = useMemo(

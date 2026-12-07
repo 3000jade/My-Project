@@ -37,6 +37,9 @@ export const createSaleSchema = z.object({
   agent_split_percentage: z.number().min(0).max(100).optional().default(60.0),
   payout_status: PayoutStatusEnum.optional().default('UNPAID'),
   notes: z.string().optional().default(''),
+  developer_name: z.string().trim().max(150).optional().default(''),
+  proof_of_transaction_url: z.string().trim().optional(),
+  proof_of_transaction_name: z.string().trim().max(255).optional(),
 });
 
 export const updateSaleSchema = z.object({

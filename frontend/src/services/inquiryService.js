@@ -4,15 +4,14 @@
 // ==============================================================================
 
 import apiClient from './apiClient';
-import { mockInquiries } from '../mockData/mockInquiries';
 
 /**
- * Normalizes raw inquiry objects from database, backend API, or fallback mocks
+ * Normalizes raw inquiry objects from database or backend API
  * into a uniform shape expected by all Agent, Broker, and Client dashboard views.
  */
 export function normalizeInquiry(raw = {}) {
   const statusStr = String(raw.status || 'NEW').toUpperCase();
-  const normalizedStatus = ['NEW', 'CONTACTED', 'SCHEDULED', 'ASSIGNED', 'RESOLVED', 'REOPENED', 'CLOSED'].includes(statusStr)
+  const normalizedStatus = ['NEW', 'CONTACTED', 'SCHEDULED', 'RESERVED', 'ASSIGNED', 'RESOLVED', 'REOPENED', 'CLOSED'].includes(statusStr)
     ? (statusStr === 'CONTACTED' ? 'ASSIGNED' : statusStr === 'CLOSED' ? 'RESOLVED' : statusStr)
     : 'NEW';
 
@@ -42,11 +41,18 @@ export function normalizeInquiry(raw = {}) {
     client_name: clientName,
     client_email: raw.client_email || raw.email || raw.clientEmail || 'confidential@client.ph',
     client_phone: raw.client_phone || raw.phone || raw.clientPhone || '+63 900 000 0000',
-    property_id: String(raw.property_id || raw.propertyId || '1'),
-    property_title: raw.property_title || raw.propertyTitle || 'Premier Estate Portfolio Asset',
-    property_price: raw.property_price || raw.propertyPrice || 'Price upon request',
+    property_id: raw.property_id || raw.propertyId ? String(raw.property_id || raw.propertyId) : null,
+    property_title: raw.property_title || raw.propertyTitle || '',
+    property_price: raw.property_price || raw.propertyPrice || '',
     agent_id: raw.agent_id || raw.agentId || null,
     agent_name: raw.agent_name || raw.agentName || null,
+    agent_email: raw.agent_email || raw.agentEmail || '',
+    agent_phone: raw.agent_phone || raw.agentPhone || '',
+    agent_avatar: raw.agent_avatar || raw.agentAvatar || '',
+    agent_prc_license_no: raw.agent_prc_license_no || raw.agentPrcLicenseNo || '',
+    agent_verified: Boolean(raw.agent_verified ?? raw.agentVerified ?? false),
+    agent_online: Boolean(raw.agent_online ?? raw.agentOnline ?? false),
+    client_online: Boolean(raw.client_online ?? raw.clientOnline ?? false),
     status: normalizedStatus,
     source: raw.source || 'property_page',
     consentAccepted: Boolean(raw.consentAccepted ?? raw.consent_accepted ?? false),
@@ -59,6 +65,9 @@ export function normalizeInquiry(raw = {}) {
     closure_reason: raw.closure_reason || raw.closureReason,
     closed_at: raw.closed_at || raw.closedAt,
     created_at: formattedDate,
+    preferred_date: raw.preferred_date || raw.preferredDate || '',
+    preferred_time: raw.preferred_time || raw.preferredTime || '',
+    message: raw.message || '',
     last_message: raw.last_message || raw.message || 'Initial inquiry registered for private consultation.',
     ai_summary: raw.ai_summary || raw.aiSummary || `VIP prospect ${clientName} interested in luxury asset portfolio. Priority scheduling recommended.`,
     latest_ai_summary: raw.latest_ai_summary || raw.latestAiSummary || null,
@@ -76,6 +85,7 @@ export function normalizeInquiry(raw = {}) {
       }
       return { status: 'waiting' };
     })(),
+    broker_invite: raw.broker_invite || raw.brokerInvite || null,
     messages: Array.isArray(raw.messages) && raw.messages.length > 0 ? raw.messages : defaultMessages,
     internal_notes: Array.isArray(raw.internalNotes) ? raw.internalNotes : (Array.isArray(raw.internal_notes) ? raw.internal_notes : []),
     assignment_history: Array.isArray(raw.assignmentHistory) ? raw.assignmentHistory : (Array.isArray(raw.assignment_history) ? raw.assignment_history : []),
@@ -109,12 +119,8 @@ export const inquiryService = {
         validatedReturnTo: raw?.validatedReturnTo || '/',
       };
     } catch (err) {
-      console.warn('[inquiryService] requestAgentChat failed, returning local mock:', err.message);
-      return {
-        inquiry: normalizeInquiry(payload),
-        chatSession: { id: `chat-${Date.now()}`, status: 'ongoing' },
-        validatedReturnTo: payload.returnTo || '/',
-      };
+      console.warn('[inquiryService] requestAgentChat failed:', err.message);
+      throw err;
     }
   },
 
@@ -233,10 +239,18 @@ export const inquiryService = {
   async getTimeline(inquiryId) {
     try {
       const response = await apiClient.get(`/inquiries/${inquiryId}/timeline`);
-      return response?.data || response || [];
+      const payload = response?.data ?? response;
+      if (Array.isArray(payload)) {
+        return { events: payload, appointments: [], reservationKyc: null };
+      }
+      return {
+        events: Array.isArray(payload?.events) ? payload.events : [],
+        appointments: Array.isArray(payload?.appointments) ? payload.appointments : [],
+        reservationKyc: payload?.reservationKyc || null,
+      };
     } catch (err) {
       console.warn(`[inquiryService] Fetch timeline ${inquiryId} failed:`, err.message);
-      return [];
+      return { events: [], appointments: [], reservationKyc: null };
     }
   },
 
@@ -287,6 +301,42 @@ export const inquiryService = {
     }
   },
 
+  async inviteBroker(inquiryId, note = '') {
+    const response = await apiClient.post(`/inquiries/${inquiryId}/invite-broker`, { note });
+    return normalizeInquiry(response?.data || response);
+  },
+
+  async joinBrokerChat(inquiryId) {
+    const response = await apiClient.post(`/inquiries/${inquiryId}/join-broker`);
+    return response?.data || response;
+  },
+
+  /**
+   * Stage 3: Client Reservation & KYC (Broker Compliance)
+   */
+  async getReservationKyc(inquiryId) {
+    if (!inquiryId) return null;
+    try {
+      const response = await apiClient.get(`/inquiries/${inquiryId}/reservation-kyc`);
+      return response?.data ?? response ?? null;
+    } catch (err) {
+      console.warn(`[inquiryService] Fetch reservation KYC ${inquiryId} failed:`, err.message);
+      return null;
+    }
+  },
+
+  async saveReservationKyc(inquiryId, payload) {
+    if (!inquiryId) throw new Error('Inquiry ID is required');
+    const response = await apiClient.put(`/inquiries/${inquiryId}/reservation-kyc`, payload);
+    return response?.data ?? response;
+  },
+
+  async reviewReservationKyc(inquiryId, payload) {
+    if (!inquiryId) throw new Error('Inquiry ID is required');
+    const response = await apiClient.post(`/inquiries/${inquiryId}/reservation-kyc/review`, payload);
+    return response?.data ?? response;
+  },
+
   /**
    * Fetch inquiries with optional status or agent filtering (Staff)
    */
@@ -299,8 +349,8 @@ export const inquiryService = {
       }
       return [];
     } catch (err) {
-      console.warn('[inquiryService] Fetch inquiries failed, falling back to mocks:', err.message);
-      return mockInquiries.map(normalizeInquiry);
+      console.warn('[inquiryService] Fetch inquiries failed:', err.message);
+      throw err;
     }
   },
 
@@ -328,15 +378,11 @@ export const inquiryService = {
     try {
       const response = await apiClient.get(`/inquiries/${id}`);
       const raw = response?.data || response;
-      if (raw) {
-        return normalizeInquiry(raw);
-      }
+      return raw ? normalizeInquiry(raw) : null;
     } catch (err) {
-      console.warn(`[inquiryService] Fetch inquiry ${id} failed, checking mock fixtures:`, err.message);
+      console.warn(`[inquiryService] Fetch inquiry ${id} failed:`, err.message);
+      throw err;
     }
-
-    const fallback = mockInquiries.find((i) => String(i.id) === String(id));
-    return fallback ? normalizeInquiry(fallback) : null;
   },
 
   /**
@@ -433,8 +479,7 @@ export const inquiryService = {
       return normalizeInquiry(raw);
     } catch (err) {
       console.warn(`[inquiryService] Update inquiry ${id} failed:`, err.message);
-      const fallback = mockInquiries.find((i) => String(i.id) === String(id)) || {};
-      return normalizeInquiry({ ...fallback, ...updateData, id });
+      throw err;
     }
   },
 
@@ -447,7 +492,7 @@ export const inquiryService = {
       return true;
     } catch (err) {
       console.warn(`[inquiryService] Delete inquiry ${id} failed:`, err.message);
-      return true;
+      throw err;
     }
   },
 };

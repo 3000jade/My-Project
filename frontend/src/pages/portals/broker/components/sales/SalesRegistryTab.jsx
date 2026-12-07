@@ -431,6 +431,31 @@ export default function SalesRegistryTab() {
                     {selectedSale.agent_name}
                   </p>
                 </div>
+                {selectedSale.developer_name && (
+                  <div>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
+                      Developer
+                    </p>
+                    <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
+                      {selectedSale.developer_name}
+                    </p>
+                  </div>
+                )}
+                {selectedSale.proof_of_transaction_url && (
+                  <div>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
+                      Proof of Transaction
+                    </p>
+                    <a
+                      href={selectedSale.proof_of_transaction_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block font-semibold text-primary hover:underline mt-1"
+                    >
+                      {selectedSale.proof_of_transaction_name || 'View uploaded proof'}
+                    </a>
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 border-t border-[#E2E8F0] dark:border-slate-800">

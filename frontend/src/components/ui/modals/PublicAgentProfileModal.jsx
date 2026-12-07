@@ -137,13 +137,7 @@ export default function PublicAgentProfileModal({
           </div>
 
           {/* Key Portfolio Metrics */}
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="p-3 rounded-lg border border-[#E2E8F0] bg-white">
-              <p className="text-base font-bold font-mono text-[#1E293B]">
-                {agent.experience_years ?? 3}+ yrs
-              </p>
-              <p className="text-[11px] text-[#64748B]">Market Experience</p>
-            </div>
+          <div className="grid grid-cols-2 gap-3 text-center">
             <div className="p-3 rounded-lg border border-[#E2E8F0] bg-white">
               <p className="text-base font-bold font-mono text-[#0F766E]">
                 {agent.assigned_properties_count ?? 1}

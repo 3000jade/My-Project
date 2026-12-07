@@ -148,12 +148,14 @@ export default function InquirySummaryModal({
       ...baseSummary,
       client: { ...(baseSummary.client || {}), ...(formOverrides.client || {}) },
       property: { ...(baseSummary.property || {}), ...(formOverrides.property || {}) },
+      reservationKyc: formOverrides.reservationKyc || baseSummary.reservationKyc || null,
     }
     : baseSummary;
   const intake = summary.intake || {};
   const cli = summary.client || {};
   const prop = summary.property || {};
   const comp = summary.compliance || {};
+  const kyc = summary.reservationKyc || null;
 
   const inquiryPath =
     role === 'client'
@@ -417,6 +419,134 @@ export default function InquirySummaryModal({
                   </div>
                 </div>
               </section>
+
+              {kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1) && (
+                <section data-testid="summary-stage3-kyc-section">
+                  <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                    E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)
+                  </h3>
+                  <div className="border border-black divide-y divide-black">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Full Legal Name
+                        </span>
+                        <span className="text-xs font-bold text-black">
+                          {[kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName, kyc.suffix]
+                            .filter(Boolean)
+                            .join(' ') || '—'}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Date &amp; Place of Birth
+                        </span>
+                        <span className="text-xs text-black tabular-nums">
+                          {[kyc.dateOfBirth, kyc.placeOfBirth].filter(Boolean).join(' · ') || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Citizenship &amp; Civil Status
+                        </span>
+                        <span className="text-xs text-black">
+                          {[kyc.nationality, kyc.civilStatus].filter(Boolean).join(' · ') || '—'}
+                          {kyc.civilStatus === 'Married' && kyc.spouseFullName
+                            ? ` (Spouse: ${kyc.spouseFullName})`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Tax Identification Number (TIN)
+                        </span>
+                        <span className="text-xs font-bold text-black tabular-nums">
+                          {kyc.tin || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Government ID 1
+                        </span>
+                        <span className="text-xs text-black tabular-nums">
+                          {[kyc.govIdType1, kyc.govIdNumber1].filter(Boolean).join(': ') || '—'}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Government ID 2
+                        </span>
+                        <span className="text-xs text-black tabular-nums">
+                          {[kyc.govIdType2, kyc.govIdNumber2].filter(Boolean).join(': ') || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Permanent Residential Address
+                        </span>
+                        <span className="text-xs text-black">{kyc.permanentAddress || '—'}</span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Present Mailing Address
+                        </span>
+                        <span className="text-xs text-black">
+                          {kyc.presentAddress || 'Same as permanent'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Occupation &amp; Employer
+                        </span>
+                        <span className="text-xs text-black">
+                          {[kyc.occupation, kyc.employerName, kyc.employerAddress]
+                            .filter(Boolean)
+                            .join(' · ') || '—'}
+                        </span>
+                      </div>
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Gross Monthly Income &amp; Source of Funds
+                        </span>
+                        <span className="text-xs text-black tabular-nums">
+                          {kyc.grossMonthlyIncome !== '' && kyc.grossMonthlyIncome !== undefined
+                            ? `PHP ${Number(kyc.grossMonthlyIncome).toLocaleString()} · ${kyc.sourceOfFunds || ''}`
+                            : kyc.sourceOfFunds || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {kyc.representativeName && (
+                      <div className="p-2.5">
+                        <span className="block text-xs font-bold uppercase text-primary">
+                          Authorized Representative (SPA)
+                        </span>
+                        <span className="text-xs text-black">
+                          {[
+                            kyc.representativeName,
+                            kyc.representativeContact,
+                            kyc.representativeEmail,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
             </div>
           </div>
         </div>

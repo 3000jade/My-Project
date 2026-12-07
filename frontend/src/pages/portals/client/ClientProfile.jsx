@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Home, LogOut, LayoutDashboard, ArrowRight } from 'lucide-react';
+import { Bell, Home, LogOut, LayoutDashboard, ArrowRight, Trash2 } from 'lucide-react';
 import { ProfileCardStudio } from '@/components/profile';
 import { clientUserService } from '@/services/clientUserService';
 import { useAuth } from '@/context/AuthContext';
@@ -11,6 +11,14 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogFooter,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+  Input,
   useToast,
   Toaster,
 } from '@/components/ui';
@@ -43,6 +51,9 @@ export default function ClientProfile() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [focusedSection, setFocusedSection] = useState(null);
 
   const [notifications, setNotifications] = useState({
@@ -152,6 +163,32 @@ export default function ClientProfile() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim() !== 'DELETE' || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      await clientUserService.deleteAccount('DELETE');
+      setDeleteDialogOpen(false);
+      if (logout) {
+        await logout().catch(() => {});
+      }
+      toast({
+        title: 'Account Deleted',
+        description: 'Your account has been permanently removed.',
+        variant: 'success',
+      });
+      navigate('/');
+    } catch (err) {
+      toast({
+        title: 'Delete Failed',
+        description: err.message || 'Could not delete your account.',
+        variant: 'destructive',
+      });
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   const extraTabs = useMemo(
     () => [
       {
@@ -256,12 +293,12 @@ export default function ClientProfile() {
         </Link>
 
         <Link
-          to="/client/dashboard"
+          to="/client/inquiries"
           className="h-11 px-4 rounded-lg bg-background hover:bg-surface-variant text-on-surface text-xs font-medium flex items-center justify-between border border-outline transition-colors"
         >
           <span className="flex items-center gap-2">
             <LayoutDashboard className="size-4 text-primary" />
-            Client Dashboard
+            My Inquiries
           </span>
           <ArrowRight className="size-4 text-on-surface-variant" />
         </Link>
@@ -276,6 +313,26 @@ export default function ClientProfile() {
           <LogOut data-icon="inline-start" className="text-rose-600" />
           {loggingOut ? 'Signing out...' : 'Sign Out of Session'}
         </Button>
+
+        <div className="pt-3 mt-1 border-t border-outline space-y-2">
+          <p className="text-xs font-semibold text-destructive">Danger Zone</p>
+          <p className="text-xs text-on-surface-variant">
+            Permanently remove your login and profile. This cannot be undone.
+          </p>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => {
+              setDeleteConfirmText('');
+              setDeleteDialogOpen(true);
+            }}
+            data-testid="client-delete-account-btn"
+            className="w-full h-11 normal-case"
+          >
+            <Trash2 data-icon="inline-start" />
+            Delete My Account
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
@@ -289,7 +346,7 @@ export default function ClientProfile() {
         title="My Profile & Buyer Card Studio"
         subtitle="Update your contact details and alert settings while previewing your buyer card."
         breadcrumbs={[
-          { label: 'Dashboard', to: '/client/dashboard' },
+          { label: 'Inquiries', to: '/client/inquiries' },
           { label: 'Profile' },
         ]}
         headerActions={
@@ -332,6 +389,53 @@ export default function ClientProfile() {
         onFocusSection={setFocusedSection}
         testId="client-profile-studio"
       />
+
+      <AlertDialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          if (!deletingAccount) {
+            setDeleteDialogOpen(open);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Your Account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes your login and personal profile. Any past inquiries or appointments will remain unlinked for our records, and this action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <div className="space-y-2 py-2">
+            <label htmlFor="delete-account-confirm" className="block text-xs font-medium text-on-surface">
+              Type <span className="font-mono font-bold text-destructive">DELETE</span> to confirm
+            </label>
+            <Input
+              id="delete-account-confirm"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="DELETE"
+              disabled={deletingAccount}
+              autoComplete="off"
+              data-testid="client-delete-confirm-input"
+            />
+          </div>
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAccount}>Cancel</AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={handleDeleteAccount}
+              disabled={deleteConfirmText.trim() !== 'DELETE' || deletingAccount}
+              data-testid="client-delete-confirm-btn"
+              className="normal-case"
+            >
+              {deletingAccount ? 'Deleting...' : 'Permanently Delete Account'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

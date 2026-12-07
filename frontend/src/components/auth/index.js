@@ -10,5 +10,6 @@ export { default as AuthFeedback } from './AuthFeedback';
 export { default as SessionManagementPanel } from './SessionManagementPanel';
 export { default as AdminSessionManagementPanel } from './AdminSessionManagementPanel';
 export { default as RolePermissionEditor } from './RolePermissionEditor';
+export { default as BrokerWorkspaceDirectory } from './BrokerWorkspaceDirectory';
 export { default as AddUserModal } from './AddUserModal';
 export { default as OtpInput } from './OtpInput';

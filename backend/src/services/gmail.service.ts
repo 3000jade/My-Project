@@ -15,6 +15,7 @@ import {
   buildAssignmentAcceptedEmailHtml,
   buildAssignmentDeclinedEmailHtml,
   buildShareListingEmailHtml,
+  buildPasswordResetEmailHtml,
   InquiryEmailData,
   TourConfirmationEmailData,
   AgentInvitationEmailData,
@@ -332,6 +333,31 @@ export class GmailService {
   }
 
   /**
+   * Send branded password reset email via Google Mail API
+   */
+  public static async sendPasswordResetEmail(data: {
+    to: string;
+    recipientName?: string;
+    resetUrl: string;
+    expiresInMinutes?: number;
+  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const inlineLogo = this.getBrandLogoAttachment();
+    const subject = 'Reset your Human Shelter Realty password';
+    const fromName = 'Human Shelter Realty';
+    const fromEmail = config.integrations.gmailUserEmail || 'noreply@humanshelterrealty.com';
+    const html = buildPasswordResetEmailHtml({
+      recipientName: data.recipientName,
+      resetUrl: data.resetUrl,
+      expiresInMinutes: data.expiresInMinutes ?? 60,
+      hasInlineLogo: Boolean(inlineLogo),
+    });
+
+    return this.dispatchEmail(data.to, fromEmail, fromName, subject, html, inlineLogo, {
+      googleApiOnly: true,
+    });
+  }
+
+  /**
    * Send new inquiry lead notification to agent and platform
    */
   public static async sendInquiryNotification(data: InquiryEmailData): Promise<{ success: boolean; messageId?: string; error?: string }> {
@@ -520,6 +546,48 @@ export class GmailService {
     }
 
     return { success: sentCount > 0, sentCount };
+  }
+
+  /**
+   * Send a direct message email from a Broker or Admin to an Agent
+   */
+  public static async sendDirectAgentMessage(data: {
+    to: string;
+    agentName: string;
+    senderName: string;
+    senderRole: string;
+    subject: string;
+    message: string;
+  }): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const esc = (v: string) =>
+      String(v || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const safeSubject = data.subject.replace(/[\r\n]/g, ' ').trim();
+    const safeMessageHtml = esc(data.message).replace(/\r?\n/g, '<br/>');
+    const fromName = `${data.senderName || 'Human Shelter Realty'} (Human Shelter Realty)`;
+    const fromEmail = config.integrations.gmailUserEmail || 'system@cpkerby.luxury';
+
+    const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; color: #1E293B; border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden;">
+        <div style="background: #0F766E; color: #FFFFFF; padding: 20px 24px;">
+          <h2 style="margin: 0; font-size: 18px; font-weight: 700;">Message from ${esc(data.senderName)}</h2>
+          <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Human Shelter Realty · ${esc(data.senderRole.toUpperCase())}</p>
+        </div>
+        <div style="padding: 24px; background: #FFFFFF;">
+          <p style="margin: 0 0 12px; font-size: 14px;">Hi ${esc(data.agentName || 'Agent')},</p>
+          <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px; font-size: 14px; line-height: 1.6; color: #334155;">
+            ${safeMessageHtml}
+          </div>
+          <p style="margin: 20px 0 0; font-size: 12px; color: #64748B;">Sent via Human Shelter Realty Agent Management Portal.</p>
+        </div>
+      </div>
+    `;
+
+    return this.dispatchEmail(data.to, fromEmail, fromName, safeSubject, html);
   }
 }
 

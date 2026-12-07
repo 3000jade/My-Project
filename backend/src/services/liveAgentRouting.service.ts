@@ -310,6 +310,7 @@ export class LiveAgentRoutingService {
 
     const nextAgent = agents[0];
     if (nextAgent) {
+      const previousAgentId = inquiry.agentId || inquiry.agent_id || null;
       try {
         await InquiryService.assignAgent(
           inquiryId,
@@ -325,7 +326,9 @@ export class LiveAgentRoutingService {
       publishInquiryEvent('agent_reassigned', {
         inquiryId,
         agentId: nextAgent.id,
+        previousAgentId,
         agent: nextAgent,
+        reassignedAt: new Date().toISOString(),
         message: `Connecting you with ${nextAgent.name}...`,
       });
 
@@ -349,10 +352,9 @@ export class LiveAgentRoutingService {
       return { action: 'reassigned', newAgent: nextAgent };
     }
 
+    // Keep inquiry assigned to the original agent when no other online agent is available
+    // so the message stays in their inbox with the missed-connection indicator.
     this.cancelAutoPass(inquiryId);
-    inquiry.operationalStatus = 'unassigned';
-    inquiry.agentId = undefined;
-    inquiry.agent_id = undefined;
 
     publishInquiryEvent('fallback_offline', {
       inquiryId,

@@ -20,7 +20,6 @@ export interface UserProfileData {
   dhsud_accreditation_no: string;
   dhsud_validity: string;
   firm_name: string;
-  experience_years: number;
   date_of_birth?: string | null;
   gender?: string | null;
   emergency_contact_name?: string | null;
@@ -48,7 +47,6 @@ const defaultProfiles: Record<string, UserProfileData> = {
     dhsud_accreditation_no: '',
     dhsud_validity: '',
     firm_name: '',
-    experience_years: 0,
     preferred_location: 'Bonifacio Global City, Taguig',
     investment_budget: '₱50,000,000 - ₱120,000,000',
     notification_preferences: { email: true, sms: true, priceDrops: true },
@@ -70,7 +68,6 @@ const defaultProfiles: Record<string, UserProfileData> = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2022-0941',
     dhsud_validity: '2027-04-30',
     firm_name: 'Precision Trust Realty Operations Inc.',
-    experience_years: 12,
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
     updated_at: new Date().toISOString(),
@@ -89,7 +86,6 @@ const defaultProfiles: Record<string, UserProfileData> = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2023-0182',
     dhsud_validity: '2026-12-31',
     firm_name: 'Precision Trust Realty Operations Inc.',
-    experience_years: 6,
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
     updated_at: new Date().toISOString(),
@@ -145,7 +141,6 @@ export class ProfileService {
             dhsud_accreditation_no: data.dhsud_accreditation_no ?? '',
             dhsud_validity: data.dhsud_validity ?? '',
             firm_name: data.firm_name ?? '',
-            experience_years: data.experience_years ?? 0,
             date_of_birth: data.date_of_birth ?? null,
             gender: data.gender ?? null,
             emergency_contact_name: data.emergency_contact_name ?? null,
@@ -222,7 +217,6 @@ export class ProfileService {
       display_name: displayName,
       phone: updates.phone ?? current.phone,
       bio: updates.bio ?? current.bio,
-      experience_years: updates.experience_years ?? current.experience_years,
       date_of_birth: updates.date_of_birth !== undefined ? updates.date_of_birth : current.date_of_birth ?? null,
       gender: updates.gender !== undefined ? updates.gender : current.gender ?? null,
       emergency_contact_name:
@@ -268,7 +262,6 @@ export class ProfileService {
           prc_validity: updatedData.prc_validity || null,
           dhsud_accreditation_no: updatedData.dhsud_accreditation_no,
           dhsud_validity: updatedData.dhsud_validity || null,
-          experience_years: updatedData.experience_years,
           date_of_birth: updatedData.date_of_birth || null,
           gender: updatedData.gender || null,
           emergency_contact_name: updatedData.emergency_contact_name ?? null,

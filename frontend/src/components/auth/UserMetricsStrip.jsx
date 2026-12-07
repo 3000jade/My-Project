@@ -1,15 +1,11 @@
 import React from 'react';
-import {
-  IconUsers,
-  IconUserCheck,
-  IconCertificate,
-  IconAlertTriangle,
-} from '@tabler/icons-react';
+import { Users, UserCheck, Award, AlertTriangle } from 'lucide-react';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/utils/cn';
 
 /**
- * UserMetricsStrip Component
- * 4-card executive KPI summary strip adhering to DESIGN.md
- * Provides one-click filter triage for Super Administrators and Brokers
+ * 4-card KPI summary strip for User Management at medium scale.
  */
 export default function UserMetricsStrip({
   stats,
@@ -23,10 +19,8 @@ export default function UserMetricsStrip({
       title: 'Total Accounts',
       value: stats?.totalUsers ?? 0,
       subtitle: 'Registered platform profiles',
-      icon: IconUsers,
-      color: '#0F766E',
-      bg: 'bg-teal-50',
-      border: 'border-teal-200',
+      icon: Users,
+      iconBg: 'bg-teal-50 text-primary',
       filterRole: 'all',
       filterStatus: 'all',
     },
@@ -35,10 +29,8 @@ export default function UserMetricsStrip({
       title: 'Active Accounts',
       value: stats?.activeToday ?? stats?.activeUsers ?? 0,
       subtitle: 'Verified & active users',
-      icon: IconUserCheck,
-      color: '#0F766E',
-      bg: 'bg-emerald-50',
-      border: 'border-emerald-200',
+      icon: UserCheck,
+      iconBg: 'bg-emerald-50 text-emerald-700',
       filterRole: 'all',
       filterStatus: 'active',
     },
@@ -47,10 +39,8 @@ export default function UserMetricsStrip({
       title: 'Pending Accreditation',
       value: stats?.pendingAccreditation ?? 0,
       subtitle: 'Agents awaiting PRC review',
-      icon: IconCertificate,
-      color: '#D97706',
-      bg: 'bg-amber-50',
-      border: 'border-amber-200',
+      icon: Award,
+      iconBg: 'bg-amber-50 text-amber-700',
       filterRole: 'agent',
       filterStatus: 'pending',
     },
@@ -59,10 +49,8 @@ export default function UserMetricsStrip({
       title: 'Suspended Accounts',
       value: stats?.suspendedAccounts ?? stats?.suspendedUsers ?? 0,
       subtitle: 'Restricted for compliance',
-      icon: IconAlertTriangle,
-      color: '#FF8559',
-      bg: 'bg-red-50',
-      border: 'border-red-200',
+      icon: AlertTriangle,
+      iconBg: 'bg-red-50 text-red-600',
       filterRole: 'all',
       filterStatus: 'suspended',
     },
@@ -77,36 +65,41 @@ export default function UserMetricsStrip({
           activeFilter?.status === c.filterStatus;
 
         return (
-          <button
+          <Card
             key={c.id}
-            type="button"
+            role="button"
+            tabIndex={0}
             onClick={() => onSelectFilter?.(c.filterRole, c.filterStatus)}
-            className={`text-left p-4 rounded-xl border bg-white transition-all shadow-sm flex flex-col justify-between cursor-pointer ${
-              isSelected
-                ? 'ring-2 ring-[#0F766E] border-transparent shadow-md'
-                : 'border-[#E2E8F0] hover:border-[#0F766E]/50 hover:shadow'
-            }`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelectFilter?.(c.filterRole, c.filterStatus);
+              }
+            }}
+            className={cn(
+              'cursor-pointer transition-colors hover:border-primary/40 gap-1',
+              isSelected && 'border-primary ring-1 ring-primary/20'
+            )}
           >
-            <div className="flex items-center justify-between w-full mb-3">
-              <span className="text-xs font-semibold text-[#64748B] uppercase tracking-wider">
+            <CardHeader className="flex flex-row items-center justify-between px-4 pt-3 pb-0">
+              <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                 {c.title}
               </span>
-              <div className={`p-2 rounded-lg ${c.bg} ${c.border} border`}>
-                <Icon className="w-4 h-4" style={{ color: c.color }} />
-              </div>
-            </div>
-
-            <div>
-              <div className="text-2xl font-bold text-[#1E293B] font-mono">
-                {loading ? (
-                  <span className="inline-block w-8 h-6 bg-slate-200 animate-pulse rounded" />
-                ) : (
-                  c.value
-                )}
-              </div>
-              <p className="text-[11px] text-[#64748B] mt-0.5">{c.subtitle}</p>
-            </div>
-          </button>
+              <span className={cn('size-8 rounded-lg flex items-center justify-center', c.iconBg)}>
+                <Icon className="size-4" />
+              </span>
+            </CardHeader>
+            <CardContent className="px-4 pb-3 pt-0">
+              {loading ? (
+                <Skeleton className="h-7 w-14 my-1" />
+              ) : (
+                <div className="text-2xl font-bold text-on-surface tabular-nums">
+                  {c.value}
+                </div>
+              )}
+              <p className="text-xs text-on-surface-variant mt-1">{c.subtitle}</p>
+            </CardContent>
+          </Card>
         );
       })}
     </div>

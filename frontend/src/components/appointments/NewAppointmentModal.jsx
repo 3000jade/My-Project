@@ -6,12 +6,14 @@ import {
   Building2,
   Copy,
   ExternalLink,
+  Loader2,
   MailCheck,
   ShieldCheck,
   UserCheck,
   Users,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { useToast } from '@/components/ui/toast';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Dialog,
   DialogContent,
@@ -49,6 +51,7 @@ export default function NewAppointmentModal({
   prefillInquiry = null,
   onCreated,
 }) {
+  const { toast } = useToast();
   const [fetchedProperties, setFetchedProperties] = useState([]);
   const effectiveAgents = agents;
   const effectiveProperties = properties.length > 0 ? properties : fetchedProperties;
@@ -65,6 +68,8 @@ export default function NewAppointmentModal({
   const [time, setTime] = useState('10:00');
   const [duration, setDuration] = useState(60);
   const [notes, setNotes] = useState('');
+  const [brokerInitialStatus, setBrokerInitialStatus] = useState('CONFIRMED');
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Separate modal triggers
@@ -192,7 +197,9 @@ export default function NewAppointmentModal({
           : 'Site Visit';
 
     setSubmitting(true);
+    setSubmitError('');
     try {
+      const targetStatus = isBroker ? brokerInitialStatus : 'PENDING_APPROVAL';
       const created = await appointmentService.createAppointment({
         client_id: resolvedClient?.id || null,
         client_name: resolvedClient?.full_name || clientDisplayName,
@@ -210,6 +217,7 @@ export default function NewAppointmentModal({
         appointment_type: mappedType,
         inquiry_id: prefillInquiry?.inquiry_id || undefined,
         notes: notes.trim(),
+        status: targetStatus,
       });
 
       const bundle = {
@@ -217,13 +225,22 @@ export default function NewAppointmentModal({
         appointment_id: created.id,
         is_new_client: isNew,
         client_email: created.client_email,
+        status: targetStatus,
       };
       setApprovalBundle(bundle);
       setStep(3);
       onCreated?.(created, bundle);
-      toast.success(`Slot scheduled and held for ${created.client_email}.`);
+      toast({
+        title: targetStatus === 'PENDING_APPROVAL' ? 'Submitted for Approval' : 'Appointment Confirmed',
+        description:
+          targetStatus === 'PENDING_APPROVAL'
+            ? 'Appointment submitted to the Broker approval queue.'
+            : `Appointment scheduled for ${created.client_name || created.client_email}.`,
+      });
     } catch (err) {
-      toast.error(err?.response?.data?.error || err?.message || 'Unable to schedule appointment.');
+      const msg = err?.response?.data?.error || err?.message || 'Unable to schedule appointment.';
+      setSubmitError(msg);
+      toast({ title: 'Could not create appointment', description: msg, variant: 'destructive' });
     } finally {
       setSubmitting(false);
     }
@@ -235,7 +252,9 @@ export default function NewAppointmentModal({
 
   const copyApprovalLink = () => {
     if (!approvalUrl || typeof navigator === 'undefined' || !navigator.clipboard) return;
-    navigator.clipboard.writeText(approvalUrl).then(() => toast.success('Approval link copied.'));
+    navigator.clipboard.writeText(approvalUrl).then(() =>
+      toast({ title: 'Copied', description: 'Approval link copied to clipboard.' })
+    );
   };
 
   return (
@@ -365,14 +384,43 @@ export default function NewAppointmentModal({
                 />
               </div>
 
+              {isBroker && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="new-apt-initial-status">Appointment Status</Label>
+                  <NativeSelect
+                    id="new-apt-initial-status"
+                    value={brokerInitialStatus}
+                    onChange={(e) => setBrokerInitialStatus(e.target.value)}
+                    className="w-full h-10 text-sm"
+                  >
+                    <NativeSelectOption value="CONFIRMED">Confirm Immediately</NativeSelectOption>
+                    <NativeSelectOption value="PENDING_APPROVAL">
+                      Submit as Pending Approval
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </div>
+              )}
+
+              {submitError && (
+                <Alert variant="destructive">
+                  <AlertDescription className="text-xs">{submitError}</AlertDescription>
+                </Alert>
+              )}
+
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setStep(1)}>
+                <Button type="button" variant="outline" onClick={() => setStep(1)} disabled={submitting}>
                   <ArrowLeft className="size-4 mr-1" />
                   Back
                 </Button>
-                <Button type="submit" disabled={!canSubmitStep2}>
-                  <MailCheck className="size-4 mr-1.5" />
-                  Create &amp; Send Approval
+                <Button type="submit" disabled={!canSubmitStep2 || submitting}>
+                  {submitting ? (
+                    <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" />
+                  ) : (
+                    <MailCheck className="size-4 mr-1.5" />
+                  )}
+                  {isBroker && brokerInitialStatus === 'CONFIRMED'
+                    ? 'Confirm & Schedule'
+                    : 'Submit for Broker Approval'}
                 </Button>
               </DialogFooter>
             </form>

@@ -8,6 +8,7 @@ import {
 import { GooglePropertyMap } from '../../../components/ui/map';
 import DataTable from '../../../components/dashboard/DataTable';
 import PropertyFilterToolbar from '../../../components/properties/PropertyFilterToolbar';
+import MarkSoldModal from '../../../components/properties/MarkSoldModal';
 import AgentAssignmentActionModal from '../../../components/dashboard/AgentAssignmentActionModal';
 import propertyService, { formatPropertyDeveloperName } from '../../../services/propertyService';
 import { useAuth } from '../../../context/AuthContext';
@@ -224,6 +225,39 @@ export default function AgentProperties() {
   const [modalProp, setModalProp] = useState(null);
   const [modalMode, setModalMode] = useState('accept');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [markSoldTarget, setMarkSoldTarget] = useState(null);
+
+  const handleReserveProperty = useCallback(async (prop, e) => {
+    if (e) e.stopPropagation();
+    const targetId = prop.id || prop.listingKey;
+    try {
+      await propertyService.reserveProperty(targetId);
+      setProperties((prev) =>
+        prev.map((p) =>
+          (p.id || p.listingKey) === targetId
+            ? {
+                ...p,
+                status: 'RESERVED',
+                standard_status: 'Active Under Contract',
+                standardStatus: 'Active Under Contract',
+                is_published: false,
+                isPublished: false,
+              }
+            : p
+        )
+      );
+      toast({
+        title: 'Marked as Reserved',
+        description: `"${prop.title}" is now Reserved and unpublished.`,
+      });
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not reserve listing',
+        description: err?.message || 'Please try again.',
+      });
+    }
+  }, [toast]);
 
   const { visibleColumns: visibleColumnKeys } = useResponsiveColumns({
     availableColumns: AVAILABLE_COLUMNS,
@@ -681,6 +715,33 @@ export default function AgentProperties() {
               <Edit3 className="w-3 h-3" />
               <span>Edit</span>
             </Link>
+            {!pending && String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'CLOSED' && (
+              <>
+                {String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'ACTIVE UNDER CONTRACT' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={(e) => handleReserveProperty(row, e)}
+                    className="h-8 px-2.5 rounded-lg text-xs font-semibold normal-case tracking-normal"
+                  >
+                    Reserve
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setMarkSoldTarget(row);
+                  }}
+                  className="h-8 px-2.5 rounded-lg border-primary/30 text-primary hover:bg-primary/10 text-xs font-semibold normal-case tracking-normal"
+                >
+                  Mark Sold
+                </Button>
+              </>
+            )}
             <Link
               to={`/agent/properties/${row.id || row.listingKey}`}
               onClick={(e) => e.stopPropagation()}
@@ -1310,6 +1371,36 @@ export default function AgentProperties() {
               ? 'Assignment accepted and listing published.'
               : 'Assignment declined.'
           );
+        }}
+      />
+
+      <MarkSoldModal
+        isOpen={Boolean(markSoldTarget)}
+        onClose={() => setMarkSoldTarget(null)}
+        property={markSoldTarget}
+        onSuccess={() => {
+          if (markSoldTarget) {
+            const targetId = markSoldTarget.id || markSoldTarget.listingKey;
+            setProperties((prev) =>
+              prev.map((p) =>
+                (p.id || p.listingKey) === targetId
+                  ? {
+                      ...p,
+                      status: 'SOLD',
+                      standard_status: 'Closed',
+                      standardStatus: 'Closed',
+                      is_published: false,
+                      isPublished: false,
+                    }
+                  : p
+              )
+            );
+            toast({
+              title: 'Marked as Sold',
+              description: `"${markSoldTarget.title}" is now Sold and recorded.`,
+            });
+          }
+          setMarkSoldTarget(null);
         }}
       />
 

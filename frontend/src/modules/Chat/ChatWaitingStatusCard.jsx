@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Mail, RotateCcw, UserCheck } from 'lucide-react';
+import { Clock, Mail, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -11,7 +11,7 @@ function formatCountdown(seconds) {
 }
 
 /**
- * Compact waiting status & 1-minute no-reply timeout card inside ChatWidget.
+ * Minimal compressed waiting status & 1-minute no-reply timeout card inside ChatWidget.
  */
 export default function ChatWaitingStatusCard({
   agentName,
@@ -41,12 +41,16 @@ export default function ChatWaitingStatusCard({
 
   const isTimedOut = elapsedSeconds >= 60 && !keepWaiting;
   const displayName = agentName || 'Licensed Agent';
+  const progressPercent = Math.max(
+    0,
+    Math.min(100, (Math.min(60, elapsedSeconds) / 60) * 100)
+  );
 
   if (isTimedOut) {
     return (
       <Card
         data-testid="chat-waiting-timeout-card"
-        className="mx-4 my-2 rounded-xl border border-amber-200 bg-amber-50 shadow-xs"
+        className="w-full rounded-xl border border-amber-200 bg-amber-50 shadow-xs"
       >
         <CardContent className="p-4 flex flex-col gap-3">
           <div className="flex items-start gap-2">
@@ -56,7 +60,7 @@ export default function ChatWaitingStatusCard({
                 {displayName} hasn&apos;t answered yet
               </p>
               <p className="text-xs text-on-surface-variant">
-                How would you like to continue?
+                Choose how you would like to continue.
               </p>
             </div>
           </div>
@@ -68,7 +72,7 @@ export default function ChatWaitingStatusCard({
                 variant="outline"
                 size="sm"
                 onClick={onReturnToAgents}
-                className="flex-1 min-h-10 gap-1.5 bg-surface border-outline text-on-surface hover:bg-surface-variant"
+                className="flex-1 min-h-10 gap-2 bg-surface border-outline text-on-surface hover:bg-surface-variant"
               >
                 <RotateCcw className="size-3.5" aria-hidden="true" />
                 <span>Return to Online Agents</span>
@@ -79,7 +83,7 @@ export default function ChatWaitingStatusCard({
                 type="button"
                 size="sm"
                 onClick={onSendGeneralInquiry}
-                className="flex-1 min-h-10 gap-1.5 bg-primary hover:bg-primary-hover text-white"
+                className="flex-1 min-h-10 gap-2 bg-primary hover:bg-primary-hover text-white"
               >
                 <Mail className="size-3.5" aria-hidden="true" />
                 <span>Send a General Inquiry</span>
@@ -107,35 +111,27 @@ export default function ChatWaitingStatusCard({
   return (
     <Card
       data-testid="chat-waiting-status-card"
-      className="mx-4 my-2 rounded-xl border border-amber-200 bg-amber-50 shadow-xs"
+      className="w-full rounded-xl border border-amber-200 bg-amber-50 shadow-xs"
     >
-      <CardContent className="p-3 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 text-xs">
+      <CardContent className="p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2 min-w-0">
             <Clock className="size-4 text-amber-700 shrink-0 motion-safe:animate-pulse" aria-hidden="true" />
             <span className="font-semibold text-on-surface truncate">
-              Waiting for {displayName} to connect...
+              Connecting to {displayName}...
             </span>
           </div>
-          <span className="text-amber-700 font-medium tabular-nums shrink-0">
+          <span className="text-amber-700 font-semibold tabular-nums shrink-0">
             {formatCountdown(elapsedSeconds)} / 1:00
           </span>
         </div>
 
-        <ol aria-label="Connection steps" className="grid grid-cols-3 gap-2 text-xs">
-          <li className="flex items-center gap-1.5 rounded-lg bg-surface border border-outline px-2 py-1.5 min-w-0">
-            <CheckCircle2 className="size-3.5 text-primary shrink-0" aria-hidden="true" />
-            <span className="font-medium text-on-surface truncate">Request Sent</span>
-          </li>
-          <li className="flex items-center gap-1.5 rounded-lg bg-surface border border-amber-300 px-2 py-1.5 min-w-0">
-            <span className="size-2 rounded-full bg-amber-500 motion-safe:animate-ping shrink-0" aria-hidden="true" />
-            <span className="font-semibold text-amber-800 truncate">Notifying</span>
-          </li>
-          <li className="flex items-center gap-1.5 rounded-lg bg-surface-variant/70 border border-outline px-2 py-1.5 min-w-0">
-            <UserCheck className="size-3.5 text-on-surface-variant shrink-0" aria-hidden="true" />
-            <span className="font-medium text-on-surface-variant truncate">Connected</span>
-          </li>
-        </ol>
+        <div aria-hidden="true" className="h-1.5 w-full rounded-full bg-amber-200/70 overflow-hidden">
+          <div
+            className="h-full rounded-full bg-amber-500 motion-safe:transition-all motion-safe:duration-1000 ease-linear"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
       </CardContent>
     </Card>
   );

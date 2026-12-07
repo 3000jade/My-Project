@@ -15,6 +15,8 @@ import {
   scheduleInquiryTourSchema,
   createFollowUpTaskSchema,
   updateFollowUpTaskSchema,
+  upsertReservationKycSchema,
+  reviewReservationKycSchema,
 } from '../schemas/inquiry.schema';
 
 const router = Router();
@@ -33,19 +35,19 @@ router.get('/my-inquiries', requireAuth, requireRole(['client', 'agent', 'broker
 router.get('/broker-metrics', requireAuth, requireRole(['broker'], strictRole), InquiryController.getBrokerMetrics);
 
 // Role-scoped SSE stream for live messaging inbox
-router.get('/stream', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.stream);
+router.get('/stream', requireAuth, requireRole(['agent', 'broker', 'sales_admin'], strictRole), InquiryController.stream);
 
-// Authenticated list for agents & brokers
-router.get('/', requireAuth, requireRole(['agent', 'broker'], strictRole), validateQuery(queryInquirySchema), InquiryController.list);
+// Authenticated list for agents, brokers, and sales admins
+router.get('/', requireAuth, requireRole(['agent', 'broker', 'sales_admin'], strictRole), validateQuery(queryInquirySchema), InquiryController.list);
 
 // Reconnect & cursor synchronization
-router.get('/:id/reconnect', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.reconnect);
+router.get('/:id/reconnect', requireAuth, requireRole(['client', 'agent', 'broker', 'sales_admin'], strictRole), InquiryController.reconnect);
 
 // Simplified activity timeline
-router.get('/:id/timeline', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.getTimeline);
+router.get('/:id/timeline', requireAuth, requireRole(['client', 'agent', 'broker', 'sales_admin'], strictRole), InquiryController.getTimeline);
 
 // Authenticated detail lookup
-router.get('/:id', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.getById);
+router.get('/:id', requireAuth, requireRole(['client', 'agent', 'broker', 'sales_admin'], strictRole), InquiryController.getById);
 
 // Update inquiry status / closure / details
 router.put(
@@ -82,23 +84,27 @@ router.post(
   InquiryController.assignAgent
 );
 
-// Append message to conversation thread (Client, Agent, Broker)
+// Append message to conversation thread (Client, Agent, Broker, Sales Admin)
 router.post(
   '/:id/messages',
   requireAuth,
-  requireRole(['client', 'agent', 'broker'], strictRole),
+  requireRole(['client', 'agent', 'broker', 'sales_admin'], strictRole),
   validateBody(postInquiryMessageSchema),
   InquiryController.addMessage
 );
 
 // Mark messages as read
-router.post('/:id/messages/read', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.markMessagesRead);
+router.post('/:id/messages/read', requireAuth, requireRole(['client', 'agent', 'broker', 'sales_admin'], strictRole), InquiryController.markMessagesRead);
 
 // Edit or redact message
 router.patch('/:id/messages/:msgId', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.editOrRedactMessage);
 
 // Connect agent/broker to start client chat session
 router.post('/:id/chat-session/connect', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.connectChatSession);
+
+// 3-way Broker Invite & Join
+router.post('/:id/invite-broker', requireAuth, requireRole(['agent', 'broker'], strictRole), InquiryController.inviteBroker);
+router.post('/:id/join-broker', requireAuth, requireRole(['broker'], strictRole), InquiryController.joinBrokerChat);
 
 // Broadcast ephemeral typing indicator
 router.post('/:id/typing', requireAuth, requireRole(['client', 'agent', 'broker'], strictRole), InquiryController.emitTyping);
@@ -138,11 +144,11 @@ router.patch(
   InquiryController.reviewAiSummary
 );
 
-// Append private internal note (Agent, Broker only)
+// Append private internal note (Agent, Broker, Sales Admin)
 router.post(
   '/:id/notes',
   requireAuth,
-  requireRole(['agent', 'broker'], strictRole),
+  requireRole(['agent', 'broker', 'sales_admin'], strictRole),
   validateBody(postInquiryNoteSchema),
   InquiryController.addNote
 );
@@ -154,6 +160,30 @@ router.post(
   requireRole(['agent', 'broker'], strictRole),
   validateBody(scheduleInquiryTourSchema),
   InquiryController.scheduleViewing
+);
+
+// Stage 3 Reservation & KYC (Broker Compliance)
+router.get(
+  '/:id/reservation-kyc',
+  requireAuth,
+  requireRole(['agent', 'broker', 'sales_admin'], strictRole),
+  InquiryController.getReservationKyc
+);
+
+router.put(
+  '/:id/reservation-kyc',
+  requireAuth,
+  requireRole(['client', 'agent', 'broker'], strictRole),
+  validateBody(upsertReservationKycSchema),
+  InquiryController.upsertReservationKyc
+);
+
+router.post(
+  '/:id/reservation-kyc/review',
+  requireAuth,
+  requireRole(['broker', 'sales_admin'], strictRole),
+  validateBody(reviewReservationKycSchema),
+  InquiryController.reviewReservationKyc
 );
 
 // Delete inquiry (Broker only)

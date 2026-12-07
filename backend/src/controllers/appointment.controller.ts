@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AppointmentService } from '../services/appointment.service';
 import { GmailService } from '../services/gmail.service';
+import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import logger from '../utils/logger';
 import type { ApiResponse } from '../types/api';
 
@@ -18,17 +19,18 @@ export class AppointmentController {
       let agentId = req.query.agentId as string | undefined;
       let clientId = req.query.clientId as string | undefined;
       let clientEmail: string | undefined;
-      let brokerageId: string | undefined;
+      let brokerId: string | undefined;
 
+      const scope = resolveWorkspaceScope((req as any).user);
       const user = (req as any).user;
       if (user) {
-        if (user.role === 'agent') {
-          agentId = user.id || agentId || 'agent-1';
-          if (user.brokerage_id) brokerageId = user.brokerage_id;
-        } else if (user.role === 'broker' || user.role === 'admin') {
-          if (user.brokerage_id) brokerageId = user.brokerage_id;
-        } else if (user.role === 'client') {
-          clientId = user.id;
+        if (scope.isAgent) {
+          agentId = scope.userId || agentId;
+          if (scope.brokerId) brokerId = scope.brokerId;
+        } else if (scope.isBroker) {
+          brokerId = scope.brokerId || undefined;
+        } else if (scope.isClient) {
+          clientId = scope.userId;
           clientEmail = user.email;
         }
       }
@@ -38,7 +40,7 @@ export class AppointmentController {
         agentId,
         clientId,
         clientEmail,
-        brokerageId,
+        brokerId,
         propertyId,
         startDate,
         endDate,
@@ -388,6 +390,41 @@ export class AppointmentController {
       res.status(statusCode).json({
         success: false,
         error: msg,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * GET /api/appointments/agent-schedule/:agentId
+   * Privacy-safe availability + booked time slots for client date pickers.
+   */
+  public static async getAgentSchedule(req: Request, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const agentId = String(req.params.agentId || '').trim();
+      if (!agentId) {
+        res.status(400).json({
+          success: false,
+          error: 'Agent ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const from = typeof req.query.from === 'string' ? req.query.from.slice(0, 10) : undefined;
+      const to = typeof req.query.to === 'string' ? req.query.to.slice(0, 10) : undefined;
+      const schedule = await AppointmentService.getAgentPublicSchedule(agentId, from, to);
+
+      res.status(200).json({
+        success: true,
+        data: schedule,
+        message: 'Agent schedule retrieved successfully.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Error retrieving agent schedule.',
         timestamp: new Date().toISOString(),
       });
     }

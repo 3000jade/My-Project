@@ -2,6 +2,7 @@ import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import logger from '../utils/logger';
 import { publishInquiryEvent } from '../utils/inquiryStream';
 import { AgentEligibilityService } from './agentEligibility.service';
+import { AgentPresenceService } from './agentPresence.service';
 import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
 import { InquirySummaryService } from './inquirySummary.service';
@@ -73,6 +74,7 @@ export interface InquiryItem {
   contactVerified?: boolean;
   preferredReplyChannel?: 'email' | 'phone' | 'whatsapp' | 'chat';
   source?: string;
+  brokerId?: string | null;
   brokerageId?: string;
   message: string;
   preferredDate?: string;
@@ -83,7 +85,7 @@ export interface InquiryItem {
   inactiveOutcome?: InquiryInactiveOutcome;
   inactiveReason?: string;
   reactivationReason?: string;
-  status: 'new' | 'assigned' | 'contacted' | 'scheduled' | 'closed' | 'reopened' | 'resolved';
+  status: 'new' | 'assigned' | 'contacted' | 'scheduled' | 'reserved' | 'closed' | 'reopened' | 'resolved';
   closureReason?: string;
   closure_reason?: string;
   closedAt?: string;
@@ -92,6 +94,11 @@ export interface InquiryItem {
   agent_id?: string;
   agentName?: string;
   agent_name?: string;
+  agent_email?: string;
+  agent_phone?: string;
+  agent_avatar?: string;
+  agent_prc_license_no?: string;
+  agent_verified?: boolean;
   firstHumanResponseAt?: string;
   slaDueAt?: string;
   mergedIntoId?: string;
@@ -102,10 +109,22 @@ export interface InquiryItem {
   aiSummaryHistory?: InquiryAiSummary[];
   chatSession?: InquiryChatSession;
   chatSessions?: InquiryChatSession[];
+  brokerInvite?: {
+    status: 'invited' | 'joined';
+    invitedById?: string;
+    invitedByName?: string;
+    invitedAt?: string;
+    note?: string;
+    joinedById?: string;
+    joinedByName?: string;
+    joinedAt?: string;
+  };
   followUpTasks?: InquiryFollowUpTask[];
   messages: InquiryMessage[];
   internalNotes?: InquiryInternalNote[];
   notes?: string;
+  agent_online?: boolean;
+  client_online?: boolean;
   assignmentHistory?: InquiryAssignmentAudit[];
   createdAt: string;
   created_at?: string;
@@ -118,6 +137,7 @@ export interface InquiryFilterQuery {
   businessStatus?: string;
   operationalStatus?: string;
   agentId?: string;
+  brokerId?: string;
   type?: string;
   clientId?: string;
   email?: string;
@@ -246,7 +266,7 @@ export class InquiryService {
       throw new Error('Access denied: Authentication is required to view inquiry details.');
     }
 
-    if (requesterRole === 'broker') {
+    if (requesterRole === 'broker' || requesterRole === 'admin') {
       return;
     }
 
@@ -390,7 +410,8 @@ export class InquiryService {
       contactVerified: isAuthenticatedClient,
       preferredReplyChannel: data.preferredReplyChannel || 'email',
       source: data.source || (isAuthenticatedClient ? 'authenticated_form' : 'guest_form'),
-      brokerageId: 'human-shelter-main',
+      brokerId: data.brokerId || null,
+      brokerageId: data.brokerId || undefined,
       message: enrichedMessage,
       preferredDate,
       preferred_date: preferredDate,
@@ -429,10 +450,40 @@ export class InquiryService {
           basePayload.property_id = newInquiry.propertyId;
         }
 
+        let resolvedBrokerId: string | null = newInquiry.brokerId || null;
+        if (!resolvedBrokerId && newInquiry.propertyId && newInquiry.propertyId.length > 20) {
+          try {
+            const { data: propRow } = await supabaseAdmin
+              .from('properties')
+              .select('broker_id')
+              .eq('id', newInquiry.propertyId)
+              .maybeSingle();
+            if (propRow?.broker_id) resolvedBrokerId = propRow.broker_id;
+          } catch {
+            // Non-blocking lookup
+          }
+        }
+        if (!resolvedBrokerId && newInquiry.agentId && String(newInquiry.agentId).length > 20) {
+          try {
+            const { data: agentProfile } = await supabaseAdmin
+              .from('profiles')
+              .select('supervising_broker_id')
+              .eq('id', newInquiry.agentId)
+              .maybeSingle();
+            if (agentProfile?.supervising_broker_id) {
+              resolvedBrokerId = agentProfile.supervising_broker_id;
+            }
+          } catch {
+            // Non-blocking lookup
+          }
+        }
+        newInquiry.brokerId = resolvedBrokerId;
+
         const extendedPayload = {
           ...basePayload,
           client_id: newInquiry.clientId,
           assigned_agent_id: newInquiry.agentId,
+          broker_id: resolvedBrokerId,
         };
 
         let insertRes = await supabaseAdmin
@@ -447,6 +498,10 @@ export class InquiryService {
             .insert(basePayload)
             .select()
             .single();
+        }
+
+        if (insertRes.error) {
+          logger.warn('[InquiryService] Supabase inquiries insert error:', insertRes.error.message);
         }
 
         if (insertRes.data && !insertRes.error) {
@@ -691,17 +746,49 @@ export class InquiryService {
     return item;
   }
 
-  private static async resolveAgentNamesMap(agentIds: string[]): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
+  private static async resolveAgentInfoMap(
+    agentIds: string[]
+  ): Promise<
+    Map<
+      string,
+      {
+        name: string;
+        email: string;
+        phone: string;
+        avatar: string;
+        prc_license_no: string;
+        verified: boolean;
+      }
+    >
+  > {
+    const map = new Map<
+      string,
+      {
+        name: string;
+        email: string;
+        phone: string;
+        avatar: string;
+        prc_license_no: string;
+        verified: boolean;
+      }
+    >();
     const unique = Array.from(new Set(agentIds.filter(Boolean)));
     if (!isSupabaseConfigured || unique.length === 0) return map;
     try {
       const { data } = await supabaseAdmin
         .from('profiles')
-        .select('id, full_name')
+        .select('id, full_name, display_name, email, phone, avatar_url, prc_license_no, verification_status')
         .in('id', unique);
       for (const row of data || []) {
-        if (row?.id && row?.full_name) map.set(row.id, row.full_name);
+        if (!row?.id) continue;
+        map.set(row.id, {
+          name: row.display_name || row.full_name || 'Assigned Consultant',
+          email: row.email || '',
+          phone: row.phone || '',
+          avatar: row.avatar_url || '',
+          prc_license_no: row.prc_license_no || '',
+          verified: String(row.verification_status || '').toUpperCase() === 'VERIFIED',
+        });
       }
     } catch {
       // Fallback safely when profiles query is unavailable
@@ -728,22 +815,98 @@ export class InquiryService {
         if (filter?.type) {
           query = query.eq('type', filter.type);
         }
+        if (filter?.brokerId) {
+          if (filter?.agentId && filter.agentId !== 'ALL') {
+            query = query.or(`broker_id.eq.${filter.brokerId},broker_id.is.null`);
+          } else {
+            query = query.eq('broker_id', filter.brokerId);
+          }
+        }
+        if (filter?.agentId && filter.agentId !== 'ALL') {
+          query = query.eq('assigned_agent_id', filter.agentId);
+        }
 
         const { data, error } = await query;
         if (error) {
           logger.warn('[InquiryService] Supabase listInquiries failed, using local fallback:', error.message);
-        } else if (data && data.length > 0) {
-          const agentNames = await this.resolveAgentNamesMap(
-            data.map((r: any) => r.assigned_agent_id).filter(Boolean)
-          );
+        } else if (data) {
+          const inquiryIds = data.map((r: any) => r.id).filter(Boolean);
+          const [agentInfoMap, dbMessagesRes] = await Promise.all([
+            this.resolveAgentInfoMap(
+              data.map((r: any) => r.assigned_agent_id).filter(Boolean)
+            ),
+            inquiryIds.length > 0
+              ? supabaseAdmin
+                  .from('inquiry_messages')
+                  .select('*')
+                  .in('inquiry_id', inquiryIds)
+                  .order('created_at', { ascending: true })
+              : Promise.resolve({ data: [], error: null }),
+          ]);
+
+          if (dbMessagesRes?.error) {
+            logger.warn(
+              '[InquiryService] Supabase inquiry_messages batch fetch failed:',
+              dbMessagesRes.error.message
+            );
+          }
+
+          const messagesByInquiryId = new Map<string, InquiryMessage[]>();
+          if (Array.isArray(dbMessagesRes?.data)) {
+            for (const m of dbMessagesRes.data as any[]) {
+              const mapped: InquiryMessage = {
+                id: m.id,
+                inquiryId: m.inquiry_id,
+                sessionId: m.session_id,
+                requestId: m.request_id,
+                sender: m.sender_role || 'client',
+                senderId: m.sender_id,
+                sender_name: m.sender_name || 'Participant',
+                senderName: m.sender_name || 'Participant',
+                timestamp: m.created_at,
+                content: m.content,
+                is_read: Boolean(m.is_read),
+                delivery_status: m.delivery_status || (m.is_read ? 'read' : 'saved'),
+                read_at: m.read_at,
+                read_by: m.read_by,
+                attachments: Array.isArray(m.attachments) ? m.attachments : [],
+              };
+              const list = messagesByInquiryId.get(m.inquiry_id) || [];
+              list.push(mapped);
+              messagesByInquiryId.set(m.inquiry_id, list);
+            }
+          }
+
           const dbItems: InquiryItem[] = data.map((row: any) => {
             const localMatch = localInquiriesState.find(
               (l) => l.id === row.id || (l.name === row.name && l.email === row.email)
             );
             const resolvedAgentId = row.assigned_agent_id || localMatch?.agentId;
+            const agentInfo = resolvedAgentId ? agentInfoMap.get(resolvedAgentId) : undefined;
             const resolvedAgentName = resolvedAgentId
-              ? (agentNames.get(resolvedAgentId) || localMatch?.agentName || 'Assigned Consultant')
+              ? (agentInfo?.name || localMatch?.agentName || 'Assigned Consultant')
               : undefined;
+            const dbMsgs = messagesByInquiryId.get(row.id) || [];
+            const localMsgs = Array.isArray(localMatch?.messages) ? localMatch.messages : [];
+            let mergedMessages: InquiryMessage[];
+            if (dbMsgs.length > 0) {
+              const seenIds = new Set(dbMsgs.map((m) => String(m.id)));
+              const extraLocal = localMsgs.filter((m) => !seenIds.has(String(m.id)));
+              mergedMessages = [...dbMsgs, ...extraLocal];
+            } else if (localMsgs.length > 0) {
+              mergedMessages = localMsgs;
+            } else {
+              mergedMessages = [
+                {
+                  id: `msg-${row.id}`,
+                  sender: 'client',
+                  sender_name: row.name,
+                  timestamp: row.created_at,
+                  content: row.message,
+                  delivery_status: 'saved',
+                },
+              ];
+            }
             return {
               id: row.id,
               referenceCode: row.reference_code || localMatch?.referenceCode || `INQ-${String(row.id).slice(0, 6).toUpperCase()}`,
@@ -766,21 +929,18 @@ export class InquiryService {
               closedAt: row.closed_at || localMatch?.closedAt,
               clientId: row.client_id || localMatch?.clientId,
               client_id: row.client_id || localMatch?.client_id,
+              brokerId: row.broker_id || localMatch?.brokerId || null,
               agentId: resolvedAgentId,
               agentName: resolvedAgentName,
+              agent_email: agentInfo?.email || localMatch?.agent_email || '',
+              agent_phone: agentInfo?.phone || localMatch?.agent_phone || '',
+              agent_avatar: agentInfo?.avatar || localMatch?.agent_avatar || '',
+              agent_prc_license_no: agentInfo?.prc_license_no || localMatch?.agent_prc_license_no || '',
+              agent_verified: agentInfo?.verified ?? localMatch?.agent_verified ?? false,
               aiSummary: localMatch?.aiSummary || 'Client inquiry registered for advisory consultation.',
               latestAiSummary: InquirySummaryService.getLatestSummary(row.id),
               aiSummaryHistory: InquirySummaryService.listSummariesForInquiry(row.id),
-              messages: localMatch?.messages || [
-                {
-                  id: `msg-${row.id}`,
-                  sender: 'client',
-                  sender_name: row.name,
-                  timestamp: row.created_at,
-                  content: row.message,
-                  delivery_status: 'saved',
-                },
-              ],
+              messages: mergedMessages,
               internalNotes: localMatch?.internalNotes || [],
               assignmentHistory: localMatch?.assignmentHistory || [],
               followUpTasks: localMatch?.followUpTasks || [],
@@ -791,12 +951,27 @@ export class InquiryService {
           });
 
           const dbIds = new Set(dbItems.map((i) => i.id));
-          const localOnly = localInquiriesState.filter((i) => !dbIds.has(i.id));
+          const localOnly = filter?.brokerId
+            ? localInquiriesState.filter(
+                (i) =>
+                  !dbIds.has(i.id) &&
+                  (i.brokerId === filter.brokerId ||
+                    (Boolean(filter?.agentId && filter.agentId !== 'ALL') && !i.brokerId))
+              )
+            : localInquiriesState.filter((i) => !dbIds.has(i.id));
           results = [...localOnly, ...dbItems];
         }
       } catch (err: any) {
         logger.warn('[InquiryService] DB fetch failed, using local session state:', err.message);
       }
+    }
+
+    if (filter?.brokerId) {
+      results = results.filter(
+        (i) =>
+          i.brokerId === filter.brokerId ||
+          (Boolean(filter?.agentId && filter.agentId !== 'ALL') && !i.brokerId)
+      );
     }
 
     if (filter?.status && filter.status !== 'ALL') {
@@ -838,6 +1013,8 @@ export class InquiryService {
 
     return results.map((item) => ({
       ...item,
+      agent_online: Boolean((item.agentId || item.agent_id) && AgentPresenceService.isOnline(String(item.agentId || item.agent_id))),
+      client_online: AgentPresenceService.isClientOnline(item.id),
       latestAiSummary: InquirySummaryService.getLatestSummary(item.id),
       aiSummaryHistory: InquirySummaryService.listSummariesForInquiry(item.id),
     }));
@@ -872,7 +1049,8 @@ export class InquiryService {
     id: string,
     requesterRole?: string,
     requesterId?: string,
-    requesterEmail?: string
+    requesterEmail?: string,
+    requesterBrokerId?: string | null
   ): Promise<InquiryItem | null> {
     let item = localInquiriesState.find((i) => i.id === id);
 
@@ -886,8 +1064,8 @@ export class InquiryService {
 
         if (data && !error) {
           const resolvedAgentId = data.assigned_agent_id || undefined;
-          const [agentNames, msgsRes, notesRes, tasksRes] = await Promise.all([
-            resolvedAgentId ? this.resolveAgentNamesMap([resolvedAgentId]) : Promise.resolve(new Map()),
+          const [agentInfoMap, msgsRes, notesRes, tasksRes] = await Promise.all([
+            resolvedAgentId ? this.resolveAgentInfoMap([resolvedAgentId]) : Promise.resolve(new Map()),
             supabaseAdmin
               .from('inquiry_messages')
               .select('*')
@@ -905,8 +1083,9 @@ export class InquiryService {
               .order('created_at', { ascending: true }),
           ]);
 
+          const agentInfo = resolvedAgentId ? agentInfoMap.get(resolvedAgentId) : undefined;
           const resolvedAgentName = resolvedAgentId
-            ? (agentNames.get(resolvedAgentId) || 'Assigned Consultant')
+            ? (agentInfo?.name || 'Assigned Consultant')
             : undefined;
 
           const dbMessages: InquiryMessage[] =
@@ -926,6 +1105,7 @@ export class InquiryService {
                   delivery_status: m.delivery_status || (m.is_read ? 'read' : 'saved'),
                   read_at: m.read_at,
                   read_by: m.read_by,
+                  attachments: Array.isArray(m.attachments) ? m.attachments : [],
                 }))
               : [
                   {
@@ -985,8 +1165,14 @@ export class InquiryService {
             closureReason: data.closure_reason,
             closedAt: data.closed_at,
             clientId: data.client_id,
+            brokerId: data.broker_id || null,
             agentId: resolvedAgentId,
             agentName: resolvedAgentName,
+            agent_email: agentInfo?.email || '',
+            agent_phone: agentInfo?.phone || '',
+            agent_avatar: agentInfo?.avatar || '',
+            agent_prc_license_no: agentInfo?.prc_license_no || '',
+            agent_verified: agentInfo?.verified ?? false,
             messages: dbMessages,
             internalNotes: dbNotes,
             assignmentHistory: [],
@@ -1003,12 +1189,18 @@ export class InquiryService {
 
     if (!item) return null;
 
+    if (requesterRole === 'broker' && requesterBrokerId && item.brokerId && item.brokerId !== requesterBrokerId) {
+      return null;
+    }
+
     if (requesterRole !== undefined || requesterId !== undefined) {
       this.assertInquiryAccess(item, requesterRole, requesterId, requesterEmail);
     }
 
     const enriched: InquiryItem = {
       ...item,
+      agent_online: Boolean((item.agentId || item.agent_id) && AgentPresenceService.isOnline(String(item.agentId || item.agent_id))),
+      client_online: AgentPresenceService.isClientOnline(item.id),
       latestAiSummary: InquirySummaryService.getLatestSummary(item.id),
       aiSummaryHistory: InquirySummaryService.listSummariesForInquiry(item.id),
     };
@@ -1035,7 +1227,14 @@ export class InquiryService {
     actorName?: string,
     notes?: string
   ): Promise<InquiryItem> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1185,7 +1384,14 @@ export class InquiryService {
       attachments?: Array<{ name: string; mimeType: string; sizeBytes: number; url?: string }>;
     }
   ): Promise<InquiryMessage> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1227,6 +1433,66 @@ export class InquiryService {
 
     item.messages.push(newMsg);
     item.updatedAt = nowIso;
+
+    // Persist structured inquiry form sends & submissions + audit events
+    const formAttachments = (messageData.attachments || []) as Array<Record<string, any>>;
+    for (const att of formAttachments) {
+      if (att?.type === 'inquiry_form') {
+        await AuditService.recordEvent({
+          inquiryId,
+          targetType: 'inquiry',
+          targetId: inquiryId,
+          actorId: messageData.senderId,
+          actorType: messageData.sender === 'system' ? 'system' : 'human',
+          actorName: messageData.senderName,
+          eventType: 'inquiry.form_sent',
+          newValues: {
+            formType: att.formType || 'general',
+            formTitle: att.formTitle || 'Inquiry Form',
+          },
+          outcome: 'success',
+        });
+      } else if (att?.type === 'inquiry_form_submission') {
+        const fd = att.formData || {};
+        if (typeof fd.fullName === 'string' && fd.fullName.trim()) {
+          item.name = fd.fullName.trim();
+          (item as any).client_name = item.name;
+        }
+        if (typeof fd.email === 'string' && fd.email.trim()) {
+          item.email = fd.email.trim();
+          (item as any).client_email = item.email;
+        }
+        if (typeof fd.mobile === 'string' && fd.mobile.trim()) {
+          item.phone = fd.mobile.trim();
+          (item as any).client_phone = item.phone;
+        }
+        if (typeof fd.scheduleDate === 'string' && fd.scheduleDate.trim()) {
+          item.preferredDate = fd.scheduleDate.trim();
+          (item as any).preferred_date = item.preferredDate;
+        }
+        const submittedNote = fd.clientMessage || fd.scheduleNotes;
+        if (typeof submittedNote === 'string' && submittedNote.trim()) {
+          item.message = submittedNote.trim();
+        }
+        if (att.formType === 'reservation') {
+          item.status = 'reserved';
+        }
+        await AuditService.recordEvent({
+          inquiryId,
+          targetType: 'inquiry',
+          targetId: inquiryId,
+          actorId: messageData.senderId,
+          actorType: messageData.sender === 'system' ? 'system' : 'human',
+          actorName: messageData.senderName,
+          eventType: 'inquiry.form_submitted',
+          newValues: {
+            formType: att.formType || 'general',
+            formStatus: att.formStatus || 'submitted',
+          },
+          outcome: 'success',
+        });
+      }
+    }
 
     // Track first human agent response separately from system acknowledgements
     if ((messageData.sender === 'agent' || messageData.sender === 'broker') && !item.firstHumanResponseAt) {
@@ -1270,21 +1536,57 @@ export class InquiryService {
 
     if (isSupabaseConfigured) {
       try {
-        await supabaseAdmin.from('inquiry_messages').insert({
+        const isSenderUuid =
+          Boolean(messageData.senderId) &&
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            String(messageData.senderId)
+          );
+        const baseMsgRow = {
           inquiry_id: inquiryId,
-          sender_id: messageData.senderId,
+          sender_id: isSenderUuid ? messageData.senderId : null,
           sender_role: messageData.sender,
           sender_name: messageData.senderName,
           content: messageData.content,
-        });
+        };
 
-        await supabaseAdmin
+        let msgInsertRes = await supabaseAdmin
+          .from('inquiry_messages')
+          .insert({
+            ...baseMsgRow,
+            attachments: messageData.attachments || [],
+          })
+          .select('id, created_at')
+          .single();
+
+        if (msgInsertRes.error && msgInsertRes.error.code === 'PGRST204') {
+          msgInsertRes = await supabaseAdmin
+            .from('inquiry_messages')
+            .insert(baseMsgRow)
+            .select('id, created_at')
+            .single();
+        }
+
+        if (msgInsertRes.error) {
+          logger.warn('[InquiryService] Supabase inquiry_messages insert failed:', msgInsertRes.error.message);
+        } else if (msgInsertRes.data?.id) {
+          newMsg.id = msgInsertRes.data.id;
+        }
+
+        const { error: inqUpdateErr } = await supabaseAdmin
           .from('inquiries')
           .update({
             status: item.status,
+            name: item.name,
+            email: item.email,
+            phone: item.phone,
+            preferred_date: item.preferredDate || null,
+            message: item.message,
             updated_at: nowIso,
           })
           .eq('id', inquiryId);
+        if (inqUpdateErr) {
+          logger.warn('[InquiryService] Supabase inquiries update failed:', inqUpdateErr.message);
+        }
       } catch (err: any) {
         logger.warn('[InquiryService] Supabase addMessage warning:', err.message);
       }
@@ -1292,7 +1594,7 @@ export class InquiryService {
 
     publishInquiryEvent('inquiry:message', {
       inquiryId,
-      agentId: item.agentId || item.agent_id || null,
+      agentId: item.agentId || item.agent_id || (item as any).assigned_agent_id || null,
       operationalStatus: item.operationalStatus,
       message: newMsg,
     });
@@ -1307,7 +1609,14 @@ export class InquiryService {
     inquiryId: string,
     reader: { userId: string; email?: string; role: 'client' | 'agent' | 'broker' | 'admin' }
   ): Promise<{ updatedCount: number; readAt: string }> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1371,7 +1680,14 @@ export class InquiryService {
       reason?: string;
     }
   ): Promise<InquiryMessage> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1463,7 +1779,14 @@ export class InquiryService {
     inquiryId: string,
     actor: { actorId?: string; actorRole: string; actorName: string }
   ): Promise<{ inquiry: InquiryItem; chatSession: InquiryChatSession; systemMessage: InquiryMessage }> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1529,6 +1852,11 @@ export class InquiryService {
           .from('inquiries')
           .update({
             status: item.status,
+            name: item.name,
+            email: item.email,
+            phone: item.phone,
+            preferred_date: item.preferredDate || null,
+            message: item.message,
             updated_at: nowIso,
           })
           .eq('id', inquiryId);
@@ -1554,6 +1882,119 @@ export class InquiryService {
   }
 
   /**
+   * Invite supervising Broker to join a 3-way conversation without removing the assigned Agent.
+   */
+  public static async inviteBroker(
+    inquiryId: string,
+    actor: { actorId: string; actorRole: string; actorName: string },
+    note?: string
+  ): Promise<InquiryItem> {
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
+    if (!item) {
+      throw new Error(`Inquiry "${inquiryId}" was not found.`);
+    }
+
+    this.assertInquiryAccess(item, actor.actorRole, actor.actorId);
+
+    const nowIso = new Date().toISOString();
+    const cleanNote = typeof note === 'string' && note.trim() ? note.trim() : undefined;
+    item.brokerInvite = {
+      status: 'invited',
+      invitedById: actor.actorId,
+      invitedByName: actor.actorName,
+      invitedAt: nowIso,
+      ...(cleanNote ? { note: cleanNote } : {}),
+    };
+    item.updatedAt = nowIso;
+
+    await NotificationService.enqueueInquiryEvent({
+      eventKey: `inquiry.broker_invited:${item.id}:${nowIso}`,
+      eventType: 'inquiry.escalated',
+      inquiryId: item.id,
+      recipientId: item.brokerId || 'broker',
+      recipientRole: 'broker',
+      title: `Broker Invited: ${item.name}`,
+      message: cleanNote
+        ? `${actor.actorName} invited you to join ${item.name}'s chat: "${cleanNote}"`
+        : `${actor.actorName} invited you to join a live client conversation.`,
+      channels: ['system'],
+    });
+
+    // Staff-only event (not in VISITOR_SAFE_EVENTS, so Client stays quiet until Broker joins)
+    publishInquiryEvent('inquiry:broker_invited', {
+      inquiryId: item.id,
+      agentId: item.agentId || item.agent_id || null,
+      brokerInvite: item.brokerInvite,
+      clientName: item.name,
+      propertyTitle: item.propertyTitle,
+    });
+
+    return item;
+  }
+
+  /**
+   * Broker joins an invited 3-way conversation and notifies Agent + Client.
+   */
+  public static async joinBrokerChat(
+    inquiryId: string,
+    actor: { actorId: string; actorRole: string; actorName: string }
+  ): Promise<{ inquiry: InquiryItem; systemMessage: InquiryMessage }> {
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
+    if (!item) {
+      throw new Error(`Inquiry "${inquiryId}" was not found.`);
+    }
+
+    const nowIso = new Date().toISOString();
+    item.brokerInvite = {
+      ...(item.brokerInvite || {}),
+      status: 'joined',
+      joinedById: actor.actorId,
+      joinedByName: actor.actorName,
+      joinedAt: nowIso,
+    };
+
+    if (!item.chatSession || item.chatSession.status !== 'ongoing') {
+      item.chatSession = {
+        id: item.chatSession?.id || `chat-${Date.now()}`,
+        inquiryId: item.id,
+        status: 'ongoing',
+        startedAt: item.chatSession?.startedAt || nowIso,
+      };
+      item.chatSessions = item.chatSessions || [];
+      item.chatSessions.push(item.chatSession);
+    }
+
+    const systemMessage = await this.addMessage(item.id, {
+      sender: 'system',
+      senderName: 'System',
+      content: `Managing Broker ${actor.actorName} joined the conversation.`,
+    });
+
+    publishInquiryEvent('inquiry:broker_joined', {
+      inquiryId: item.id,
+      agentId: item.agentId || item.agent_id || null,
+      brokerInvite: item.brokerInvite,
+      chatSession: item.chatSession,
+    });
+
+    return { inquiry: item, systemMessage };
+  }
+
+  /**
    * Broadcast ephemeral typing indicator over SSE to authorized participants
    */
   public static async emitTyping(
@@ -1561,7 +2002,14 @@ export class InquiryService {
     actor: { actorId?: string; actorRole: string; actorName: string; actorEmail?: string },
     isTyping: boolean
   ): Promise<void> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1588,7 +2036,14 @@ export class InquiryService {
     sessionId: string,
     actor: { actorId: string; actorName: string; actorRole: string; reason?: string }
   ): Promise<InquiryChatSession> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1687,7 +2142,14 @@ export class InquiryService {
       actorRole: 'agent' | 'broker' | 'admin';
     }
   ): Promise<InquiryItem> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1857,7 +2319,14 @@ export class InquiryService {
       dueAt: string;
     }
   ): Promise<InquiryFollowUpTask> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -1936,7 +2405,14 @@ export class InquiryService {
       actorRole: string;
     }
   ): Promise<InquiryFollowUpTask> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -2000,7 +2476,14 @@ export class InquiryService {
     actor: { id: string; name: string; role: string },
     simulateFailure: boolean = false
   ): Promise<InquiryAiSummary> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -2048,7 +2531,14 @@ export class InquiryService {
       corrections?: Partial<InquiryAiSummarySections>;
     }
   ): Promise<InquiryAiSummary> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -2116,7 +2606,14 @@ export class InquiryService {
       content: string;
     }
   ): Promise<InquiryInternalNote> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -2176,7 +2673,14 @@ export class InquiryService {
       notes?: string;
     }
   ): Promise<InquiryItem> {
-    const item = localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+    let item = localInquiriesState.find((i) => i.id === inquiryId);
+    if (!item) {
+      const fetched = await this.getInquiryById(inquiryId);
+      if (fetched) {
+        localInquiriesState.unshift(fetched);
+        item = fetched;
+      }
+    }
     if (!item) {
       throw new Error(`Inquiry "${inquiryId}" was not found.`);
     }
@@ -2230,6 +2734,13 @@ export class InquiryService {
       }
     }
 
+    publishInquiryEvent('inquiry:status', {
+      inquiryId,
+      agentId: item.agentId || item.agent_id || null,
+      status: item.status,
+      preferred_date: item.preferredDate || appointmentData.appointmentTime,
+    });
+
     return item;
   }
 
@@ -2238,7 +2749,7 @@ export class InquiryService {
    */
   public static async updateInquiry(
     id: string,
-    updateData: Partial<InquiryItem>
+    updateData: Partial<InquiryItem> & Record<string, any>
   ): Promise<InquiryItem | null> {
     const item = localInquiriesState.find((i) => i.id === id) || (await this.getInquiryById(id));
     if (!item) return null;
@@ -2288,6 +2799,29 @@ export class InquiryService {
       item.preferredDate = updateData.preferredDate || updateData.preferred_date;
       item.preferred_date = item.preferredDate;
     }
+    if (updateData.client_name) {
+      item.name = updateData.client_name;
+      (item as any).client_name = updateData.client_name;
+    }
+    if (updateData.client_email) {
+      item.email = updateData.client_email;
+      (item as any).client_email = updateData.client_email;
+    }
+    if (updateData.client_phone) {
+      item.phone = updateData.client_phone;
+      (item as any).client_phone = updateData.client_phone;
+    }
+    if (updateData.property_id !== undefined) {
+      item.propertyId = updateData.property_id || '';
+      item.property_id = updateData.property_id || '';
+    }
+    if (updateData.property_title !== undefined) {
+      item.propertyTitle = updateData.property_title;
+      item.property_title = updateData.property_title;
+    }
+    if (updateData.message) {
+      item.message = updateData.message;
+    }
     if (updateData.messages) {
       item.messages = updateData.messages;
     }
@@ -2311,7 +2845,7 @@ export class InquiryService {
           updated_at: new Date().toISOString(),
         };
         if (updateData.status) {
-          const dbStatus = ['new', 'contacted', 'scheduled', 'closed', 'assigned', 'reopened'].includes(normalizedStatus)
+          const dbStatus = ['new', 'contacted', 'scheduled', 'reserved', 'closed', 'assigned', 'reopened'].includes(normalizedStatus)
             ? normalizedStatus
             : normalizedStatus === 'resolved'
             ? 'closed'
@@ -2325,12 +2859,40 @@ export class InquiryService {
         if (updateData.agentId) {
           updatePayload.assigned_agent_id = updateData.agentId;
         }
+        if (updateData.client_name) {
+          updatePayload.client_name = updateData.client_name;
+        }
+        if (updateData.client_email) {
+          updatePayload.client_email = updateData.client_email;
+        }
+        if (updateData.client_phone) {
+          updatePayload.client_phone = updateData.client_phone;
+        }
+        if (updateData.property_id !== undefined) {
+          updatePayload.property_id = updateData.property_id;
+        }
+        if (updateData.property_title !== undefined) {
+          updatePayload.property_title = updateData.property_title;
+        }
+        if (updateData.preferred_date || updateData.preferredDate) {
+          updatePayload.preferred_date = updateData.preferred_date || updateData.preferredDate;
+        }
+        if (updateData.message) {
+          updatePayload.message = updateData.message;
+        }
 
         await supabaseAdmin.from('inquiries').update(updatePayload).eq('id', id);
       } catch (err: any) {
         logger.warn('[InquiryService] Supabase update failed:', err.message);
       }
     }
+
+    publishInquiryEvent('inquiry:status', {
+      inquiryId: id,
+      agentId: item.agentId || item.agent_id || null,
+      status: item.status,
+      preferred_date: item.preferredDate || (item as any).preferred_date || null,
+    });
 
     return item;
   }
@@ -2353,6 +2915,316 @@ export class InquiryService {
     }
 
     return true;
+  }
+
+  /**
+   * Stage 3 Reservation & KYC storage (in-memory fallback + Supabase table)
+   */
+  private static localReservationKycStore = new Map<string, any>();
+
+  private static mapKycRowToDto(row: any) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      inquiryId: row.inquiry_id,
+      legalFirstName: row.legal_first_name,
+      legalMiddleName: row.legal_middle_name || '',
+      legalLastName: row.legal_last_name,
+      suffix: row.suffix || '',
+      dateOfBirth: row.date_of_birth,
+      placeOfBirth: row.place_of_birth,
+      nationality: row.nationality || 'Filipino',
+      civilStatus: row.civil_status,
+      spouseFullName: row.spouse_full_name || '',
+      tin: row.tin,
+      govIdType1: row.gov_id_type_1,
+      govIdNumber1: row.gov_id_number_1,
+      govIdType2: row.gov_id_type_2 || '',
+      govIdNumber2: row.gov_id_number_2 || '',
+      permanentAddress: row.permanent_address,
+      presentAddress: row.present_address || '',
+      occupation: row.occupation,
+      employerName: row.employer_name || '',
+      employerAddress: row.employer_address || '',
+      grossMonthlyIncome: Number(row.gross_monthly_income ?? 0),
+      sourceOfFunds: row.source_of_funds,
+      representativeName: row.representative_name || '',
+      representativeContact: row.representative_contact || '',
+      representativeEmail: row.representative_email || '',
+      reviewStatus: row.review_status || 'pending_review',
+      brokerNote: row.broker_note || '',
+      submittedBy: row.submitted_by || null,
+      submittedAt: row.submitted_at,
+      reviewedBy: row.reviewed_by || null,
+      reviewedAt: row.reviewed_at || null,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  public static async getReservationKyc(
+    inquiryId: string,
+    actor: { id?: string; role?: string; email?: string }
+  ): Promise<any | null> {
+    if (!actor.role || !['client', 'agent', 'broker', 'admin', 'sales_admin'].includes(actor.role)) {
+      throw new Error('Unauthorized: Only authorized participants may access reservation KYC records.');
+    }
+
+    if (actor.role === 'client') {
+      const existing =
+        localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+      if (existing) {
+        this.assertInquiryAccess(existing, 'client', actor.id, actor.email);
+      }
+    }
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('inquiry_reservation_kyc')
+          .select('*')
+          .eq('inquiry_id', inquiryId)
+          .maybeSingle();
+
+        if (!error && data) {
+          return this.mapKycRowToDto(data);
+        }
+      } catch (err: any) {
+        logger.warn('[InquiryService] Supabase getReservationKyc failed:', err.message);
+      }
+    }
+
+    return this.localReservationKycStore.get(inquiryId) || null;
+  }
+
+  public static async upsertReservationKyc(
+    inquiryId: string,
+    payload: Record<string, any>,
+    actor: { id?: string; role?: string; name?: string }
+  ): Promise<any> {
+    if (!actor.role || !['client', 'agent', 'broker', 'admin'].includes(actor.role)) {
+      throw new Error('Unauthorized: Only authorized participants may submit reservation KYC records.');
+    }
+
+    if (actor.role === 'client') {
+      const existing =
+        localInquiriesState.find((i) => i.id === inquiryId) || (await this.getInquiryById(inquiryId));
+      if (!existing) {
+        throw new Error(`Inquiry "${inquiryId}" was not found.`);
+      }
+      this.assertInquiryAccess(existing, 'client', actor.id, undefined);
+    }
+
+    const nowIso = new Date().toISOString();
+    const record = {
+      inquiryId,
+      legalFirstName: payload.legalFirstName,
+      legalMiddleName: payload.legalMiddleName || '',
+      legalLastName: payload.legalLastName,
+      suffix: payload.suffix || '',
+      dateOfBirth: payload.dateOfBirth,
+      placeOfBirth: payload.placeOfBirth,
+      nationality: payload.nationality || 'Filipino',
+      civilStatus: payload.civilStatus,
+      spouseFullName: payload.civilStatus === 'Married' ? payload.spouseFullName || '' : '',
+      tin: payload.tin,
+      govIdType1: payload.govIdType1,
+      govIdNumber1: payload.govIdNumber1,
+      govIdType2: payload.govIdType2 || '',
+      govIdNumber2: payload.govIdNumber2 || '',
+      verifiedIdFileName: payload.verifiedIdFileName || '',
+      verifiedIdMimeType: payload.verifiedIdMimeType || '',
+      verifiedIdDataUrl: payload.verifiedIdDataUrl || '',
+      permanentAddress: payload.permanentAddress,
+      presentAddress: payload.presentAddress || '',
+      occupation: payload.occupation,
+      employerName: payload.employerName || '',
+      employerAddress: payload.employerAddress || '',
+      grossMonthlyIncome: Number(payload.grossMonthlyIncome ?? 0),
+      sourceOfFunds: payload.sourceOfFunds,
+      representativeName: payload.representativeName || '',
+      representativeContact: payload.representativeContact || '',
+      representativeEmail: payload.representativeEmail || '',
+      reviewStatus: 'pending_review',
+      brokerNote: '',
+      submittedBy: actor.id || null,
+      submittedAt: nowIso,
+      reviewedBy: null,
+      reviewedAt: null,
+      updatedAt: nowIso,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        const dbPayload = {
+          inquiry_id: inquiryId,
+          legal_first_name: record.legalFirstName,
+          legal_middle_name: record.legalMiddleName || null,
+          legal_last_name: record.legalLastName,
+          suffix: record.suffix || null,
+          date_of_birth: record.dateOfBirth,
+          place_of_birth: record.placeOfBirth,
+          nationality: record.nationality,
+          civil_status: record.civilStatus,
+          spouse_full_name: record.spouseFullName || null,
+          tin: record.tin,
+          gov_id_type_1: record.govIdType1,
+          gov_id_number_1: record.govIdNumber1,
+          gov_id_type_2: record.govIdType2 || null,
+          gov_id_number_2: record.govIdNumber2 || null,
+          permanent_address: record.permanentAddress,
+          present_address: record.presentAddress || null,
+          occupation: record.occupation,
+          employer_name: record.employerName || null,
+          employer_address: record.employerAddress || null,
+          gross_monthly_income: record.grossMonthlyIncome,
+          source_of_funds: record.sourceOfFunds,
+          representative_name: record.representativeName || null,
+          representative_contact: record.representativeContact || null,
+          representative_email: record.representativeEmail || null,
+          review_status: 'pending_review',
+          broker_note: null,
+          submitted_by: actor.id || null,
+          submitted_at: nowIso,
+          reviewed_by: null,
+          reviewed_at: null,
+          updated_at: nowIso,
+        };
+
+        const { data, error } = await supabaseAdmin
+          .from('inquiry_reservation_kyc')
+          .upsert(dbPayload, { onConflict: 'inquiry_id' })
+          .select('*')
+          .single();
+
+        if (!error && data) {
+          const mapped = this.mapKycRowToDto(data);
+          this.localReservationKycStore.set(inquiryId, mapped);
+          await AuditService.recordEvent({
+            eventType: 'kyc.submitted',
+            actorId: actor.id,
+            actorName: actor.name,
+            actorRole: actor.role,
+            actorType: 'human',
+            inquiryId,
+            targetType: 'inquiry_reservation_kyc',
+            targetId: inquiryId,
+            outcome: 'success',
+            newValues: {
+              reviewStatus: 'pending_review',
+              civilStatus: record.civilStatus,
+              sourceOfFunds: record.sourceOfFunds,
+            },
+          });
+          return mapped;
+        }
+      } catch (err: any) {
+        logger.warn('[InquiryService] Supabase upsertReservationKyc failed:', err.message);
+      }
+    }
+
+    const existing = this.localReservationKycStore.get(inquiryId);
+    const saved = { id: existing?.id || `kyc-${Date.now()}`, ...record };
+    this.localReservationKycStore.set(inquiryId, saved);
+
+    await AuditService.recordEvent({
+      eventType: 'kyc.submitted',
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      actorType: 'human',
+      inquiryId,
+      targetType: 'inquiry_reservation_kyc',
+      targetId: inquiryId,
+      outcome: 'success',
+      newValues: {
+        reviewStatus: 'pending_review',
+        civilStatus: record.civilStatus,
+        sourceOfFunds: record.sourceOfFunds,
+      },
+    });
+
+    return saved;
+  }
+
+  public static async reviewReservationKyc(
+    inquiryId: string,
+    review: { status: 'approved' | 'needs_revision'; brokerNote?: string },
+    actor: { id?: string; role?: string; name?: string }
+  ): Promise<any> {
+    if (!actor.role || !['broker', 'sales_admin', 'admin'].includes(actor.role)) {
+      throw new Error('Unauthorized: Only Brokers or Sales Admins may review reservation KYC records.');
+    }
+
+    const existing = await this.getReservationKyc(inquiryId, actor);
+    if (!existing) {
+      throw new Error('Reservation KYC record not found for this inquiry.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const updated = {
+      ...existing,
+      reviewStatus: review.status,
+      brokerNote: (review.brokerNote || '').trim(),
+      reviewedBy: actor.id || actor.name || 'broker',
+      reviewedAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('inquiry_reservation_kyc')
+          .update({
+            review_status: review.status,
+            broker_note: updated.brokerNote || null,
+            reviewed_by: actor.id || null,
+            reviewed_at: nowIso,
+            updated_at: nowIso,
+          })
+          .eq('inquiry_id', inquiryId)
+          .select('*')
+          .single();
+
+        if (!error && data) {
+          const mapped = this.mapKycRowToDto(data);
+          this.localReservationKycStore.set(inquiryId, mapped);
+        }
+      } catch (err: any) {
+        logger.warn('[InquiryService] Supabase reviewReservationKyc failed:', err.message);
+      }
+    }
+
+    this.localReservationKycStore.set(inquiryId, updated);
+
+    await AuditService.recordEvent({
+      eventType: 'kyc.reviewed',
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      actorType: 'human',
+      inquiryId,
+      targetType: 'inquiry_reservation_kyc',
+      targetId: inquiryId,
+      outcome: 'success',
+      reason: updated.brokerNote || undefined,
+      previousValues: { reviewStatus: existing.reviewStatus },
+      newValues: { reviewStatus: updated.reviewStatus },
+    });
+
+    const linkedInquiry =
+      localInquiriesState.find((i) => i.id === inquiryId) ||
+      (await this.getInquiryById(inquiryId).catch(() => null));
+    publishInquiryEvent('inquiry:status', {
+      inquiryId,
+      agentId: linkedInquiry?.agentId || linkedInquiry?.agent_id || null,
+      reservationKyc: {
+        reviewStatus: updated.reviewStatus,
+        brokerNote: updated.brokerNote,
+        updatedAt: updated.updatedAt,
+      },
+    });
+
+    return updated;
   }
 }
 

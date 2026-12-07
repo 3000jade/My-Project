@@ -58,7 +58,12 @@ export default function RegisterPage() {
   // Steps: 'email' | 'otp' | 'phone' | 'name' | 'password' | 'success'
   const [step, setStep] = useState('email');
 
-  const [emailInput, setEmailInput] = useState('');
+  const [emailInput, setEmailInput] = useState(() => {
+    const rawSearch =
+      location.search || (typeof window !== 'undefined' ? window.location.search : '');
+    const emailParam = new URLSearchParams(rawSearch).get('email');
+    return emailParam ? emailParam.trim() : '';
+  });
   const [resolvedEmail, setResolvedEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [cooldown, setCooldown] = useState(0);

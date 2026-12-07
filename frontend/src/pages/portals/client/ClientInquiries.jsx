@@ -27,8 +27,6 @@ export default function ClientInquiries() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [sortBy, setSortBy] = useState('newest');
   const [sendingReply, setSendingReply] = useState(false);
   const [activeInquiryId, setActiveInquiryId] = useState(routeInquiryId || null);
   const [typingByInquiryId, setTypingByInquiryId] = useState({});
@@ -36,8 +34,10 @@ export default function ClientInquiries() {
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
+    const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const optimisticMsg = {
       id: `msg-${Date.now()}`,
+      requestId,
       sender: 'client',
       sender_name: 'You',
       timestamp: 'Just now',
@@ -47,17 +47,37 @@ export default function ClientInquiries() {
     };
 
     try {
-      await clientUserService.addInquiryMessage(inquiryId, text);
+      const result = await clientUserService.addInquiryMessage(inquiryId, text, attachments, requestId);
+      const savedMsg = result?.message || null;
+      const committedMsg = {
+        ...optimisticMsg,
+        ...(savedMsg?.id ? { id: savedMsg.id } : {}),
+        ...(savedMsg?.requestId ? { requestId: savedMsg.requestId } : {}),
+        ...(savedMsg?.timestamp ? { timestamp: savedMsg.timestamp } : {}),
+      };
+      const submissionAtt = (attachments || []).find((a) => a?.type === 'inquiry_form_submission');
+      const submittedFd = submissionAtt?.formData || {};
       setInquiries((prev) =>
-        prev.map((inq) =>
-          String(inq.id) === String(inquiryId)
-            ? {
-                ...inq,
-                last_message: text,
-                messages: [...(inq.messages || []), optimisticMsg],
-              }
-            : inq
-        )
+        prev.map((inq) => {
+          if (String(inq.id) !== String(inquiryId)) return inq;
+          const existing = Array.isArray(inq.messages) ? inq.messages : [];
+          const alreadyExists = existing.some(
+            (m) =>
+              (committedMsg.id && m.id && String(m.id) === String(committedMsg.id)) ||
+              (committedMsg.requestId && m.requestId && String(m.requestId) === String(committedMsg.requestId))
+          );
+          return {
+            ...inq,
+            ...(submittedFd.fullName ? { client_name: submittedFd.fullName } : {}),
+            ...(submittedFd.email ? { client_email: submittedFd.email } : {}),
+            ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
+            ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
+            ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
+            ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
+            last_message: text,
+            messages: alreadyExists ? existing : [...existing, committedMsg],
+          };
+        })
       );
     } catch (err) {
       toast({
@@ -65,6 +85,7 @@ export default function ClientInquiries() {
         description: err?.response?.data?.error || err?.message || 'Unable to send your message. Please try again.',
         variant: 'destructive',
       });
+      throw err;
     } finally {
       setSendingReply(false);
     }
@@ -115,7 +136,10 @@ export default function ClientInquiries() {
               (msg.sender === 'agent' || msg.sender === 'broker' || msg.sender === 'system'
                 ? { ...(inq.chat_session || {}), status: 'ongoing' }
                 : inq.chat_session);
-            if (msg.id && existing.some((m) => m.id === msg.id)) {
+            if (
+              (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
+              (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
+            ) {
               return { ...inq, chat_session: nextSession };
             }
             return {
@@ -160,6 +184,31 @@ export default function ClientInquiries() {
           )
         );
       },
+      onPresence: (payload) => {
+        if (!payload || payload.role !== 'agent' || !payload.agentId) return;
+        setInquiries((prev) =>
+          prev.map((inq) =>
+            String(inq.agent_id || '') === String(payload.agentId)
+              ? { ...inq, agent_online: Boolean(payload.online) }
+              : inq
+          )
+        );
+      },
+      onStatusChange: (payload) => {
+        const targetId = String(payload?.inquiryId || activeInquiryId);
+        setInquiries((prev) =>
+          prev.map((inq) =>
+            String(inq.id) === targetId
+              ? {
+                  ...inq,
+                  ...(payload?.status ? { status: String(payload.status).toUpperCase() } : {}),
+                  ...(payload?.preferred_date ? { preferred_date: payload.preferred_date } : {}),
+                  updated_at: new Date().toISOString(),
+                }
+              : inq
+          )
+        );
+      },
     });
     return () => unsubscribe?.();
   }, [activeInquiryId]);
@@ -184,17 +233,13 @@ export default function ClientInquiries() {
     const propTitle = inq.property_title || '';
     const lastMsg = inq.last_message || '';
     const q = searchQuery.toLowerCase();
-    const matchesSearch = propTitle.toLowerCase().includes(q) || lastMsg.toLowerCase().includes(q);
-    const matchesStatus = statusFilter === 'ALL' || (inq.status || '').toUpperCase() === statusFilter;
-    return matchesSearch && matchesStatus;
+    return propTitle.toLowerCase().includes(q) || lastMsg.toLowerCase().includes(q);
   });
 
-  const sorted = sortInquiriesByDate(filtered, sortBy);
+  const sorted = sortInquiriesByDate(filtered, 'newest');
 
   const handleResetFilters = () => {
     setSearchQuery('');
-    setStatusFilter('ALL');
-    setSortBy('newest');
   };
 
   const filterToolbar = (
@@ -202,23 +247,7 @@ export default function ClientInquiries() {
       searchValue={searchQuery}
       onSearchChange={setSearchQuery}
       searchPlaceholder="Search by property or message..."
-      filters={[
-        {
-          label: 'Status',
-          value: statusFilter,
-          onChange: setStatusFilter,
-          placeholder: 'ALL',
-          options: [
-            { label: 'ALL', value: 'ALL' },
-            { label: 'NEW', value: 'NEW' },
-            { label: 'ASSIGNED', value: 'ASSIGNED' },
-            { label: 'SCHEDULED', value: 'SCHEDULED' },
-            { label: 'RESOLVED', value: 'RESOLVED' },
-          ],
-        },
-      ]}
-      sortBy={sortBy}
-      onSortChange={setSortBy}
+      filters={[]}
       onResetFilters={handleResetFilters}
       layout="stacked"
     />

@@ -1,16 +1,15 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  Users, ShieldCheck, Clock, Send, UserPlus, RotateCw, Download,
-  Search, SlidersHorizontal, ChevronRight, ChevronDown, MoreVertical,
-  Check, AlertCircle, ArrowUpRight, ArrowDownRight,
-  ExternalLink, Mail, Phone, Eye, FileText, Copy, Calendar,
-  BarChart2, X, BadgeCheck, ClipboardList, MailPlus, Pencil, Trash2, Plus
+  Users, ShieldCheck, Send, UserPlus, RotateCw, Download,
+  Search, SlidersHorizontal, ChevronDown, ChevronRight, MoreVertical,
+  AlertCircle, Mail, Eye, Copy, X, Pencil, Trash2, Plus,
+  MessageSquare, Activity, CheckCircle2, PauseCircle, Inbox,
+  PanelRightClose, PanelRightOpen
 } from 'lucide-react';
 import { Input } from '../../../components/ui/input';
 import { Badge } from '../../../components/ui/badge';
 import DataTable from '../../../components/dashboard/DataTable';
-import { Spinner } from '../../../components/ui';
 import EmptyState from '../../../components/dashboard/EmptyState';
 import {
   Dialog,
@@ -26,6 +25,14 @@ import {
   useToast,
   Toaster
 } from '../../../components/ui';
+import { Tabs, TabsList, TabsTrigger } from '../../../components/ui/tabs';
+import {
+  PageContainer,
+  SectionStack,
+  BentoGrid,
+  BentoMain,
+  BentoRail,
+} from '../../../components/ui/layout/LayoutPrimitives';
 import { Button } from '../../../components/ui/button';
 import { TableSkeleton } from '../../../components/dashboard/skeletons';
 import AddAgentModal from '../../../components/dashboard/AddAgentModal';
@@ -87,13 +94,12 @@ export default function BrokerAgents() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState('newest');
-
-  // Popover menu state for row options
-  const [activeMenuRowId, setActiveMenuRowId] = useState(null);
+  const [nowTs] = useState(() => Date.now());
   const menuRef = useRef(null);
 
   // Invitation & Teams state
   const [activeTab, setActiveTab] = useState('roster'); // 'roster' | 'invitations' | 'teams'
+  const [isRailCollapsed, setIsRailCollapsed] = useState(false);
   const [invitationsFilter, setInvitationsFilter] = useState('ALL');
   const [invitations, setInvitations] = useState([]);
   const [selectedInvitation, setSelectedInvitation] = useState(null);
@@ -103,6 +109,11 @@ export default function BrokerAgents() {
   const [editingTeamName, setEditingTeamName] = useState('');
   const [recentAudits, setRecentAudits] = useState([]);
   const [addAgentModalOpen, setAddAgentModalOpen] = useState(false);
+  const [messageModal, setMessageModal] = useState({ open: false, agent: null });
+  const [messageChannel, setMessageChannel] = useState('both');
+  const [messageSubject, setMessageSubject] = useState('');
+  const [messageBody, setMessageBody] = useState('');
+  const [sendingMessage, setSendingMessage] = useState(false);
   const { toast } = useToast();
 
   const displayInvitations = invitations || [];
@@ -119,7 +130,7 @@ export default function BrokerAgents() {
   useEffect(() => {
     function handleClickOutside(event) {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setActiveMenuRowId(null);
+        // Menu closed via Radix DropdownMenu
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -263,7 +274,6 @@ export default function BrokerAgents() {
     } else {
       showToast(`Agent ID: ${id}`);
     }
-    setActiveMenuRowId(null);
   };
 
   // Metrics computation
@@ -271,14 +281,30 @@ export default function BrokerAgents() {
   const verifiedCount = agents.filter(a => (a.verification_status || '').toUpperCase() === 'VERIFIED').length;
   const pendingCount = agents.filter(a => (a.verification_status || '').toUpperCase() === 'PENDING').length;
   const suspendedCount = agents.filter(a => (a.verification_status || '').toUpperCase() === 'SUSPENDED').length;
-  const activeInvitationsCount = (invitations || []).filter(
-    i => (i.status || '').toLowerCase() === 'pending' && new Date(i.expires_at).getTime() > Date.now()
-  ).length;
+  const availableRoutingCount = agents.filter(a => (a.routing_availability || '').toLowerCase() === 'available').length;
+  const pausedRoutingCount = Math.max(0, totalAgents - availableRoutingCount);
+  const needsAttentionAgents = agents
+    .filter(a =>
+      (a.verification_status || '').toUpperCase() === 'PENDING' ||
+      ['EXPIRED', 'EXPIRING_SOON'].includes((a.license_status || '').toUpperCase())
+    )
+    .slice(0, 4);
+  const formatRelativeTime = (iso) => {
+    if (!iso) return 'Recent';
+    const diffMs = Math.max(0, nowTs - new Date(iso).getTime());
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    const days = Math.floor(hrs / 24);
+    return `${days}d ago`;
+  };
 
   // Filter & Sort Logic
-  const filteredAndSortedAgents = useMemo(() => {
+  const filteredAndSortedAgents = (() => {
+    const q = search.toLowerCase();
     let result = agents.filter(ag => {
-      const q = search.toLowerCase();
       const matchesSearch =
         !search ||
         (ag.name && ag.name.toLowerCase().includes(q)) ||
@@ -298,15 +324,15 @@ export default function BrokerAgents() {
     });
 
     if (sortBy === 'name') {
-      result.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      result = [...result].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     } else if (sortBy === 'deals') {
-      result.sort((a, b) => (b.recorded_sales_count || 0) - (a.recorded_sales_count || 0));
+      result = [...result].sort((a, b) => (b.recorded_sales_count || 0) - (a.recorded_sales_count || 0));
     } else if (sortBy === 'listings') {
-      result.sort((a, b) => (b.assigned_properties_count || 0) - (a.assigned_properties_count || 0));
+      result = [...result].sort((a, b) => (b.assigned_properties_count || 0) - (a.assigned_properties_count || 0));
     }
 
     return result;
-  }, [agents, search, statusFilter, roleFilter, sortBy]);
+  })();
 
   // Invitations Filter Logic (Screen 8)
   const filteredInvitations = useMemo(() => {
@@ -480,104 +506,89 @@ export default function BrokerAgents() {
     return <span className="text-[#94A3B8] text-xs font-mono">—</span>;
   };
 
-  // Table Columns Definition matching 10-column desktop mockup with balanced compact widths
+  // 5 Scannable Columns for the 8-col Bento Main Table
   const columns = [
     {
       header: "Agent",
-      className: "min-w-[170px]",
+      className: "min-w-[200px]",
       render: (row) => (
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <div className="relative shrink-0">
             <AgentAvatar
               src={row.avatar}
               name={row.name}
-              size="w-8 h-8"
+              size="w-9 h-9"
               textSize="text-xs"
             />
             {row.verification_status === 'VERIFIED' && (
-              <span className="absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border-2 border-white rounded-full"></span>
+              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full" />
             )}
           </div>
           <div className="min-w-0">
-            <p className="font-semibold text-[#1E293B] text-xs leading-snug truncate">{row.name}</p>
-            <p className="text-[11px] text-[#64748B] capitalize">
-              {row.role || 'Agent'}
-              {row.routing_availability && row.routing_availability !== 'available' && (
-                <span className="ml-1.5 text-[10px] font-semibold text-amber-600 uppercase">
-                  • {row.routing_availability}
-                </span>
-              )}
+            <p className="font-semibold text-on-surface text-xs leading-snug truncate">{row.name}</p>
+            <p className="text-[11px] text-on-surface-variant truncate">
+              {row.email}
+              {row.team_name ? ` · ${row.team_name}` : ''}
             </p>
           </div>
         </div>
       )
     },
     {
-      header: "Contact",
-      className: "min-w-[135px]",
-      hideBelow: "md",
+      header: "Status & License",
+      className: "min-w-[140px]",
       render: (row) => (
-        <div>
-          <p className="text-xs text-[#1E293B] font-medium leading-snug">{row.phone || 'Not provided'}</p>
-          <p className="text-[11px] text-[#64748B] truncate">{row.email}</p>
+        <div className="flex flex-col items-start gap-1">
+          {renderVerificationBadge(row.verification_status)}
+          {renderLicenseBadge(row.license_status)}
         </div>
       )
     },
     {
-      header: "Verification Status",
-      className: "min-w-[105px]",
-      render: (row) => renderVerificationBadge(row.verification_status)
-    },
-    {
-      header: "License Status",
-      className: "min-w-[85px]",
-      hideBelow: "lg",
-      render: (row) => renderLicenseBadge(row.license_status)
-    },
-    {
-      header: "Listings",
-      className: "text-center w-14",
+      header: "Workload",
+      className: "min-w-[130px]",
+      hideBelow: "md",
       render: (row) => (
-        <span className="text-xs font-semibold text-[#1E293B]">
-          {row.assigned_properties_count ?? 0}
-        </span>
+        <div className="flex items-center gap-3 text-xs tabular-nums">
+          <div>
+            <span className="font-semibold text-on-surface">{row.assigned_properties_count ?? 0}</span>
+            <span className="text-[11px] text-on-surface-variant ml-1">Listings</span>
+          </div>
+          <div>
+            <span className="font-semibold text-on-surface">{row.active_inquiries_count ?? 0}</span>
+            <span className="text-[11px] text-on-surface-variant ml-1">Leads</span>
+          </div>
+          <div>
+            <span className="font-bold text-primary">{row.recorded_sales_count ?? 0}</span>
+            <span className="text-[11px] text-on-surface-variant ml-1">Sales</span>
+          </div>
+        </div>
       )
     },
     {
-      header: "Inquiries",
-      className: "text-center w-14",
-      hideBelow: "lg",
-      render: (row) => (
-        <span className="text-xs font-medium text-[#64748B]">
-          {row.active_inquiries_count ?? 0}
-        </span>
-      )
-    },
-    {
-      header: "Closed Deals",
-      className: "text-center w-16",
-      render: (row) => (
-        <span className="text-xs font-bold text-[#0F766E]">
-          {row.recorded_sales_count ?? 0}
-        </span>
-      )
-    },
-    {
-      header: "Last Activity",
+      header: "Routing",
       className: "min-w-[95px]",
-      hideBelow: "xl",
-      render: (row) => (
-        <span className="text-xs text-[#64748B]">
-          {row.last_activity || 'Oct 12, 2026'}
-        </span>
-      )
+      hideBelow: "lg",
+      render: (row) => {
+        const isAvailable = (row.routing_availability || '').toLowerCase() === 'available';
+        return (
+          <span className={cn(
+            "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+            isAvailable
+              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+              : "bg-slate-100 text-slate-600 border-slate-200"
+          )}>
+            <span className={cn("w-1.5 h-1.5 rounded-full", isAvailable ? "bg-emerald-500" : "bg-slate-400")} />
+            {isAvailable ? 'Available' : 'Paused'}
+          </span>
+        );
+      }
     },
     {
       header: "Actions",
-      className: "text-right min-w-[95px]",
+      className: "text-right min-w-[130px]",
       render: (row) => {
         const status = (row.verification_status || '').toUpperCase();
-        const isMenuOpen = activeMenuRowId === row.id;
 
         return (
           <div className="flex items-center justify-end gap-1.5 relative" onClick={(e) => e.stopPropagation()}>
@@ -601,11 +612,26 @@ export default function BrokerAgents() {
               <button
                 type="button"
                 onClick={() => navigate(`/broker/agents/${row.id}`)}
-                className="px-3 py-1 bg-white hover:bg-slate-50 text-[#1E293B] border border-[#E2E8F0] text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-2xs"
+                className="px-3 py-1 bg-white hover:bg-slate-50 text-on-surface border border-outline text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-2xs"
               >
                 View
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMessageChannel('both');
+                setMessageSubject('');
+                setMessageBody('');
+                setMessageModal({ open: true, agent: row });
+              }}
+              className="p-1.5 rounded-lg hover:bg-slate-100 text-on-surface-variant hover:text-primary transition-colors cursor-pointer"
+              title="Message or Email Agent"
+              aria-label={`Message ${row.name}`}
+            >
+              <MessageSquare className="w-4 h-4" />
+            </button>
 
             {/* Accessible Radix Context Menu */}
             <DropdownMenu>
@@ -627,14 +653,17 @@ export default function BrokerAgents() {
                   <Eye className="w-3.5 h-3.5 text-[#0F766E]" />
                   <span>View Dossier</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <a
-                    href={`mailto:${row.email}`}
-                    className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-[#64748B]" />
-                    <span>Send Direct Email</span>
-                  </a>
+                <DropdownMenuItem
+                  onClick={() => {
+                    setMessageChannel('both');
+                    setMessageSubject('');
+                    setMessageBody('');
+                    setMessageModal({ open: true, agent: row });
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] hover:bg-slate-50 rounded-lg cursor-pointer transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5 text-[#64748B]" />
+                  <span>Message / Email</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator className="my-1 bg-[#E2E8F0]" />
                 <DropdownMenuItem
@@ -652,103 +681,107 @@ export default function BrokerAgents() {
     }
   ];
 
-  // Donut chart calculations
-  const verifiedPct = totalAgents > 0 ? Math.round((verifiedCount / totalAgents) * 100) : 0;
-  const pendingPct = totalAgents > 0 ? Math.round((pendingCount / totalAgents) * 100) : 0;
-  const suspendedPct = totalAgents > 0 ? Math.round((suspendedCount / totalAgents) * 100) : 0;
-
-
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full">
-      {/* Action Cluster Header */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-2 w-full">
-          <Button
-            type="button"
-            onClick={() => setAddAgentModalOpen(true)}
-            className="h-11 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white gap-2 flex-1 sm:flex-none normal-case"
-          >
-            <UserPlus className="size-4 text-white" />
-            <span>Add Agent</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="h-11 px-3.5 bg-white border-[#E2E8F0] text-[#1E293B] gap-1.5 shrink-0 normal-case"
-            title="Refresh roster"
-          >
-            <RotateCw className={cn("size-4 text-[#64748B]", isRefreshing && "animate-spin")} />
-            <span className="hidden xs:inline">Refresh</span>
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleExportCSV}
-            className="h-11 px-3.5 bg-white border-[#E2E8F0] text-[#1E293B] gap-1.5 shrink-0 normal-case"
-            title="Export agent data to CSV"
-          >
-            <Download className="size-4 text-[#64748B]" />
-            <span className="hidden xs:inline">Export</span>
-          </Button>
+    <PageContainer className="p-4 md:p-6">
+      <SectionStack gap="4">
+        {/* Top Action Bar */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsRailCollapsed((prev) => !prev)}
+              className="h-9 px-3 bg-surface border-outline text-on-surface gap-2 normal-case text-xs"
+              title={isRailCollapsed ? 'Show side panel' : 'Hide side panel'}
+            >
+              {isRailCollapsed ? (
+                <>
+                  <PanelRightOpen className="size-4 text-on-surface-variant" />
+                  <span>Show Panel</span>
+                </>
+              ) : (
+                <>
+                  <PanelRightClose className="size-4 text-on-surface-variant" />
+                  <span>Hide Panel</span>
+                </>
+              )}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCSV}
+              className="h-9 px-3 bg-surface border-outline text-on-surface gap-2 normal-case text-xs"
+              title="Export agent data to CSV"
+            >
+              <Download className="size-4 text-on-surface-variant" />
+              <span>Export</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="h-9 px-3 bg-surface border-outline text-on-surface gap-2 normal-case text-xs"
+              title="Refresh roster"
+            >
+              <RotateCw className={cn("size-4 text-on-surface-variant", isRefreshing && "animate-spin")} />
+              <span>Refresh</span>
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setAddAgentModalOpen(true)}
+              className="h-9 px-4 bg-primary hover:bg-primary-hover text-white gap-2 normal-case text-xs"
+            >
+              <UserPlus className="size-4 text-white" />
+              <span>Add / Invite Agent</span>
+            </Button>
+          </div>
         </div>
 
-      {/* Sub-Tabs: Agent Roster vs Invitations Ledger (Screen 8) */}
-      <div className="flex items-center gap-4 sm:gap-6 mt-4 border-b border-[#E2E8F0] text-xs font-semibold overflow-x-auto scrollbar-none whitespace-nowrap">
-        <button
-          type="button"
-          onClick={() => setActiveTab('roster')}
-          className={cn(
-            "pb-2.5 border-b-2 transition-colors cursor-pointer",
-            activeTab === 'roster'
-              ? "border-[#0F766E] text-[#0F766E]"
-              : "border-transparent text-[#64748B] hover:text-[#1E293B]"
-          )}
-        >
-          Agents ({totalAgents})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('invitations')}
-          className={cn(
-            "pb-2.5 border-b-2 transition-colors cursor-pointer flex items-center gap-2",
-            activeTab === 'invitations'
-              ? "border-[#0F766E] text-[#0F766E]"
-              : "border-transparent text-[#64748B] hover:text-[#1E293B]"
-          )}
-        >
-          <span>Invitations</span><span className="sr-only">Pending Invitations</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-[#64748B] font-mono">
-            {displayInvitations.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('teams')}
-          className={cn(
-            "pb-2.5 border-b-2 transition-colors cursor-pointer flex items-center gap-2",
-            activeTab === 'teams'
-              ? "border-[#0F766E] text-[#0F766E]"
-              : "border-transparent text-[#64748B] hover:text-[#1E293B]"
-          )}
-        >
-          <span>Teams</span>
-          <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-100 text-[#64748B] font-mono">
-            {teams.length}
-          </span>
-        </button>
-      </div>
+        {/* 8 / 4 Asymmetric Bento Grid (Expands to 12 cols when rail is collapsed) */}
+        <BentoGrid className="gap-4 lg:gap-6">
+          <BentoMain className={isRailCollapsed ? 'lg:col-span-12' : ''}>
+            <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+              <CardHeader className="px-4 py-4 border-b border-outline">
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                  <TabsList className="w-full sm:w-auto justify-start bg-surface-variant p-1 rounded-lg">
+                    <TabsTrigger value="roster" className="gap-2 normal-case tracking-normal text-xs">
+                      <Users className="size-3.5" />
+                      <span>Agents</span>
+                      <span className="px-1.5 py-0.5 rounded-full text-xs bg-surface text-on-surface-variant border border-outline tabular-nums">
+                        {totalAgents}
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="invitations" className="gap-2 normal-case tracking-normal text-xs">
+                      <Send className="size-3.5" />
+                      <span>Invitations</span>
+                      <span className="sr-only">Pending Invitations</span>
+                      <span className="px-1.5 py-0.5 rounded-full text-xs bg-surface text-on-surface-variant border border-outline tabular-nums">
+                        {displayInvitations.length}
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="teams" className="gap-2 normal-case tracking-normal text-xs">
+                      <ShieldCheck className="size-3.5" />
+                      <span>Teams</span>
+                      <span className="px-1.5 py-0.5 rounded-full text-xs bg-surface text-on-surface-variant border border-outline tabular-nums">
+                        {teams.length}
+                      </span>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </CardHeader>
+
+              <CardContent className="p-4">
 
       {/* Main Responsive Layout (Active Roster) */}
       {activeTab === 'roster' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start min-w-0 max-w-full">
-          {/* Main Content Column (High-Density Console) */}
-          <div className="min-w-0 max-w-full lg:col-span-12 space-y-6 transition-all duration-200">
+        <div className="space-y-4 min-w-0">
+          <div className="min-w-0 space-y-4">
             {/* Single-Row Inline Search + Filters Dropdown + Sort */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               {/* Search Input */}
-              <div className="relative flex-1 min-w-0 h-10">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <div className="relative flex-1 min-w-0 h-9">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
@@ -780,7 +813,7 @@ export default function BrokerAgents() {
                     <button
                       type="button"
                       className={cn(
-                        "h-10 px-3 bg-white hover:bg-slate-50 border rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs shrink-0",
+                        "h-9 px-3 bg-white hover:bg-slate-50 border rounded-lg text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-2xs shrink-0",
                         (statusFilter !== 'ALL' || roleFilter !== 'ALL')
                           ? "border-[#0F766E] text-[#0F766E] bg-teal-50/50"
                           : "border-[#E2E8F0] text-[#1E293B]"
@@ -858,7 +891,7 @@ export default function BrokerAgents() {
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
-                    className="h-10 pl-3 pr-7 bg-white hover:bg-slate-50 border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E] focus:border-[#0F766E] transition-all appearance-none cursor-pointer shadow-2xs"
+                    className="h-9 pl-3 pr-7 bg-white hover:bg-slate-50 border border-[#E2E8F0] rounded-lg text-xs font-semibold text-[#1E293B] focus:outline-none focus:ring-1 focus:ring-[#0F766E] focus:border-[#0F766E] transition-all appearance-none cursor-pointer shadow-2xs"
                     aria-label="Sort agents"
                   >
                     <option value="newest">Sort: Newest</option>
@@ -879,7 +912,7 @@ export default function BrokerAgents() {
                       setRoleFilter('ALL');
                       setSortBy('newest');
                     }}
-                    className="h-10 w-10 flex items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] hover:bg-teal-100 transition-colors cursor-pointer shadow-2xs shrink-0"
+                    className="h-9 w-9 flex items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] hover:bg-teal-100 transition-colors cursor-pointer shadow-2xs shrink-0"
                     title="Reset all filters"
                     aria-label="Reset all filters"
                   >
@@ -1044,51 +1077,52 @@ export default function BrokerAgents() {
 
       {/* Screen 8: Agent Invitations Manager */}
       {activeTab === 'invitations' && (
-        <div className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-2xs space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+          <CardHeader className="px-6 pt-5 pb-4 border-b border-outline flex flex-col sm:flex-row sm:items-center justify-between gap-4 space-y-0">
             <div>
-              <h2 className="text-lg font-bold text-[#1E293B]">Agent Invitations</h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Manage and track sent invitations.</p>
+              <CardTitle className="text-lg font-bold text-on-surface">Agent Invitations</CardTitle>
+              <p className="text-xs text-on-surface-variant mt-0.5">Manage and track sent invitations.</p>
             </div>
-            <button
+            <Button
               type="button"
               onClick={() => setAddAgentModalOpen(true)}
-              className="h-10 px-4 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-lg text-xs font-semibold uppercase tracking-wider flex items-center gap-2 transition-all shadow-2xs cursor-pointer shrink-0"
+              className="h-10 px-4 bg-primary hover:bg-primary-hover text-white gap-2 normal-case shrink-0"
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="size-4 text-white" />
               <span>Add Agent</span>
-            </button>
-          </div>
+            </Button>
+          </CardHeader>
 
-          {/* Filter Tabs Matching Mockup Screen 8 */}
-          <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-2 text-xs font-semibold overflow-x-auto">
-            {[
-              { id: 'ALL', label: `All Invitations (${displayInvitations.length})` },
-              { id: 'PENDING', label: `Pending (${displayInvitations.filter(i => (i.status || '').toLowerCase() === 'pending').length})` },
-              { id: 'ACCEPTED', label: `Accepted (${displayInvitations.filter(i => (i.status || '').toLowerCase() === 'accepted').length})` },
-              { id: 'EXPIRED', label: `Expired (${displayInvitations.filter(i => (i.status || '').toLowerCase() === 'expired').length})` }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setInvitationsFilter(tab.id)}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg transition-colors cursor-pointer shrink-0",
-                  invitationsFilter === tab.id
-                    ? "bg-[#0F766E] text-white"
-                    : "text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100"
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <CardContent className="p-6 space-y-5">
+            <Tabs value={invitationsFilter} onValueChange={setInvitationsFilter} className="w-full">
+              <TabsList className="w-full sm:w-auto justify-start bg-surface-variant p-1 rounded-lg">
+                <TabsTrigger value="ALL" className="gap-2 rounded-md text-xs font-semibold">
+                  <span>All Invitations</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-surface text-on-surface-variant text-xs tabular-nums">
+                    {displayInvitations.length}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="PENDING" className="gap-2 rounded-md text-xs font-semibold">
+                  <span>Pending</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-surface text-on-surface-variant text-xs tabular-nums">
+                    {displayInvitations.filter(i => (i.status || '').toLowerCase() === 'pending').length}
+                  </span>
+                </TabsTrigger>
+                <TabsTrigger value="EXPIRED" className="gap-2 rounded-md text-xs font-semibold">
+                  <span>Expired</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-surface text-on-surface-variant text-xs tabular-nums">
+                    {displayInvitations.filter(i => (i.status || '').toLowerCase() === 'expired').length}
+                  </span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-          <DataTable
-            columns={invitationColumns}
-            data={filteredInvitations}
-          />
-        </div>
+            <DataTable
+              columns={invitationColumns}
+              data={filteredInvitations}
+            />
+          </CardContent>
+        </Card>
       )}
 
       {/* Teams Management Tab */}
@@ -1217,6 +1251,191 @@ export default function BrokerAgents() {
           </CardContent>
         </Card>
       )}
+              </CardContent>
+            </Card>
+          </BentoMain>
+
+          {/* Right 4-Col Action & Health Bento Rail (Collapsible) */}
+          {!isRailCollapsed && (
+            <BentoRail className="gap-4">
+              {/* 1. Needs Attention (Triage Inbox) */}
+              <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0 overflow-hidden">
+                <CardHeader className="px-4 py-4 border-b border-outline flex flex-row items-center justify-between gap-2 space-y-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600 border border-rose-100">
+                      <Inbox className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface truncate">Needs Attention</p>
+                      <p className="text-xs text-on-surface-variant truncate">Agents awaiting compliance sign-off</p>
+                    </div>
+                  </div>
+                  <Badge variant={needsAttentionAgents.length > 0 ? 'destructive' : 'secondary'} className="tabular-nums shrink-0">
+                    {needsAttentionAgents.length} Pending
+                  </Badge>
+                </CardHeader>
+                <CardContent className="p-0">
+                  {needsAttentionAgents.length === 0 ? (
+                    <div className="p-4 text-center space-y-1">
+                      <p className="text-xs font-semibold text-on-surface">All caught up</p>
+                      <p className="text-xs text-on-surface-variant">Every agent is verified with valid credentials.</p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-outline">
+                      {needsAttentionAgents.map((ag) => (
+                        <div
+                          key={ag.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => navigate(`/broker/agents/${ag.id}`)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              navigate(`/broker/agents/${ag.id}`);
+                            }
+                          }}
+                          className="group flex items-center justify-between gap-2 px-4 py-3 bg-surface hover:bg-surface-variant/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:bg-surface-variant/50"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="size-2 rounded-full bg-amber-500 shrink-0" />
+                            <AgentAvatar
+                              src={ag.avatar}
+                              name={ag.name}
+                              size="w-8 h-8"
+                              textSize="text-xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1">
+                                <p className="text-xs font-semibold text-on-surface truncate group-hover:text-primary transition-colors">
+                                  {ag.name}
+                                </p>
+                                {ag.created_at && (
+                                  <span className="text-xs text-on-surface-variant tabular-nums shrink-0">
+                                    · {formatRelativeTime(ag.created_at)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-on-surface-variant truncate mt-0.5">
+                                {(ag.verification_status || '').toUpperCase() === 'PENDING'
+                                  ? 'Pending verification review'
+                                  : `PRC ${String(ag.license_status || '').replace('_', ' ').toLowerCase()}`}
+                              </p>
+                            </div>
+                          </div>
+                          <ChevronRight className="size-4 text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0" />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* 2. Agent Availability */}
+              <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0">
+                <CardHeader className="px-4 py-4 border-b border-outline flex flex-row items-center justify-between gap-2 space-y-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-teal-50 text-primary border border-teal-100">
+                      <ShieldCheck className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface truncate">Agent Availability</p>
+                      <p className="text-xs text-on-surface-variant truncate">Live lead distribution readiness</p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold text-on-surface tabular-nums shrink-0">
+                    {availableRoutingCount} / {totalAgents}
+                  </span>
+                </CardHeader>
+                <CardContent className="p-4 space-y-4">
+                  <div className="h-2 w-full rounded-full bg-surface-variant overflow-hidden">
+                    <div
+                      className="h-full bg-primary rounded-full transition-all duration-300"
+                      style={{ width: `${totalAgents > 0 ? Math.round((availableRoutingCount / totalAgents) * 100) : 0}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 text-xs">
+                    <div className="p-3 rounded-xl border border-outline bg-surface-variant/20">
+                      <div className="flex items-center gap-1.5 text-on-surface-variant">
+                        <CheckCircle2 className="size-3.5 text-primary shrink-0" />
+                        <p className="text-xs font-medium">Available</p>
+                      </div>
+                      <p className="text-lg font-bold text-primary tabular-nums mt-1">{availableRoutingCount}</p>
+                    </div>
+                    <div className="p-3 rounded-xl border border-outline bg-surface-variant/20">
+                      <div className="flex items-center gap-1.5 text-on-surface-variant">
+                        <PauseCircle className="size-3.5 text-on-surface-variant shrink-0" />
+                        <p className="text-xs font-medium">Paused</p>
+                      </div>
+                      <p className="text-lg font-bold text-on-surface tabular-nums mt-1">{pausedRoutingCount}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* 3. Recent Activity */}
+              <Card className="bg-surface border-outline rounded-xl shadow-2xs py-0 overflow-hidden">
+                <CardHeader className="px-4 py-4 border-b border-outline flex flex-row items-center justify-between gap-2 space-y-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600 border border-slate-200">
+                      <Activity className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-on-surface truncate">Recent Activity</p>
+                      <p className="text-xs text-on-surface-variant truncate">Audit trail & status transitions</p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-xs font-medium shrink-0">Live</Badge>
+                </CardHeader>
+                <CardContent className="p-4">
+                  {recentAudits.length === 0 ? (
+                    <p className="text-xs text-on-surface-variant py-2 text-center">
+                      No recent agent management events recorded.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      {recentAudits.slice(0, 5).map((ev, idx) => {
+                        const eventLabel = String(ev.event_type || ev.action || 'EVENT').toUpperCase();
+                        const dotColor = eventLabel.includes('SUSPEND') || eventLabel.includes('REJECT')
+                          ? 'bg-rose-500'
+                          : eventLabel.includes('PENDING') || eventLabel.includes('TRANS')
+                            ? 'bg-amber-500'
+                            : 'bg-primary';
+                        return (
+                          <div key={ev.id || idx} className="flex items-start justify-between gap-2 text-xs">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className={cn('size-2 rounded-full mt-1.5 shrink-0', dotColor)} />
+                              <div className="min-w-0 space-y-1">
+                                <span className="inline-block px-2 py-0.5 rounded bg-surface-variant text-xs font-semibold text-on-surface tracking-wide">
+                                  {eventLabel}
+                                </span>
+                                <p className="text-xs text-on-surface-variant truncate">
+                                  {ev.reason || ev.notes || 'Agent profile event recorded'}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-xs text-on-surface-variant shrink-0 tabular-nums mt-0.5">
+                              {formatRelativeTime(ev.created_at)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+                <div className="border-t border-outline p-4 bg-surface">
+                  <button
+                    type="button"
+                    onClick={() => navigate('/broker/audit')}
+                    className="w-full flex items-center justify-between text-xs font-semibold text-on-surface hover:text-primary transition-colors cursor-pointer"
+                  >
+                    <span>View full audit log</span>
+                    <ChevronRight className="size-4 text-on-surface-variant" />
+                  </button>
+                </div>
+              </Card>
+            </BentoRail>
+          )}
+        </BentoGrid>
 
       {/* Invitation Detail Dialog */}
       <Dialog open={Boolean(selectedInvitation)} onOpenChange={(open) => !open && setSelectedInvitation(null)}>
@@ -1276,7 +1495,89 @@ export default function BrokerAgents() {
         onInviteSuccess={handleInviteSuccess}
         onCreateSuccess={handleCreateAgentSuccess}
       />
+
+      {/* Contact Agent (Message / Email) Dialog */}
+      <Dialog open={messageModal.open} onOpenChange={(open) => !open && setMessageModal({ open: false, agent: null })}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Message or Email {messageModal.agent?.name}</DialogTitle>
+            <DialogDescription>
+              Send an in-app notification, a direct email, or both.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <label htmlFor="dir-msg-channel" className="text-xs font-semibold text-[#1E293B]">
+                Delivery Channel
+              </label>
+              <select
+                id="dir-msg-channel"
+                value={messageChannel}
+                onChange={(e) => setMessageChannel(e.target.value)}
+                className="w-full h-10 rounded-lg border border-[#E2E8F0] bg-white px-3 text-sm text-[#1E293B]"
+              >
+                <option value="both">Both Email & In-App Notification</option>
+                <option value="notification">In-App Notification Only</option>
+                <option value="email">Direct Email Only ({messageModal.agent?.email})</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="dir-msg-subject" className="text-xs font-semibold text-[#1E293B]">
+                Subject
+              </label>
+              <Input
+                id="dir-msg-subject"
+                value={messageSubject}
+                onChange={(e) => setMessageSubject(e.target.value)}
+                placeholder="e.g. Urgent viewing follow-up"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="dir-msg-body" className="text-xs font-semibold text-[#1E293B]">
+                Message
+              </label>
+              <textarea
+                id="dir-msg-body"
+                rows={4}
+                value={messageBody}
+                onChange={(e) => setMessageBody(e.target.value)}
+                placeholder="Write your message..."
+                className="w-full rounded-lg border border-[#E2E8F0] bg-white p-3 text-sm text-[#1E293B]"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setMessageModal({ open: false, agent: null })}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={sendingMessage || !messageSubject.trim() || !messageBody.trim()}
+              onClick={async () => {
+                if (!messageModal.agent) return;
+                setSendingMessage(true);
+                try {
+                  await agentService.sendAgentMessage(messageModal.agent.id, {
+                    channel: messageChannel,
+                    subject: messageSubject.trim(),
+                    message: messageBody.trim(),
+                  });
+                  showToast(`Message sent to ${messageModal.agent.name}`);
+                  setMessageModal({ open: false, agent: null });
+                } catch (err) {
+                  showToast(err.message || 'Failed to send message.', 'destructive');
+                } finally {
+                  setSendingMessage(false);
+                }
+              }}
+            >
+              {sendingMessage ? 'Sending...' : 'Send Message'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Toaster position="top-right" />
-    </div>
+      </SectionStack>
+    </PageContainer>
   );
 }

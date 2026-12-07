@@ -6,6 +6,7 @@ export const createAppointmentSchema = z.object({
   client_phone: z.string().min(1, 'Contact phone is required'),
   client_id: z.string().optional().nullable(),
   inquiry_id: z.string().optional().nullable(),
+  status: z.enum(['REQUESTED', 'PENDING_APPROVAL', 'CONFIRMED']).optional(),
   brokerage_id: z.string().optional(),
   property_id: z.string().min(1, 'Property ID is required'),
   property_title: z.string().optional(),
@@ -44,7 +45,17 @@ export const createAppointmentSchema = z.object({
 });
 
 export const updateAppointmentSchema = z.object({
-  status: z.enum(['REQUESTED', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW']).optional(),
+  status: z
+    .enum([
+      'REQUESTED',
+      'PENDING_APPROVAL',
+      'CONFIRMED',
+      'COMPLETED',
+      'CANCELLED',
+      'REJECTED',
+      'NO_SHOW',
+    ])
+    .optional(),
   property_id: z.string().optional(),
   property_title: z.string().optional(),
   appointment_date: z.string().optional(),
@@ -64,6 +75,7 @@ export const updateAppointmentSchema = z.object({
   notes: z.string().optional(),
   internal_notes: z.string().optional(),
   cancellation_reason: z.string().optional().nullable(),
+  rejection_reason: z.string().optional().nullable(),
   reschedule_reason: z.string().optional().nullable(),
 });
 
