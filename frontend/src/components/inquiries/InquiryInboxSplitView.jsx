@@ -6,7 +6,6 @@ import {
   Building2,
   Calendar,
   Check,
-  Clock,
   Inbox,
   Mail,
   PanelRightOpen,
@@ -42,6 +41,13 @@ import {
   EmptyTitle,
   EmptyDescription,
 } from '../ui/empty';
+
+function formatThreadShortDate(iso) {
+  if (!iso) return 'Recent';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return String(iso).slice(0, 10) || 'Recent';
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -679,41 +685,63 @@ export default function InquiryInboxSplitView({
                   type="button"
                   variant="ghost"
                   onClick={() => handleSelectThread(item)}
-                  className={`w-full shrink-0 h-auto text-left px-4 py-3 rounded-none normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
+                  className={`relative overflow-hidden w-full shrink-0 h-auto text-left px-4 py-3.5 rounded-none normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
                     } ${reassignedNotice
                       ? 'bg-slate-100/90'
                       : isSelected
-                        ? 'bg-teal-50/70 hover:bg-teal-50/80'
+                        ? 'bg-teal-50/90 hover:bg-teal-50'
                         : threadSessionStatus === 'waiting' && viewerRole !== 'client'
-                          ? 'bg-amber-50/35 hover:bg-amber-50/60'
+                          ? 'bg-amber-50/40 hover:bg-amber-50/60'
                           : 'bg-surface hover:bg-background/70'
                     }`}
                 >
+                  {isSelected && (
+                    <span
+                      data-testid="active-thread-rail"
+                      aria-hidden="true"
+                      className="absolute inset-y-0 left-0 w-1 bg-primary"
+                    />
+                  )}
                   <Avatar size={viewerRole === 'client' ? 'lg' : 'default'} className="mt-0.5 shrink-0">
-                    <AvatarFallback className="bg-teal-100 text-primary font-semibold text-xs">
+                    <AvatarFallback
+                      className={
+                        isSelected
+                          ? 'bg-primary text-white font-bold text-xs'
+                          : 'bg-teal-100 text-primary font-semibold text-xs'
+                      }
+                    >
                       {getInitials(displayTitle)}
                     </AvatarFallback>
                   </Avatar>
 
-                  <div className="min-w-0 flex-1 flex flex-col gap-1">
+                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-sm text-on-surface truncate">
+                      <span
+                        className={`text-sm text-on-surface truncate ${isSelected || isUnread ? 'font-bold' : 'font-semibold'
+                          }`}
+                      >
                         {displayTitle}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant tabular-nums shrink-0">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-on-surface-variant tabular-nums shrink-0">
                         {isUnread && (
                           <span
                             className="size-2 rounded-full bg-accent shrink-0"
                             aria-label="New unread inquiry"
                           />
                         )}
-                        <Clock className="size-3 shrink-0" />
-                        <span>{String(item.created_at || '').slice(0, 10) || 'Recent'}</span>
+                        <span>{formatThreadShortDate(item.created_at)}</span>
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
+                        {item.property_price && (
+                          <span className="text-xs font-semibold text-on-surface tabular-nums shrink-0">
+                            {item.property_price}
+                          </span>
+                        )}
+                      </div>
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${lifecycleBadge.pillClass}`}
                       >
@@ -726,7 +754,10 @@ export default function InquiryInboxSplitView({
                         Agent: <span className="font-medium text-on-surface">{item.agent_name}</span>
                       </p>
                     )}
-                    <p className="text-xs text-on-surface-variant line-clamp-1">
+                    <p
+                      className={`text-xs line-clamp-1 ${isUnread ? 'text-on-surface font-medium' : 'text-on-surface-variant'
+                        }`}
+                    >
                       {reassignedNotice ? (
                         <span className="text-on-surface font-medium">
                           Client moved to a new agent
