@@ -23,6 +23,9 @@ import {
   DialogDescription,
   DialogFooter,
   ShadcnButton as Button,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   Toaster,
 } from '../ui';
 import {
@@ -79,20 +82,7 @@ export default function InquiryOverviewShell({
   const [quickViewItem, setQuickViewItem] = useState(null);
   const viewMode = defaultViewMode;
 
-  const mergedFilters = [
-    ...(queueTabs.length > 0 && onTabChange
-      ? [
-          {
-            label: 'Queue',
-            value: activeTab ?? queueTabs[0]?.value ?? 'ALL',
-            onChange: onTabChange,
-            placeholder: queueTabs[0]?.label || 'All',
-            options: queueTabs.map((t) => ({ label: t.label, value: t.value })),
-          },
-        ]
-      : []),
-    ...filters,
-  ];
+  const mergedFilters = filters;
 
   const filterToolbarEl = (
     <InquiryFilterToolbar
@@ -183,6 +173,25 @@ export default function InquiryOverviewShell({
       )}
 
       <div className="flex flex-col gap-4">
+        {queueTabs.length > 0 && onTabChange && (
+          <Tabs
+            value={activeTab ?? queueTabs[0]?.value ?? 'ALL'}
+            onValueChange={onTabChange}
+            data-testid={tabsTestId}
+          >
+            <TabsList className="w-full sm:w-auto flex-wrap h-auto p-1 bg-background border border-outline">
+              {queueTabs.map((tab) => (
+                <TabsTrigger
+                  key={tab.value}
+                  value={tab.value}
+                  className="min-h-9 px-3 text-xs font-semibold"
+                >
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
         {viewMode === 'table' && filterToolbarEl}
 
         {loading ? (

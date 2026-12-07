@@ -717,6 +717,11 @@ export default function InquiryInboxSplitView({
                         {lifecycleBadge.label}
                       </span>
                     </div>
+                    {viewerRole === 'broker' && item.agent_name && (
+                      <p className="text-xs text-on-surface-variant truncate">
+                        Agent: <span className="font-medium text-on-surface">{item.agent_name}</span>
+                      </p>
+                    )}
                     <p className="text-xs text-on-surface-variant line-clamp-1">
                       {reassignedNotice ? (
                         <span className="text-on-surface font-medium">
