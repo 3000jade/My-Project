@@ -9,9 +9,11 @@ import {
   Clock,
   Inbox,
   Mail,
+  PanelRightOpen,
   Phone,
   Sparkles,
   User,
+  X,
 } from 'lucide-react';
 import { inquiryService } from '@/services/inquiryService';
 import StatusBadge from '../dashboard/StatusBadge';
@@ -763,6 +765,18 @@ export default function InquiryInboxSplitView({
               <ArrowLeft data-icon="inline-start" />
               <span>All Conversations</span>
             </Button>
+            {selectedInquiry && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleToggleInspector}
+                className="min-h-11 px-3 gap-1.5"
+              >
+                <PanelRightOpen className="size-4" aria-hidden="true" />
+                <span>Details</span>
+              </Button>
+            )}
           </div>
 
           <InquiryConversationPanel
@@ -802,6 +816,17 @@ export default function InquiryInboxSplitView({
                   ? 'Quick Actions'
                   : 'Transaction Status'}
               </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setInspectorOpen(false)}
+                data-testid="close-inspector-btn"
+                aria-label="Close details panel"
+                className="size-9 text-on-surface-variant hover:text-on-surface"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </Button>
             </div>
             <CardContent className="p-3 sm:p-3 flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar">
               {renderInspectorContent(selectedInquiry)}

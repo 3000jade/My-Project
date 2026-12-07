@@ -665,6 +665,25 @@ export default function InquiryConversationPanel({
               </Button>
             </div>
           )}
+
+          {hideHeader && onToggleInspector && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onToggleInspector}
+              data-testid="toggle-inspector-btn"
+              aria-label={inspectorOpen ? 'Hide inquiry details' : 'Show inquiry details'}
+              className="hidden lg:inline-flex min-h-10 px-2.5 gap-1.5 shrink-0"
+            >
+              {inspectorOpen ? (
+                <PanelRightClose className="size-4" aria-hidden="true" />
+              ) : (
+                <PanelRightOpen className="size-4" aria-hidden="true" />
+              )}
+              <span className="hidden xl:inline">{inspectorOpen ? 'Hide Info' : 'Details'}</span>
+            </Button>
+          )}
         </div>
       ) : null}
 
