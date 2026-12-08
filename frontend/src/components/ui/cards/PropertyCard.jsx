@@ -53,6 +53,7 @@ export default function PropertyCard({
   variants,
   isSelected = false,
   isHovered = false,
+  selectionMode = false,
   onSelect,
   onBrokerClick,
   onMouseEnter,
@@ -176,6 +177,10 @@ export default function PropertyCard({
     if (e && typeof e.stopPropagation === 'function') {
       e.stopPropagation();
     }
+    if (selectionMode && typeof onSelect === 'function') {
+      onSelect(property);
+      return;
+    }
     if (typeof onSelect === 'function' && !isSelected) {
       onSelect(property);
       return;
@@ -209,7 +214,8 @@ export default function PropertyCard({
           }`}
         tabIndex={0}
         role="button"
-        aria-label={`View details for ${propertyTitle}`}
+        aria-pressed={selectionMode ? isSelected : undefined}
+        aria-label={selectionMode ? `${isSelected ? 'Deselect' : 'Select'} ${propertyTitle}` : `View details for ${propertyTitle}`}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -275,10 +281,10 @@ export default function PropertyCard({
 
               {isSelected && typeof onSelect === 'function' && (
                 <span
-                  data-testid="card-map-focused-badge"
+                  data-testid={selectionMode ? 'card-featured-badge' : 'card-map-focused-badge'}
                   className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0F766E] text-white text-[11px] font-semibold shadow-xs"
                 >
-                  Pinned on Map • Click again for details
+                  {selectionMode ? 'Featured' : 'Pinned on Map • Click again for details'}
                 </span>
               )}
             </div>

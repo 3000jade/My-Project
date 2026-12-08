@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import cmsService from '@/services/cmsService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_AWARDS_SECTION,
+  mergeSectionPayload,
+} from '@/components/cms/homepageCmsDefaults';
 
 const AWARDS = [
   { 
@@ -52,6 +57,7 @@ const AWARDS_LIST = [
 export default function AwardsShowcase() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [cmsAwards, setCmsAwards] = useState([]);
+  const [sectionData, setSectionData] = useState(DEFAULT_AWARDS_SECTION);
 
   useEffect(() => {
     let mounted = true;
@@ -63,6 +69,16 @@ export default function AwardsShowcase() {
         }
       })
       .catch(() => {});
+
+    cmsService
+      .getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.awards)
+      .then((item) => {
+        if (mounted && item) {
+          setSectionData(mergeSectionPayload(item, DEFAULT_AWARDS_SECTION));
+        }
+      })
+      .catch(() => {});
+
     return () => {
       mounted = false;
     };
@@ -118,10 +134,10 @@ export default function AwardsShowcase() {
     <section className="py-20 bg-white border-t border-[#E2E8F0] overflow-hidden text-[#1E293B]">
       <div className="max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16 text-center mb-12">
         <h2 className="text-3xl md:text-4xl font-display font-extrabold text-[#1E293B] mb-4 uppercase tracking-tight">
-          Section Title
+          {sectionData.title || 'Section Title'}
         </h2>
         <p className="text-[#64748B] max-w-2xl mx-auto text-sm md:text-base">
-          Section description.
+          {sectionData.description || 'Section description.'}
         </p>
       </div>
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -10,6 +10,21 @@ import {
   IconShieldCheck,
   IconPhoneCall
 } from '@tabler/icons-react';
+import cmsService from '@/services/cmsService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_BUYER_PROTECTION_SECTION,
+  mergeSectionPayload,
+} from '@/components/cms/homepageCmsDefaults';
+
+const STEP_ICONS = [
+  IconSearch,
+  IconCalculator,
+  IconMessageCircle,
+  IconEye,
+  IconHomeDollar,
+  IconShieldCheck,
+];
 
 const BUYERS_GUIDE_STEPS = [
   {
@@ -94,7 +109,40 @@ const BUYERS_GUIDE_STEPS = [
 
 export default function BuyerProtectionPromiseSection() {
   const navigate = useNavigate();
+  const [sectionData, setSectionData] = useState(DEFAULT_BUYER_PROTECTION_SECTION);
   const [activeStep, setActiveStep] = useState(BUYERS_GUIDE_STEPS[0].id);
+
+  useEffect(() => {
+    let mounted = true;
+    cmsService
+      .getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.buyerProtection)
+      .then((item) => {
+        if (!mounted || !item) return;
+        const merged = mergeSectionPayload(item, DEFAULT_BUYER_PROTECTION_SECTION);
+        const normalizedSteps =
+          Array.isArray(merged.steps) && merged.steps.length > 0
+            ? merged.steps
+            : DEFAULT_BUYER_PROTECTION_SECTION.steps;
+        setSectionData({ ...merged, steps: normalizedSteps });
+        setActiveStep(normalizedSteps[0]?.id || '');
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const steps = (
+    Array.isArray(sectionData.steps) && sectionData.steps.length > 0
+      ? sectionData.steps
+      : BUYERS_GUIDE_STEPS
+  ).map((step, index) => ({
+    ...step,
+    id: step.id || `step-${index + 1}`,
+    number: step.number || String(index + 1).padStart(2, '0'),
+    stats: Array.isArray(step.stats) ? step.stats : [],
+    icon: step.icon || STEP_ICONS[index % STEP_ICONS.length],
+  }));
 
   return (
     <section 
@@ -108,16 +156,18 @@ export default function BuyerProtectionPromiseSection() {
           <div className="flex items-center justify-center gap-3 mb-4">
             <span className="w-6 h-[2px] bg-[#0F766E]" />
             <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
-              Subtitle
+              {sectionData.subtitle || 'Buyers Guide'}
             </span>
             <span className="w-6 h-[2px] bg-[#0F766E]" />
           </div>
           <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#1E293B] tracking-tight leading-tight font-display mb-6">
-            Section Title
+            {sectionData.title || 'Buyers Guide'}
           </h2>
-          <p className="text-base sm:text-lg text-[#64748B] font-normal leading-relaxed">
-            Section description.
-          </p>
+          {sectionData.description && (
+            <p className="text-base sm:text-lg text-[#64748B] font-normal leading-relaxed">
+              {sectionData.description}
+            </p>
+          )}
         </div>
 
         {/* Interactive Vertical Timeline */}
@@ -128,7 +178,7 @@ export default function BuyerProtectionPromiseSection() {
             <div className="absolute left-[23px] top-4 bottom-4 w-0.5 bg-[#CBD5E1] hidden sm:block" />
             
             <div className="space-y-4">
-              {BUYERS_GUIDE_STEPS.map((step) => {
+              {steps.map((step) => {
                 const isActive = activeStep === step.id;
                 
                 return (
@@ -165,7 +215,7 @@ export default function BuyerProtectionPromiseSection() {
           <div className="lg:col-span-7">
             <div className="sticky top-32 bg-white rounded-3xl p-8 sm:p-10 border border-[#D8DFDF] shadow-[0_20px_60px_rgba(13,68,70,0.08)]">
               <AnimatePresence mode="wait">
-                {BUYERS_GUIDE_STEPS.map((step) => {
+                {steps.map((step) => {
                   if (activeStep !== step.id) return null;
                   const Icon = step.icon;
 

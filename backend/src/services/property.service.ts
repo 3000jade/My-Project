@@ -3618,10 +3618,13 @@ export class PropertyService {
     await AuditService.recordEvent({
       eventType: 'property_reserved',
       actorId: actor.userId || 'system',
+      actorType: actor.userId ? 'human' : 'system',
       actorRole: actorRole || 'broker',
       targetType: 'property',
       targetId: propertyId,
-      targetTitle: existing.title,
+      outcome: 'success',
+      reason: `Marked "${existing.title}" as Reserved`,
+      newValues: { title: existing.title, status: 'Reserved' },
     }).catch(() => {});
 
     return updated;
@@ -3722,11 +3725,14 @@ export class PropertyService {
     await AuditService.recordEvent({
       eventType: 'property_marked_sold',
       actorId: actor.userId || 'system',
+      actorType: actor.userId ? 'human' : 'system',
       actorRole: actorRole || 'broker',
       targetType: 'property',
       targetId: propertyId,
-      targetTitle: existing.title,
-      details: {
+      outcome: 'success',
+      reason: `Marked "${existing.title}" as Sold`,
+      newValues: {
+        title: existing.title,
         tcp: payload.tcp,
         developerName: payload.developerName,
         clientName: payload.clientName,

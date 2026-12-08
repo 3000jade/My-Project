@@ -54,6 +54,9 @@ export default function ListingHeroGallery({
   const [propertyType, setPropertyType] = useState(ALL_VALUE);
   const [propertyPrice, setPropertyPrice] = useState(ALL_VALUE);
 
+  const heroImageSrc = houseHeroImg;
+  const heroPrimaryCtaLabel = 'Find Homes';
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
@@ -340,7 +343,7 @@ export default function ListingHeroGallery({
               className="w-full h-12 px-4 rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm motion-safe:active:scale-[0.98]"
             >
               <Search className="size-4 shrink-0" aria-hidden="true" />
-              <span>Find Homes</span>
+              <span>{heroPrimaryCtaLabel}</span>
             </Button>
           </div>
         </form>
@@ -356,7 +359,7 @@ export default function ListingHeroGallery({
       >
         <div className="relative w-full flex justify-center items-center">
           <img
-            src={houseHeroImg}
+            src={heroImageSrc}
             alt="Human Shelter - Selling Homes, Building Dreams"
             className="w-full min-w-full max-w-none min-h-[220px] sm:min-h-0 h-auto object-cover object-bottom sm:object-center block drop-shadow-[0_20px_40px_rgba(0,0,0,0.05)]"
             loading="eager"

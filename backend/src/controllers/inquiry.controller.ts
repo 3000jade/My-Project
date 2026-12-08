@@ -4,6 +4,8 @@ import { AuditService } from '../services/audit.service';
 import { AppointmentService } from '../services/appointment.service';
 import { GmailService } from '../services/gmail.service';
 import { AgentService } from '../services/agent.service';
+import { CmsService } from '../services/cms.service';
+import { CrmWebhookService } from '../services/crmWebhook.service';
 import { config } from '../config';
 import { subscribeInquiryStream } from '../utils/inquiryStream';
 import { resolveWorkspaceScope } from '../utils/workspaceScope';
@@ -29,13 +31,42 @@ export class InquiryController {
       }
 
       const user = (req as any).user;
+      let cmsRouting: { assignedAgentId?: string; crmWebhookUrl?: string } | null = null;
+      const rawSource = typeof req.body.source === 'string' ? req.body.source.trim() : '';
+      if (rawSource.startsWith('cms_landing_')) {
+        const pageKey = rawSource.slice('cms_landing_'.length);
+        try {
+          cmsRouting = await CmsService.getPublishedLeadRouting(pageKey);
+        } catch (routingErr: any) {
+          logger.warn('[InquiryController] CMS lead routing lookup warning:', routingErr?.message || routingErr);
+        }
+      }
+
+      const routedAgentId = req.body.agentId || req.body.agent_id || cmsRouting?.assignedAgentId;
       const inquiryPayload = {
         ...req.body,
+        ...(routedAgentId ? { agentId: routedAgentId, agent_id: routedAgentId } : {}),
         clientId: user?.id || undefined,
         client_id: user?.id || undefined,
       };
 
       const inquiry = await InquiryService.createInquiry(inquiryPayload);
+
+      if (cmsRouting?.crmWebhookUrl) {
+        void CrmWebhookService.forwardLead(cmsRouting.crmWebhookUrl, {
+          id: inquiry.id,
+          name: inquiry.name,
+          email: inquiry.email,
+          phone: inquiry.phone,
+          message: inquiry.message,
+          propertyTitle: inquiry.propertyTitle || inquiry.property_title,
+          propertyPrice: inquiry.propertyPrice || inquiry.property_price,
+          assignedAgentId: inquiry.agentId || inquiry.agent_id || routedAgentId || null,
+          source: rawSource,
+        }).catch((err: any) =>
+          logger.warn('[InquiryController] External CRM forwarding warning:', err?.message || err)
+        );
+      }
 
       // Asynchronous notification dispatch via Gmail API (use assigned agent's email, fallback to configured brokerage inbox)
       let targetAgentName = 'Listing Consultant';

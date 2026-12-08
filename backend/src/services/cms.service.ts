@@ -230,6 +230,74 @@ export class CmsService {
   }
 
   /**
+   * Strips private admin-only fields (CRM webhook URLs/secrets, staged drafts) before public responses.
+   */
+  public static sanitizePublicRecord(record: CmsContentRecord): CmsContentRecord {
+    const rawPayload =
+      record.payload && typeof record.payload === 'object' ? record.payload : {};
+    const {
+      crm_webhook_url: _webhookUrl,
+      crm_webhook_secret: _webhookSecret,
+      draft: _draft,
+      ...publicPayload
+    } = rawPayload;
+
+    return {
+      ...record,
+      payload: publicPayload,
+    };
+  }
+
+  /**
+   * Server-side only: reads published lead routing settings for a CMS landing page.
+   */
+  public static async getPublishedLeadRouting(
+    pageKey: string
+  ): Promise<{ assignedAgentId?: string; crmWebhookUrl?: string } | null> {
+    const normalizedKey = (pageKey || '').trim().toLowerCase();
+    if (!normalizedKey) return null;
+    const slug = `${normalizedKey}-lead-routing`;
+
+    let record: CmsContentRecord | null = null;
+    if (!isSupabaseConfigured) {
+      record =
+        mockContents.find(
+          (item) =>
+            item.content_type === 'page' &&
+            item.slug === slug &&
+            item.status === 'PUBLISHED'
+        ) || null;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('cms_contents')
+        .select('*')
+        .eq('content_type', 'page')
+        .eq('slug', slug)
+        .eq('status', 'PUBLISHED')
+        .maybeSingle();
+
+      if (error) {
+        if (isMissingTableError(error)) return null;
+        throw new Error(error.message);
+      }
+      record = (data as CmsContentRecord) || null;
+    }
+
+    if (!record) return null;
+    const payload = record.payload || {};
+    const assignedAgentId =
+      typeof payload.assigned_agent_id === 'string' && payload.assigned_agent_id.trim()
+        ? payload.assigned_agent_id.trim()
+        : undefined;
+    const crmWebhookUrl =
+      typeof payload.crm_webhook_url === 'string' && payload.crm_webhook_url.trim()
+        ? payload.crm_webhook_url.trim()
+        : undefined;
+
+    return { assignedAgentId, crmWebhookUrl };
+  }
+
+  /**
    * Public: list PUBLISHED content items by type
    */
   public static async listPublicContents(type: CmsContentType): Promise<CmsContentRecord[]> {
@@ -257,7 +325,9 @@ export class CmsService {
       items = (data || []) as CmsContentRecord[];
     }
 
-    return type === 'banner' ? items.filter((item) => CmsService.isBannerActiveNow(item)) : items;
+    const filtered =
+      type === 'banner' ? items.filter((item) => CmsService.isBannerActiveNow(item)) : items;
+    return filtered.map((item) => CmsService.sanitizePublicRecord(item));
   }
 
   /**
@@ -267,24 +337,26 @@ export class CmsService {
     type: CmsContentType,
     slug: string
   ): Promise<CmsContentRecord | null> {
+    let record: CmsContentRecord | null = null;
     if (!isSupabaseConfigured) {
-      return (
+      record =
         mockContents.find(
           (item) => item.content_type === type && item.slug === slug && item.status === 'PUBLISHED'
-        ) || null
-      );
+        ) || null;
+    } else {
+      const { data, error } = await supabaseAdmin
+        .from('cms_contents')
+        .select('*')
+        .eq('content_type', type)
+        .eq('slug', slug)
+        .eq('status', 'PUBLISHED')
+        .maybeSingle();
+
+      if (error) throw new Error(error.message);
+      record = (data as CmsContentRecord) || null;
     }
 
-    const { data, error } = await supabaseAdmin
-      .from('cms_contents')
-      .select('*')
-      .eq('content_type', type)
-      .eq('slug', slug)
-      .eq('status', 'PUBLISHED')
-      .maybeSingle();
-
-    if (error) throw new Error(error.message);
-    return (data as CmsContentRecord) || null;
+    return record ? CmsService.sanitizePublicRecord(record) : null;
   }
 
   /**

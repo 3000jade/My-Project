@@ -1,20 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  IconHome, 
-  IconBuildingSkyscraper, 
-  IconHome2, 
-  IconBuildingStore
-} from '@tabler/icons-react';
-
-const PROPERTY_CATEGORIES = [
-  { id: 'all', title: 'All Properties', icon: null },
-  { id: 'house-and-lot', title: 'Single-Family', icon: IconHome },
-  { id: 'condominium', title: 'Condominiums', icon: IconBuildingSkyscraper },
-  { id: 'townhouse', title: 'Townhouses', icon: IconHome2 },
-  { id: 'duplex', title: 'Duplexes', icon: IconBuildingStore }
-];
+import cmsService from '@/services/cmsService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_NEIGHBORHOODS_SECTION,
+  mergeSectionPayload,
+} from '@/components/cms/homepageCmsDefaults';
 
 const NEIGHBORHOOD_STORIES = [
   {
@@ -75,20 +67,33 @@ const NEIGHBORHOOD_STORIES = [
 ];
 
 export default function NeighborhoodSpotlightsSection() {
-  const [activeId, setActiveId] = useState('cavite');
-  const [activeFilter, setActiveFilter] = useState('all');
+  const [sectionData, setSectionData] = useState(DEFAULT_NEIGHBORHOODS_SECTION);
+  const [activeId, setActiveId] = useState(DEFAULT_NEIGHBORHOODS_SECTION.items[0]?.id || 'cavite');
   const navigate = useNavigate();
 
-  const filteredNeighborhoods = NEIGHBORHOOD_STORIES.filter(hood => 
-    activeFilter === 'all' || hood.supportedTypes.includes(activeFilter)
-  );
-
-  // Auto-select the first item when filter changes
   useEffect(() => {
-    if (filteredNeighborhoods.length > 0 && !filteredNeighborhoods.find(h => h.id === activeId)) {
-      setActiveId(filteredNeighborhoods[0].id);
-    }
-  }, [activeFilter, filteredNeighborhoods, activeId]);
+    let mounted = true;
+    cmsService
+      .getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.neighborhoods)
+      .then((item) => {
+        if (!mounted || !item) return;
+        const merged = mergeSectionPayload(item, DEFAULT_NEIGHBORHOODS_SECTION);
+        const normalizedItems =
+          Array.isArray(merged.items) && merged.items.length > 0
+            ? merged.items
+            : DEFAULT_NEIGHBORHOODS_SECTION.items;
+        setSectionData({ ...merged, items: normalizedItems });
+        setActiveId(normalizedItems[0]?.id || '');
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const stories = Array.isArray(sectionData.items) && sectionData.items.length > 0
+    ? sectionData.items
+    : NEIGHBORHOOD_STORIES;
 
   return (
     <section
@@ -102,45 +107,24 @@ export default function NeighborhoodSpotlightsSection() {
           <div className="flex items-center gap-3">
             <span className="w-6 h-[2px] bg-[#0F766E]" />
             <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
-              Subtitle
+              {sectionData.subtitle || 'Locations'}
             </span>
           </div>
           <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1E293B] tracking-tight leading-tight">
-            Section Title
+            {sectionData.title || 'Locations'}
           </h2>
-          <p className="text-sm sm:text-base text-[#64748B] font-normal leading-relaxed pt-1">
-            Section description.
-          </p>
-        </div>
-
-        {/* Property Category Filters */}
-        <div className="flex flex-wrap items-center gap-2 md:gap-3 mb-10 overflow-x-auto pb-2 scrollbar-hide">
-          {PROPERTY_CATEGORIES.map((category) => {
-            const Icon = category.icon;
-            const isActive = activeFilter === category.id;
-
-            return (
-              <button
-                key={category.id}
-                onClick={() => setActiveFilter(category.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-full border transition-all duration-300 text-sm font-bold whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#0F766E] border-[#0F766E] text-white shadow-md'
-                    : 'bg-white border-[#E2E8F0] text-[#64748B] hover:border-[#0F766E] hover:text-[#0F766E]'
-                }`}
-              >
-                {Icon && <Icon size={18} stroke={isActive ? 2.5 : 2} />}
-                {category.title}
-              </button>
-            );
-          })}
+          {sectionData.description && (
+            <p className="text-sm sm:text-base text-[#64748B] font-normal leading-relaxed pt-1">
+              {sectionData.description}
+            </p>
+          )}
         </div>
 
         {/* ─── EXPANDING ACCORDION ─── */}
         <div className="w-full">
           <div className="flex flex-col md:flex-row gap-3 md:gap-4 h-[500px] md:h-[560px] lg:h-[600px] w-full">
             <AnimatePresence mode="popLayout">
-              {filteredNeighborhoods.map((hood) => {
+              {stories.map((hood) => {
                 const isActive = activeId === hood.id;
 
                 return (
@@ -164,16 +148,20 @@ export default function NeighborhoodSpotlightsSection() {
                         : 'flex-[1] shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_32px_rgba(0,0,0,0.08)] hover:border-[#141717]'
                       }`}
                   >
-                    {/* White Image Box */}
-                    <div
-                      role="img"
-                      aria-label={hood.name}
-                      className="absolute inset-0 w-full h-full bg-white flex items-center justify-center"
-                    >
-                      {isActive && (
-                        <span className="text-xs font-medium text-[#94A3B8] tracking-wide uppercase">
-                          Image
-                        </span>
+                    {/* Location Photo Asset */}
+                    <div className="absolute inset-0 w-full h-full bg-white flex items-center justify-center">
+                      {hood.image ? (
+                        <img
+                          src={hood.image}
+                          alt={hood.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        isActive && (
+                          <span className="text-xs font-medium text-[#94A3B8] tracking-wide uppercase">
+                            Image
+                          </span>
+                        )
                       )}
                     </div>
 

@@ -3,6 +3,16 @@ import { motion } from 'framer-motion';
 import useEmblaCarousel from 'embla-carousel-react';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import PropertyCard from '../cards/PropertyCard';
+import cmsService from '@/services/cmsService';
+import propertyService from '@/services/propertyService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_GALLERY_SECTION,
+  mergeSectionPayload,
+  mapPropertyToGalleryCard,
+  resolveFeaturedProperties,
+  extractPropertiesList,
+} from '@/components/cms/homepageCmsDefaults';
 
 const GALLERY_ITEMS = [
   // ROW 1: 3-Col (Narrow) | 5-Col (Wide) | 4-Col (Medium)
@@ -227,6 +237,33 @@ export default function ArchitecturalGallerySection() {
   const [scrollSnaps, setScrollSnaps] = useState([]);
   const [visibleRange, setVisibleRange] = useState({ first: 1, last: 3 });
   const [isPaused, setIsPaused] = useState(false);
+  const [sectionData, setSectionData] = useState(DEFAULT_GALLERY_SECTION);
+  const [displayItems, setDisplayItems] = useState(GALLERY_ITEMS);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      cmsService.getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.gallery).catch(() => null),
+      propertyService.getProperties({ limit: 50 }).catch(() => []),
+    ]).then(([cmsItem, propertiesList]) => {
+      if (!mounted) return;
+      const merged = mergeSectionPayload(cmsItem, DEFAULT_GALLERY_SECTION);
+      setSectionData(merged);
+
+      const rawProperties = extractPropertiesList(propertiesList);
+
+      const featured = resolveFeaturedProperties(rawProperties, merged.featured_property_ids);
+      if (featured.length > 0) {
+        setDisplayItems(featured.map(mapPropertyToGalleryCard));
+      } else {
+        setDisplayItems(GALLERY_ITEMS);
+      }
+    });
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // True continuous sliding carousel track with loop and responsive 3x1 columns
   const [emblaRef, emblaApi] = useEmblaCarousel({
@@ -307,12 +344,17 @@ export default function ArchitecturalGallerySection() {
             <div className="flex items-center gap-3">
               <span className="w-6 h-[2px] bg-primary" />
               <span className="text-xs font-bold tracking-[0.25em] text-primary uppercase font-sans">
-                Gallery
+                {sectionData.subtitle || 'Gallery'}
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-sans font-extrabold text-on-surface tracking-tight">
-              Featured Properties
+              {sectionData.title || 'Featured Properties'}
             </h2>
+            {sectionData.description && (
+              <p className="text-sm text-on-surface-variant max-w-2xl">
+                {sectionData.description}
+              </p>
+            )}
           </div>
 
           {/* Micro Telemetry Counter on Masthead */}
@@ -320,7 +362,7 @@ export default function ArchitecturalGallerySection() {
             <span className="text-xs font-mono font-semibold uppercase tracking-wider text-on-surface-variant">
               {visibleRange.first === visibleRange.last 
                 ? String(visibleRange.first).padStart(2, '0')
-                : `${String(visibleRange.first).padStart(2, '0')} - ${String(visibleRange.last).padStart(2, '0')}`} / {String(GALLERY_ITEMS.length).padStart(2, '0')} PROPERTIES
+                : `${String(visibleRange.first).padStart(2, '0')} - ${String(visibleRange.last).padStart(2, '0')}`} / {String(displayItems.length).padStart(2, '0')} PROPERTIES
             </span>
           </div>
         </div>
@@ -354,7 +396,7 @@ export default function ArchitecturalGallerySection() {
           {/* True Sliding Carousel Viewport */}
           <div className="overflow-hidden py-3 px-1 cursor-grab active:cursor-grabbing" ref={emblaRef}>
             <div className="flex -ml-6 sm:-ml-7 lg:-ml-8 touch-pan-y">
-              {GALLERY_ITEMS.map((item) => (
+              {displayItems.map((item) => (
                 <div
                   key={item.id}
                   className="pl-4 sm:pl-6 lg:pl-8 min-w-0 flex-[0_0_90%] md:flex-[0_0_50%] lg:flex-[0_0_33.333333%] shrink-0"

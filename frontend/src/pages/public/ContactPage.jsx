@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import cmsService from '@/services/cmsService';
-import { LiveEditProvider, LiveEditFloatingBar, LiveEditableText } from '@/components/cms/LiveCmsEditor';
 import BranchDirectory from '@/components/contact/BranchDirectory';
 import ContactInquiryForm from '@/components/contact/ContactInquiryForm';
 import {
@@ -31,24 +30,6 @@ export default function ContactPage() {
   const [offices, setOffices] = useState([]);
   const [isLoadingOffices, setIsLoadingOffices] = useState(true);
   const [selectedBranchId, setSelectedBranchId] = useState('');
-
-  const saveContactField = async (field, nextValue) => {
-    const fallbackTitle = cmsContact?.title || DEFAULT_CONTACT_CONTENT.headline;
-    const fallbackSummary = cmsContact?.summary || DEFAULT_CONTACT_CONTENT.intro;
-    if (cmsContact?.id) {
-      const updated = await cmsService.updateContent(cmsContact.id, { [field]: nextValue });
-      setCmsContact(updated);
-    } else {
-      const created = await cmsService.createContent({
-        content_type: 'page',
-        slug: 'contact-us',
-        title: field === 'title' ? nextValue : fallbackTitle,
-        summary: field === 'summary' ? nextValue : fallbackSummary,
-        status: 'PUBLISHED',
-      });
-      setCmsContact(created);
-    }
-  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -117,7 +98,6 @@ export default function ContactPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <LiveEditProvider>
         <div
           className="text-[#1E293B] font-sans min-h-screen pt-24 pb-24 bg-[#F8FAFC]"
           style={{
@@ -143,16 +123,10 @@ export default function ContactPage() {
                   <span className="w-6 h-0.5 bg-[#0F766E]" />
                 </div>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[#1E293B]">
-                  <LiveEditableText
-                    value={headline}
-                    onSave={(val) => saveContactField('title', val)}
-                  />
+                  {headline}
                 </h1>
                 <div className="text-[#64748B] text-base md:text-lg leading-relaxed">
-                  <LiveEditableText
-                    value={intro}
-                    onSave={(val) => saveContactField('summary', val)}
-                  />
+                  {intro}
                 </div>
                 <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 border border-teal-200 px-4 py-2 text-xs font-medium text-[#0F766E]">
                   <Clock className="size-4 shrink-0" aria-hidden="true" />
@@ -305,9 +279,7 @@ export default function ContactPage() {
               isLoading={isLoadingOffices}
             />
           </main>
-          <LiveEditFloatingBar />
         </div>
-      </LiveEditProvider>
     </MotionConfig>
   );
 }

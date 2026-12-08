@@ -2,10 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import cmsService from '@/services/cmsService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_PARTNERS_SECTION,
+  mergeSectionPayload,
+} from '@/components/cms/homepageCmsDefaults';
 
-// Simple mocked data for the marquees (we just repeat the same structure)
+// Simple mocked data for the developer marquee
 const DEVELOPER_MOCKS = Array.from({ length: 8 }, (_, i) => ({ id: `dev-${i}` }));
-const BANK_MOCKS = Array.from({ length: 8 }, (_, i) => ({ id: `bank-${i}` }));
 
 function repeatForMarquee(items, minCount = 6) {
   if (!Array.isArray(items) || items.length === 0) return [];
@@ -61,9 +65,15 @@ function PartnerMarqueeRow({ title, cmsItems, fallbackMocks, fallbackAlt, animat
             }
 
             const safeUrl = getSafeHttpUrl(item.payload?.website_url);
-            const cardInner = (
-              <span className="text-xs font-medium text-[#94A3B8] uppercase tracking-wide">
-                Logo
+            const cardInner = item.media_url ? (
+              <img
+                src={item.media_url}
+                alt={item.title || fallbackAlt}
+                className="max-h-20 max-w-full object-contain"
+              />
+            ) : (
+              <span className="text-sm font-semibold text-[#1E293B] text-center line-clamp-2">
+                {item.title || 'Logo'}
               </span>
             );
 
@@ -100,6 +110,7 @@ function PartnerMarqueeRow({ title, cmsItems, fallbackMocks, fallbackAlt, animat
 
 export default function PartnersSection() {
   const [cmsPartners, setCmsPartners] = useState([]);
+  const [sectionData, setSectionData] = useState(DEFAULT_PARTNERS_SECTION);
 
   useEffect(() => {
     let mounted = true;
@@ -111,13 +122,22 @@ export default function PartnersSection() {
         }
       })
       .catch(() => {});
+
+    cmsService
+      .getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.partners)
+      .then((item) => {
+        if (mounted && item) {
+          setSectionData(mergeSectionPayload(item, DEFAULT_PARTNERS_SECTION));
+        }
+      })
+      .catch(() => {});
+
     return () => {
       mounted = false;
     };
   }, []);
 
   const developers = cmsPartners.filter((item) => item?.payload?.partner_type !== 'bank');
-  const banks = cmsPartners.filter((item) => item?.payload?.partner_type === 'bank');
 
   return (
     <section
@@ -132,14 +152,14 @@ export default function PartnersSection() {
             <div className="flex items-center gap-3">
               <span className="w-6 h-[2px] bg-[#0F766E]" />
               <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
-                Subtitle
+                {sectionData.subtitle || 'Subtitle'}
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1E293B] tracking-tight leading-tight">
-              Section Title
+              {sectionData.title || 'Section Title'}
             </h2>
             <p className="text-sm sm:text-base text-[#64748B] font-normal leading-relaxed">
-              Section description.
+              {sectionData.description || 'Section description.'}
             </p>
           </div>
           
@@ -154,23 +174,13 @@ export default function PartnersSection() {
           </Link>
         </div>
 
-        {/* Marquee 1: Partner Developers */}
+        {/* Marquee: Partner Developers */}
         <PartnerMarqueeRow
-          title="Group 1"
+          title="Partner Developers"
           cmsItems={developers}
           fallbackMocks={DEVELOPER_MOCKS}
-          fallbackAlt="Partner logo"
+          fallbackAlt="Partner developer logo"
           animateX={['0%', '-50%']}
-          wrapperClassName="mb-12"
-        />
-
-        {/* Marquee 2: Partner Banks */}
-        <PartnerMarqueeRow
-          title="Group 2"
-          cmsItems={banks}
-          fallbackMocks={BANK_MOCKS}
-          fallbackAlt="Partner logo"
-          animateX={['-50%', '0%']}
           wrapperClassName="mb-16"
         />
 

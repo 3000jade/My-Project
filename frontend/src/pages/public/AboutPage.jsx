@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import { salesDepartmentPhoto, staffDepartments } from '../../mockData/mockAbout';
 import { Badge } from '@/components/ui/badge';
 import cmsService from '../../services/cmsService';
-import { LiveEditProvider, LiveEditFloatingBar, LiveEditableText } from '../../components/cms/LiveCmsEditor';
 
 function groupStaffByDepartment(items) {
   if (!Array.isArray(items) || items.length === 0) return [];
@@ -46,27 +45,6 @@ export default function AboutPage() {
   const [cmsAbout, setCmsAbout] = useState(null);
   const [cmsStaff, setCmsStaff] = useState([]);
 
-  const saveAboutField = async (field, nextValue) => {
-    const fallbackTitle = cmsAbout?.title || 'Selling Homes, Building Dreams.';
-    const fallbackSummary =
-      cmsAbout?.summary ||
-      'Since 1989, Human Shelter has been selling homes and building dreams, helping Filipino families find the perfect home for their needs and empowering real estate agents to discover their purpose.';
-    if (cmsAbout?.id) {
-      const updated = await cmsService.updateContent(cmsAbout.id, { [field]: nextValue });
-      setCmsAbout(updated);
-    } else {
-      const created = await cmsService.createContent({
-        content_type: 'page',
-        slug: 'about-us',
-        title: field === 'title' ? nextValue : fallbackTitle,
-        summary: field === 'summary' ? nextValue : fallbackSummary,
-        body: field === 'body' ? nextValue : null,
-        status: 'PUBLISHED',
-      });
-      setCmsAbout(created);
-    }
-  };
-
   useEffect(() => {
     let mounted = true;
     cmsService
@@ -100,7 +78,6 @@ export default function AboutPage() {
   };
 
   return (
-    <LiveEditProvider>
       <div
         className="text-on-surface font-body-md min-h-screen"
         style={{
@@ -126,33 +103,19 @@ export default function AboutPage() {
                   <span className="font-sans text-[#E07A5F] font-bold text-[12px] tracking-[0.2em] uppercase">Established 1989 • 37 Years of Trusted Homeownership in the Philippines</span>
                 </div>
                 <h1 className="font-display text-5xl lg:text-7xl text-[#0F766E] mb-8 leading-[1.1] font-extrabold tracking-tight">
-                  <LiveEditableText
-                    value={cmsAbout?.title || 'Selling Homes, Building Dreams.'}
-                    onSave={(val) => saveAboutField('title', val)}
-                  >
-                    {cmsAbout?.title || (
-                      <>
-                        Selling Homes, <span className="text-[#E76F51] italic font-serif block">Building Dreams.</span>
-                      </>
-                    )}
-                  </LiveEditableText>
+                  {cmsAbout?.title || (
+                    <>
+                      Selling Homes, <span className="text-[#E76F51] italic font-serif block">Building Dreams.</span>
+                    </>
+                  )}
                 </h1>
                 <p className="font-display text-on-surface-variant max-w-2xl mb-6 leading-relaxed text-xl opacity-90">
-                  <LiveEditableText
-                    value={
-                      cmsAbout?.summary ||
-                      'Since 1989, Human Shelter has been selling homes and building dreams, helping Filipino families find the perfect home for their needs and empowering real estate agents to discover their purpose.'
-                    }
-                    onSave={(val) => saveAboutField('summary', val)}
-                  />
+                  {cmsAbout?.summary ||
+                    'Since 1989, Human Shelter has been selling homes and building dreams, helping Filipino families find the perfect home for their needs and empowering real estate agents to discover their purpose.'}
                 </p>
-                {(cmsAbout?.body || cmsAbout?.id) && (
+                {cmsAbout?.body && (
                   <p className="text-base text-on-surface-variant max-w-2xl mb-6 leading-relaxed whitespace-pre-line">
-                    <LiveEditableText
-                      value={cmsAbout?.body || ''}
-                      placeholder="Add extra company story text..."
-                      onSave={(val) => saveAboutField('body', val)}
-                    />
+                    {cmsAbout.body}
                   </p>
                 )}
               </motion.div>
@@ -272,8 +235,6 @@ export default function AboutPage() {
           </section>
 
         </main>
-        <LiveEditFloatingBar />
       </div>
-    </LiveEditProvider>
   );
 }

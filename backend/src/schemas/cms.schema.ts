@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSafeCrmWebhookUrl } from '../services/crmWebhook.service';
 
 export const cmsContentTypeEnum = z.enum([
   'banner',
@@ -156,6 +157,47 @@ function validatePayloadEnums(
       path: ['payload', 'ends_at'],
       message: 'End date must be strictly later than start date.',
     });
+  }
+
+  if (payload.crm_webhook_url !== undefined && payload.crm_webhook_url !== null) {
+    if (
+      typeof payload.crm_webhook_url !== 'string' ||
+      !isSafeCrmWebhookUrl(payload.crm_webhook_url)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['payload', 'crm_webhook_url'],
+        message: 'CRM webhook URL must be a valid public https:// URL.',
+      });
+    }
+  }
+
+  const numericBounds: Array<[string, number, number, string]> = [
+    ['downpayment_percent', 0, 100, 'Downpayment percentage must be between 0 and 100.'],
+    ['dp_months', 0, 120, 'Downpayment stretch months must be between 0 and 120.'],
+    ['loan_years', 1, 30, 'Loan term years must be between 1 and 30.'],
+    ['interest_rate', 0, 30, 'Interest rate must be between 0 and 30.'],
+    ['reservation_fee', 0, 100_000_000, 'Reservation fee must be 0 or greater.'],
+  ];
+
+  for (const [key, min, max, message] of numericBounds) {
+    const raw = payload[key];
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < min || num > max) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['payload', key],
+          message,
+        });
+      }
+    }
+  }
+
+  // Also validate staged draft payloads so unsafe webhook URLs cannot bypass validation via draft saves
+  const stagedDraft = payload.draft as Record<string, unknown> | undefined;
+  if (stagedDraft && typeof stagedDraft === 'object' && stagedDraft.payload && typeof stagedDraft.payload === 'object') {
+    validatePayloadEnums(stagedDraft.payload as Record<string, unknown>, ctx);
   }
 }
 

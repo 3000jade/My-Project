@@ -5,7 +5,6 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import cmsService from '@/services/cmsService';
-import { LiveEditProvider, LiveEditFloatingBar, LiveEditableText } from '@/components/cms/LiveCmsEditor';
 
 export default function GuidesPage() {
   const { slug } = useParams();
@@ -46,15 +45,8 @@ export default function GuidesPage() {
     };
   }, [slug]);
 
-  const saveArticleField = async (field, val) => {
-    if (!activeArticle?.id) return;
-    const updated = await cmsService.updateContent(activeArticle.id, { [field]: val });
-    setActiveArticle(updated);
-  };
-
   if (slug) {
     return (
-      <LiveEditProvider>
         <div className="bg-[#F8FAFC] min-h-screen py-12 px-4 md:px-6 lg:px-8">
         <div className="max-w-3xl mx-auto space-y-6">
           <Link to="/guides">
@@ -85,15 +77,11 @@ export default function GuidesPage() {
                   </span>
                 )}
                 <CardTitle className="text-3xl font-bold tracking-tight text-[#1E293B]">
-                  <LiveEditableText value={activeArticle.title} onSave={(val) => saveArticleField('title', val)} />
+                  {activeArticle.title}
                 </CardTitle>
-                {(activeArticle.summary || activeArticle.id) && (
+                {activeArticle.summary && (
                   <CardDescription className="text-base text-[#64748B]">
-                    <LiveEditableText
-                      value={activeArticle.summary || ''}
-                      placeholder="Add summary..."
-                      onSave={(val) => saveArticleField('summary', val)}
-                    />
+                    {activeArticle.summary}
                   </CardDescription>
                 )}
               </CardHeader>
@@ -105,20 +93,12 @@ export default function GuidesPage() {
                     className="w-full h-64 object-cover rounded-lg border border-[#E2E8F0]"
                   />
                 )}
-                <p>
-                  <LiveEditableText
-                    value={activeArticle.body || ''}
-                    placeholder="Add guide content..."
-                    onSave={(val) => saveArticleField('body', val)}
-                  />
-                </p>
+                <p>{activeArticle.body || ''}</p>
               </CardContent>
             </Card>
           )}
         </div>
-        <LiveEditFloatingBar />
       </div>
-      </LiveEditProvider>
     );
   }
 

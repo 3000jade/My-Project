@@ -1,27 +1,39 @@
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-
-const STORIES = [
-  {
-    id: 1,
-    quote: "Client quote goes here.",
-    author: "Client 1",
-    location: "Subtitle",
-  },
-  {
-    id: 2,
-    quote: "Client quote goes here.",
-    author: "Client 2",
-    location: "Subtitle",
-  },
-  {
-    id: 3,
-    quote: "Client quote goes here.",
-    author: "Client 3",
-    location: "Subtitle",
-  }
-];
+import cmsService from '@/services/cmsService';
+import {
+  HOMEPAGE_CMS_SLUGS,
+  DEFAULT_CLIENT_STORIES_SECTION,
+  mergeSectionPayload,
+} from '@/components/cms/homepageCmsDefaults';
 
 export default function ClientStoriesSection() {
+  const [sectionData, setSectionData] = useState(DEFAULT_CLIENT_STORIES_SECTION);
+
+  useEffect(() => {
+    let mounted = true;
+    cmsService
+      .getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.clientStories)
+      .then((item) => {
+        if (!mounted || !item) return;
+        const merged = mergeSectionPayload(item, DEFAULT_CLIENT_STORIES_SECTION);
+        const stories =
+          Array.isArray(merged.stories) && merged.stories.length > 0
+            ? merged.stories
+            : DEFAULT_CLIENT_STORIES_SECTION.stories;
+        setSectionData({ ...merged, stories });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const stories =
+    Array.isArray(sectionData.stories) && sectionData.stories.length > 0
+      ? sectionData.stories
+      : DEFAULT_CLIENT_STORIES_SECTION.stories;
+
   return (
     <section className="w-full home-band-teal py-16 md:py-24 border-b border-white/15 relative z-20 text-white">
       <div className="w-full max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16">
@@ -31,20 +43,20 @@ export default function ClientStoriesSection() {
           <div className="flex items-center gap-3 mb-4 justify-center">
             <span className="w-6 h-[2px] bg-[#CCFBF1]" />
             <span className="text-xs font-bold tracking-[0.25em] text-[#CCFBF1] uppercase font-sans">
-              Subtitle
+              {sectionData.subtitle || 'Subtitle'}
             </span>
             <span className="w-6 h-[2px] bg-[#CCFBF1]" />
           </div>
           <h2 className="text-3xl md:text-4xl lg:text-5xl font-semibold text-white tracking-tight font-sans max-w-2xl">
-            Section Title
+            {sectionData.title || 'Section Title'}
           </h2>
         </div>
 
         {/* Grid */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-          {STORIES.map((story, index) => (
+          {stories.map((story, index) => (
             <motion.div
-              key={story.id}
+              key={story.id || index}
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.1 }}

@@ -920,11 +920,12 @@ export class AgentController {
 
       if (channel === 'notification' || channel === 'both') {
         await NotificationService.createNotification({
-          userId: agent.id,
-          type: 'system',
+          user_id: agent.id,
+          role: 'agent',
+          type: 'verification',
           title: subject,
           message: `${message} — From ${senderName}`,
-          relatedId: agent.id,
+          related_record: agent.id,
         });
         notificationSent = true;
       }
