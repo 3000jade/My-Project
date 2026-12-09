@@ -17,7 +17,10 @@ export class AgentCredentialsController {
 
       const token = (req.body?.token || req.headers?.['x-invitation-token']) as string | undefined;
       const authenticatedUser = (req as any).user;
-      const agentId = authenticatedUser?.role === 'agent' ? authenticatedUser.id : req.body?.agentId;
+      const agentId =
+        authenticatedUser?.role === 'agent' || authenticatedUser?.role === 'broker'
+          ? (req.body?.agentId || authenticatedUser.id)
+          : req.body?.agentId;
       const kind = (req.body?.kind || 'other') as CredentialDocumentKind;
 
       const result = await AgentCredentialsService.uploadCredential({
