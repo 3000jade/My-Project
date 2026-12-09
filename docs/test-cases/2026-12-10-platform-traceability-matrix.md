@@ -59,7 +59,7 @@
 | `FR-5.3` | AI-Assisted Lot Detection | None mounted | None | None | Not Implemented | Task 4 |
 | `FR-5.4` | Pre-Publish Checks & Versioning | None mounted | None | None | Not Implemented | Task 4 |
 | `FR-5.5` | Public Interactive Lot Viewer | None mounted | None | None | Not Implemented | Task 4 |
-| `FR-5.6` | Bulk Listing Generation & Full Map | `/api/properties` (map only) | `BrokerFullViewMap.jsx` | `frontend/tests/pages/portals/broker/BrokerFullViewMap.test.jsx` | Partial (Full Map only) | Task 4 |
+| `FR-5.6` | Bulk Listing Generation & Full Map | `/api/properties` (map only) | `BrokerFullViewMap.jsx` | `frontend/tests/pages/portals/broker/BrokerFullViewMap.test.jsx`, `frontend/tests/pages/portals/broker/BrokerFullViewMap.verification.test.jsx` | Partial (Full Map verified; bulk subdivision generation not implemented) | Task 4 |
 | `FR-6.1` | Single-Use Agent Invitations | `/api/invitations` | `BrokerInviteModal.jsx`, `AgentRegisterPage.jsx` | `backend/tests/invitationRole.test.ts`, `backend/tests/services/invitation-concurrency.test.ts` | Gap (1 FE step-6 fail) | Task 5 |
 | `FR-6.2` | Agent Roster & Permissions | `/api/agents` | `BrokerAgents.jsx`, `BrokerAgentEdit.jsx` | `backend/tests/controllers/agent-management.http.test.ts`, `frontend/tests/pages/portals/broker/BrokerAgents.test.jsx` | Covered | Task 5 |
 | `FR-6.3` | PRC / DHSUD License Verification | `/api/agent-credentials` | `AgentCredentialDrawer` | `backend/tests/controllers/agentCredentials.controller.test.ts`, `backend/tests/services/agent-verification-rbac.test.ts` | Covered | Task 5 |
@@ -79,7 +79,7 @@
 | `FR-9.3` | Sales Registry & Monitoring | `/api/sales` | `BrokerSales.jsx` | `backend/tests/salesMonitoring.service.test.ts`, `frontend/tests/salesExportUtils.test.js` | Covered | Task 5 |
 | `FR-9.4` | Advanced Revenue Analytics | `/api/sales` | `BrokerSales.jsx` | `backend/tests/services/sales-pipeline-commission.test.ts` | Covered | Task 5 |
 | `FR-10.1` | Sales Admin Overview Dashboard | `/api/sales-admin` | `SalesAdminDashboard.jsx` | None dedicated | Gap | Task 3, Task 4 |
-| `FR-10.2` | Transaction & Reservation Review | `/api/sales-admin` | `SalesAdminTransactions.jsx`, `ReservationReviewSheet.jsx` | `backend/tests/reservationKyc.test.ts` (partial) | Gap | Task 3, Task 4 |
+| `FR-10.2` | Transaction & Reservation Review | `/api/sales-admin` | `SalesAdminTransactions.jsx`, `ReservationReviewSheet.jsx` | `backend/tests/controllers/salesAdmin.controller.test.ts`, `frontend/tests/pages/portals/sales-admin/SalesAdminTransactions.test.jsx` | Verified (Automated) | Task 3, Task 4 |
 | `FR-10.3` | Sales Admin Analytics | `/api/sales-admin` | `SalesAdminAnalytics.jsx` | None dedicated | Gap | Task 3 |
 | `FR-10.4` | Sales Admin Reports | `/api/sales-admin` | `SalesAdminReports.jsx` | None dedicated | Gap | Task 3 |
 | `FR-10.5` | Communication & Notifications | `/api/sales-admin`, `/api/notifications` | `SalesAdminCommunication.jsx`, `SalesAdminNotifications.jsx` | None dedicated | Gap | Task 3 |
@@ -150,9 +150,9 @@
 | `UX-9.1` | Typography & Readability | Sales Registry & Commission Splits | `frontend/tests/pages/portals/broker/BrokerSales.test.jsx` | Covered | Task 5 |
 | `UX-9.2` | Interaction, Feedback & Error Prevention | Deal Stage Transitions | `frontend/tests/pages/portals/broker/BrokerSales.test.jsx` | Covered | Task 5 |
 | `UX-9.3` | Visual Design & Brand Consistency | Revenue Analytics Charts | `frontend/tests/pages/portals/broker/BrokerSales.test.jsx` | Covered | Task 5 |
-| `UX-10.1` | Layout & Responsiveness | Sales Admin Bento Workspace | None dedicated | Gap | Task 4, Task 7 |
-| `UX-10.2` | Interaction, Feedback & Error Prevention | Reservation Approve / Reject Actions | None dedicated | Gap | Task 4, Task 7 |
-| `UX-10.3` | UI State Coverage | Sales Admin Reports & Alerts | None dedicated | Gap | Task 4, Task 7 |
+| `UX-10.1` | Layout & Responsiveness | Sales Admin Bento Workspace | `frontend/tests/pages/portals/sales-admin/SalesAdminTransactions.test.jsx` | Verified (Automated) | Task 4, Task 7 |
+| `UX-10.2` | Interaction, Feedback & Error Prevention | Reservation Approve / Reject Actions | `frontend/tests/pages/portals/sales-admin/SalesAdminTransactions.test.jsx` | Verified (Automated) | Task 4, Task 7 |
+| `UX-10.3` | UI State Coverage | Sales Admin Reports & Alerts | `frontend/tests/pages/portals/sales-admin/SalesAdminTransactions.test.jsx` | Verified (Automated) | Task 4, Task 7 |
 | `UX-11.1` | Visual Design & Brand Consistency | Portal KPI Strips (`KpiCard`) | `frontend/tests/pages/portals/broker/BrokerDashboard.test.jsx` | Covered | Task 5 |
 | `UX-11.2` | Interaction, Feedback & Error Prevention | Notification Center | `frontend/tests/pages/portals/broker/BrokerNotifications.test.jsx` | Covered | Task 5 |
 | `UX-11.3` | Layout & Responsiveness | Security Audit Console (`/admin/audit`) | `frontend/tests/pages/portals/super-admin/AdminAuditPage.test.jsx` | Covered | Task 5 |
