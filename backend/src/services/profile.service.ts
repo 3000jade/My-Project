@@ -20,6 +20,7 @@ export interface UserProfileData {
   dhsud_accreditation_no: string;
   dhsud_validity: string;
   firm_name: string;
+  branch_name?: string;
   date_of_birth?: string | null;
   gender?: string | null;
   emergency_contact_name?: string | null;
@@ -68,6 +69,7 @@ const defaultProfiles: Record<string, UserProfileData> = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2022-0941',
     dhsud_validity: '2027-04-30',
     firm_name: 'Precision Trust Realty Operations Inc.',
+    branch_name: '',
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
     updated_at: new Date().toISOString(),
@@ -86,6 +88,7 @@ const defaultProfiles: Record<string, UserProfileData> = {
     dhsud_accreditation_no: 'DHSUD-NCR-AA-2023-0182',
     dhsud_validity: '2026-12-31',
     firm_name: 'Precision Trust Realty Operations Inc.',
+    branch_name: '',
     ui_preferences: { font_size: 'standard' },
     verification_status: 'VERIFIED',
     updated_at: new Date().toISOString(),
@@ -141,6 +144,7 @@ export class ProfileService {
             dhsud_accreditation_no: data.dhsud_accreditation_no ?? '',
             dhsud_validity: data.dhsud_validity ?? '',
             firm_name: data.firm_name ?? '',
+            branch_name: data.branch_name ?? '',
             date_of_birth: data.date_of_birth ?? null,
             gender: data.gender ?? null,
             emergency_contact_name: data.emergency_contact_name ?? null,
@@ -228,6 +232,7 @@ export class ProfileService {
           ? updates.emergency_contact_phone
           : current.emergency_contact_phone ?? null,
       firm_name: canEditRegulatoryFields ? (updates.firm_name ?? current.firm_name) : current.firm_name,
+      branch_name: canEditRegulatoryFields ? (updates.branch_name ?? current.branch_name ?? '') : (current.branch_name ?? ''),
       prc_license_no: canEditRegulatoryFields ? (updates.prc_license_no ?? current.prc_license_no) : current.prc_license_no,
       prc_validity: canEditRegulatoryFields ? (updates.prc_validity ?? current.prc_validity) : current.prc_validity,
       dhsud_accreditation_no: canEditRegulatoryFields
@@ -258,6 +263,7 @@ export class ProfileService {
           phone: updatedData.phone,
           avatar_url: updatedData.avatar,
           bio: updatedData.bio,
+          branch_name: updatedData.branch_name ?? '',
           prc_license_no: updatedData.prc_license_no,
           prc_validity: updatedData.prc_validity || null,
           dhsud_accreditation_no: updatedData.dhsud_accreditation_no,

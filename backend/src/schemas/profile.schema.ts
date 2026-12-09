@@ -21,6 +21,7 @@ export const updateProfileSchema = z.object({
   dhsud_accreditation_no: z.string().optional(),
   dhsud_validity: z.string().optional(),
   firm_name: z.string().optional(),
+  branch_name: z.string().trim().max(120, 'Branch name cannot exceed 120 characters.').optional(),
   date_of_birth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format').nullable().optional(),
   gender: z.enum(['Male', 'Female', 'Prefer not to say']).nullable().optional(),
   emergency_contact_name: z.string().max(120).nullable().optional(),
