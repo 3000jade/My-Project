@@ -3,7 +3,6 @@ import { Link, Outlet } from 'react-router-dom';
 import { MessageCircle, X } from 'lucide-react';
 import DashboardSidebar from './DashboardSidebar';
 import DashboardHeader from './DashboardHeader';
-import { DashboardThemeProvider, useDashboardDensity } from '../../context/DashboardThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
 import { Button } from '@/components/ui/button';
@@ -29,7 +28,6 @@ export function useDashboardHeaderTitle(title) {
 }
 
 function DashboardLayoutContent({ role, title }) {
-  const { density } = useDashboardDensity();
   const { toggleSidebar } = useSidebar();
   const [incomingLiveChat, setIncomingLiveChat] = useState(null);
 
@@ -102,8 +100,7 @@ function DashboardLayoutContent({ role, title }) {
   return (
     <div
       data-testid="broker-dashboard-container"
-      data-dashboard-density={density}
-      className="flex min-h-screen w-full bg-[#F8FAFC] text-[#1E293B] font-sans antialiased transition-[font-size] duration-150"
+      className="flex min-h-screen w-full bg-[#F8FAFC] text-[#1E293B] font-sans antialiased"
     >
       {/* Smart Deep Forest Teal Sidebar Navigation */}
       <DashboardSidebar role={role} />
@@ -173,14 +170,12 @@ export default function DashboardLayout({ role = 'broker', title = 'Property Lis
   const [pageTitle, setPageTitle] = useState(null);
 
   return (
-    <DashboardThemeProvider role={effectiveRole}>
-      <DashboardTitleContext.Provider value={{ pageTitle, setPageTitle }}>
-        <TooltipProvider>
-          <SidebarProvider style={{ '--sidebar-width': '16rem', '--sidebar-width-icon': '4rem' }}>
-            <DashboardLayoutContent role={effectiveRole} title={title} />
-          </SidebarProvider>
-        </TooltipProvider>
-      </DashboardTitleContext.Provider>
-    </DashboardThemeProvider>
+    <DashboardTitleContext.Provider value={{ pageTitle, setPageTitle }}>
+      <TooltipProvider>
+        <SidebarProvider style={{ '--sidebar-width': '16rem', '--sidebar-width-icon': '4rem' }}>
+          <DashboardLayoutContent role={effectiveRole} title={title} />
+        </SidebarProvider>
+      </TooltipProvider>
+    </DashboardTitleContext.Provider>
   );
 }

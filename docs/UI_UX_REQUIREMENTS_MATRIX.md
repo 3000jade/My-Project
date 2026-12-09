@@ -71,7 +71,7 @@ Click any section or module below to expand or collapse its UI/UX requirements t
 | `UX-2.1` | Interaction, Feedback & Error Prevention | Login, Sign-Up & Password Reset | Preserve entered email/form inputs when validation fails, show clear field-level error messages, and disable submit buttons with a spinner during authentication. | Trigger invalid login & check preserved input | Verified (Automated) |
 | `UX-2.2` | Accessibility & Inclusion | 6-Digit OTP Verification | OTP input slots support auto-advance on typing, Backspace navigation, pasting a full 6-digit code, and clear resend cooldown feedback. | Keyboard + paste test on `OtpInput` | Verified (Automated) |
 | `UX-2.3` | Interaction, Feedback & Error Prevention | 15-Minute Idle Timeout Modal | Warn users with a clear countdown modal before auto-logout so they can extend their session in one click without losing unsaved work. | Trigger `SessionTimeoutModal` & test Extend/Logout | Verified (Automated) |
-| `UX-2.4` | Typography & Readability | Profile & Density Controls | Switching between Compact, Standard, and Comfortable dashboard density scales text smoothly without breaking table alignment or clipping buttons. | Toggle all 3 density modes across portal pages | Partial (E2E card hidden) |
+| `UX-2.4` | Typography & Readability | Profile & Density Controls | Switching between Compact, Standard, and Comfortable dashboard density scales text smoothly without breaking table alignment or clipping buttons. | Toggle all 3 density modes across portal pages | Removed (Deprecated by Owner) |
 
 </details>
 

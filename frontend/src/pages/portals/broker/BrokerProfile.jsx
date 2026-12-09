@@ -4,7 +4,6 @@ import {
   Home,
   LogOut,
   LayoutDashboard,
-  Type,
   ShieldCheck,
   Loader2,
   ArrowRight,
@@ -21,7 +20,6 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  Badge,
   useToast,
   Toaster,
 } from '@/components/ui';
@@ -38,8 +36,6 @@ import { profileService } from '@/services/profileService';
 import { agentCredentialsService } from '@/services/agentCredentialsService';
 import cmsService from '@/services/cmsService';
 import { useAuth } from '@/context/AuthContext';
-import { useDashboardDensity } from '@/context/DashboardThemeContext';
-import { cn } from '@/utils/cn';
 
 const TRACKED_KEYS = [
   'name',
@@ -68,8 +64,6 @@ export default function BrokerProfile() {
     // Handled gracefully when rendered in isolated test runners
   }
   const logout = auth?.logout;
-  const { density = 'standard', setDensity = () => {}, isSyncing = false, options = [] } =
-    useDashboardDensity();
 
   const [profile, setProfile] = useState({});
   const [draft, setDraft] = useState({});
@@ -472,101 +466,8 @@ export default function BrokerProfile() {
           </Card>
         ),
       },
-      {
-        id: 'appearance',
-        label: 'Appearance',
-        icon: Type,
-        content: (
-          <Card
-            data-testid="typography-density-card"
-            className="bg-surface border border-outline rounded-xl shadow-xs"
-          >
-            <CardHeader className="p-5 pb-4 border-b border-outline flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div>
-                <CardTitle className="text-base font-semibold text-on-surface flex items-center gap-2">
-                  <Type className="size-4 text-primary" />
-                  Appearance &amp; Typography Density
-                </CardTitle>
-                <CardDescription className="text-xs text-on-surface-variant mt-1">
-                  Adjust the base text scale and layout density across the broker command portal.
-                </CardDescription>
-              </div>
-              {isSyncing && (
-                <Badge variant="default" className="text-xs">
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Syncing...
-                </Badge>
-              )}
-            </CardHeader>
-            <CardContent className="pt-5 flex flex-col gap-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {(options || []).map((opt) => {
-                  const isSelected = density === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDensity(opt.id)}
-                      aria-pressed={isSelected}
-                      data-testid={`density-option-${opt.id}`}
-                      className={cn(
-                        'min-h-11 p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2',
-                        isSelected
-                          ? 'border-primary bg-tertiary-container/35 ring-1 ring-primary shadow-xs'
-                          : 'border-outline bg-surface hover:border-outline-variant'
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={cn(
-                            'text-xs font-bold',
-                            isSelected ? 'text-primary' : 'text-on-surface'
-                          )}
-                        >
-                          {opt.label}
-                        </span>
-                        <Badge
-                          variant={isSelected ? 'primary' : 'secondary'}
-                          className="font-mono text-xs"
-                        >
-                          {opt.badge}
-                        </Badge>
-                      </div>
-                      <p className="text-xs leading-relaxed text-on-surface-variant">
-                        {opt.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="p-4 rounded-xl border border-dashed border-outline bg-background flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                  <span>Live Density Preview</span>
-                  <span className="font-mono text-primary lowercase">
-                    data-dashboard-density="{density}"
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-outline flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-base font-bold text-on-surface">
-                      The Dahlia Penthouse • BGC High Street
-                    </h4>
-                    <Badge variant="success" className="text-xs">
-                      Active Listing
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-on-surface-variant">
-                    4 Bedrooms • 480 sqm • ₱125,000,000 • Verified Luxury Asset
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ),
-      },
     ],
-    [draft, density, options, isSyncing, setDensity]
+    [draft, licenseDocs, uploadingDoc, handleUploadLicense]
   );
 
   const securityExtraContent = (
@@ -623,7 +524,7 @@ export default function BrokerProfile() {
         layout="master-detail"
         role="broker"
         title="Broker Executive Profile & Settings"
-        subtitle="Manage your principal credentials, firm licenses, display density, and session security."
+        subtitle="Manage your principal credentials, firm licenses, and session security."
         breadcrumbs={[
           { label: 'Dashboard', to: '/broker/dashboard' },
           { label: 'Profile' },

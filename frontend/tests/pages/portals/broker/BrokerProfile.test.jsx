@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import React from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import BrokerProfile from '@/pages/portals/broker/BrokerProfile';
-import { DashboardThemeProvider } from '@/context/DashboardThemeContext';
 
 vi.mock('@/services/profileService', () => {
   const service = {
@@ -118,39 +117,19 @@ describe('BrokerProfile Master-Detail Component', () => {
     });
   });
 
-  it('renders Appearance & Typography Density card with 3 options and updates density on selection', async () => {
+  it('does not render the removed Appearance tab or density switcher', async () => {
     render(
       <BrowserRouter>
-        <DashboardThemeProvider>
-          <BrokerProfile />
-        </DashboardThemeProvider>
+        <BrokerProfile />
       </BrowserRouter>
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('typography-density-card')).toBeInTheDocument();
+      expect(screen.getByText('Alexander Sterling')).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/Appearance & Typography Density/i)).toBeInTheDocument();
-    expect(screen.getByTestId('density-option-compact')).toBeInTheDocument();
-    expect(screen.getByTestId('density-option-standard')).toBeInTheDocument();
-    expect(screen.getByTestId('density-option-comfortable')).toBeInTheDocument();
-
-    expect(screen.getByTestId('density-option-standard')).toHaveAttribute('aria-pressed', 'true');
-
-    const compactBtn = screen.getByTestId('density-option-compact');
-    await act(async () => {
-      fireEvent.click(compactBtn);
-    });
-    expect(compactBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/data-dashboard-density="compact"/i)).toBeInTheDocument();
-
-    const comfortableBtn = screen.getByTestId('density-option-comfortable');
-    await act(async () => {
-      fireEvent.click(comfortableBtn);
-    });
-    expect(comfortableBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText(/data-dashboard-density="comfortable"/i)).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /appearance/i })).toBeNull();
+    expect(screen.queryByTestId('typography-density-card')).toBeNull();
   });
 
   it('renders Office Branch dropdown and persists selected branch_name', async () => {
