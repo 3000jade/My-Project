@@ -70,7 +70,7 @@ export default function Home() {
   };
 
   return (
-      <div ref={containerRef} className="w-full bg-[#F8FAFC] text-[#1E293B] font-sans relative selection:bg-[#FF8559] selection:text-[#1E293B] transition-colors duration-500">
+      <div ref={containerRef} className="w-full overflow-x-clip bg-[#F8FAFC] text-[#1E293B] font-sans relative selection:bg-[#F68E61] selection:text-[#1E293B] transition-colors duration-500">
 
         {/* 1. HERO SECTION: BRAND SHOWCASE WITH FULL-WIDTH HOUSE & HYPER-DEPTH 2.5x PARALLAX */}
         <ListingHeroGallery
