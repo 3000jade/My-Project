@@ -9,6 +9,9 @@ import {
   Loader2,
   ArrowRight,
   Award,
+  Upload,
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { ProfileCardStudio } from '@/components/profile';
 import { Button } from '@/components/ui/button';
@@ -23,8 +26,17 @@ import {
   Toaster,
 } from '@/components/ui';
 import { Input } from '@/components/ui/input';
-import { FieldGroup, Field, FieldLabel } from '@/components/ui/field';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
+import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui/field';
 import { profileService } from '@/services/profileService';
+import { agentCredentialsService } from '@/services/agentCredentialsService';
+import cmsService from '@/services/cmsService';
 import { useAuth } from '@/context/AuthContext';
 import { useDashboardDensity } from '@/context/DashboardThemeContext';
 import { cn } from '@/utils/cn';
@@ -39,6 +51,7 @@ const TRACKED_KEYS = [
   'phone',
   'bio',
   'firm_name',
+  'branch_name',
   'prc_license_no',
   'prc_validity',
   'dhsud_accreditation_no',
@@ -65,6 +78,17 @@ export default function BrokerProfile() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState(null);
   const [focusedSection, setFocusedSection] = useState(null);
+  const [branchOptions, setBranchOptions] = useState([
+    'Marikina (Main)',
+    'Pampanga',
+    'Tarlac',
+    'Batangas',
+    'Bulacan',
+    'Cavite',
+  ]);
+  const [licenseDocs, setLicenseDocs] = useState([]);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const fileInputRef = React.useRef(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -73,6 +97,23 @@ export default function BrokerProfile() {
       const data = await profileService.getProfile({ role: 'broker' });
       setProfile(data);
       setDraft(data);
+      if (data?.id) {
+        agentCredentialsService
+          .listAgentCredentials(data.id)
+          .then((docs) => setLicenseDocs(Array.isArray(docs) ? docs : []))
+          .catch(() => {});
+      }
+      cmsService
+        .getPublicContents('office_branches')
+        .then((items) => {
+          const cmsBranches = (Array.isArray(items) ? items : [])
+            .map((item) => item?.payload?.name || item?.title)
+            .filter(Boolean);
+          if (cmsBranches.length > 0) {
+            setBranchOptions(cmsBranches);
+          }
+        })
+        .catch(() => {});
     } catch (err) {
       const msg = err.message || 'Failed to load broker profile.';
       setError(msg);
@@ -114,6 +155,7 @@ export default function BrokerProfile() {
           phone: nextDraft.phone ?? '',
           bio: nextDraft.bio ?? '',
           firm_name: nextDraft.firm_name ?? '',
+          branch_name: nextDraft.branch_name ?? '',
           prc_license_no: nextDraft.prc_license_no ?? '',
           prc_validity: nextDraft.prc_validity ?? '',
           dhsud_accreditation_no: nextDraft.dhsud_accreditation_no ?? '',
@@ -158,22 +200,109 @@ export default function BrokerProfile() {
     }
   };
 
+  const resolvedBranchOptions = useMemo(() => {
+    const base = [...branchOptions];
+    if (draft.branch_name && !base.includes(draft.branch_name)) {
+      base.unshift(draft.branch_name);
+    }
+    return base;
+  }, [branchOptions, draft.branch_name]);
+
+  const handleUploadLicense = useCallback(
+    async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+      if (!allowedTypes.includes(file.type)) {
+        toast({
+          title: 'Unsupported File Type',
+          description: 'Please upload a PDF, JPG, PNG, or WEBP license scan.',
+          variant: 'destructive',
+        });
+        e.target.value = '';
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        toast({
+          title: 'File Too Large',
+          description: 'License documents must be 10 MB or smaller.',
+          variant: 'destructive',
+        });
+        e.target.value = '';
+        return;
+      }
+
+      setUploadingDoc(true);
+      try {
+        const uploaded = await agentCredentialsService.uploadCredential({
+          file,
+          kind: 'prc',
+        });
+        if (uploaded) {
+          setLicenseDocs((prev) => [uploaded, ...prev]);
+        }
+        toast({
+          title: 'License Uploaded',
+          description: `${file.name} uploaded to your broker credentials.`,
+          variant: 'success',
+        });
+      } catch (err) {
+        toast({
+          title: 'Upload Failed',
+          description: err?.data?.error || err?.message || 'Could not upload license document.',
+          variant: 'destructive',
+        });
+      } finally {
+        setUploadingDoc(false);
+        if (e.target) e.target.value = '';
+      }
+    },
+    [toast]
+  );
+
   const identityExtraFields = (
-    <Field>
-      <FieldLabel htmlFor="broker-firm-name" className="text-sm font-medium text-on-surface">
-        Operating Entity / Firm Name
-      </FieldLabel>
-      <Input
-        id="broker-firm-name"
-        type="text"
-        value={draft.firm_name || ''}
-        onChange={(e) => setDraft((prev) => ({ ...prev, firm_name: e.target.value }))}
-        onFocus={() => setFocusedSection('identity')}
-        onBlur={() => setFocusedSection(null)}
-        placeholder="Precision Trust Realty Operations Inc."
-        className="h-10 bg-surface border-outline text-on-surface rounded-lg"
-      />
-    </Field>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <Field>
+        <FieldLabel htmlFor="broker-firm-name" className="text-sm font-medium text-on-surface">
+          Operating Entity / Firm Name
+        </FieldLabel>
+        <Input
+          id="broker-firm-name"
+          type="text"
+          value={draft.firm_name || ''}
+          onChange={(e) => setDraft((prev) => ({ ...prev, firm_name: e.target.value }))}
+          onFocus={() => setFocusedSection('identity')}
+          onBlur={() => setFocusedSection(null)}
+          placeholder="Precision Trust Realty Operations Inc."
+          className="h-10 bg-surface border-outline text-on-surface rounded-lg"
+        />
+      </Field>
+
+      <Field>
+        <FieldLabel htmlFor="broker-branch-select" className="text-sm font-medium text-on-surface">
+          Office Branch
+        </FieldLabel>
+        <Select
+          value={draft.branch_name || ''}
+          onValueChange={(val) => setDraft((prev) => ({ ...prev, branch_name: val }))}
+        >
+          <SelectTrigger
+            id="broker-branch-select"
+            aria-label="Office Branch"
+            className="h-10 bg-surface border-outline text-on-surface rounded-lg"
+          >
+            <SelectValue placeholder="Select an office branch" />
+          </SelectTrigger>
+          <SelectContent>
+            {resolvedBranchOptions.map((branch) => (
+              <SelectItem key={branch} value={branch}>
+                {branch}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </div>
   );
 
   const extraTabs = useMemo(
@@ -267,6 +396,69 @@ export default function BrokerProfile() {
                   </Field>
                 </div>
               </FieldGroup>
+
+              <div className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-on-surface">
+                      Upload License Document
+                    </p>
+                    <FieldDescription className="text-xs text-on-surface-variant">
+                      Upload a clear scan of your PRC Broker License or DHSUD Registration (PDF, JPG, PNG, WEBP, max 10 MB).
+                    </FieldDescription>
+                  </div>
+                  <div>
+                    <Input
+                      ref={fileInputRef}
+                      id="broker-license-upload"
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png,.webp"
+                      aria-label="Upload License Document"
+                      onChange={handleUploadLicense}
+                      className="sr-only"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={uploadingDoc}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="h-11 px-4 gap-2 border-outline bg-surface text-on-surface"
+                    >
+                      {uploadingDoc ? (
+                        <Loader2 className="size-4 motion-safe:animate-spin" />
+                      ) : (
+                        <Upload className="size-4 text-primary" />
+                      )}
+                      {uploadingDoc ? 'Uploading...' : 'Upload License'}
+                    </Button>
+                  </div>
+                </div>
+
+                {licenseDocs.length > 0 && (
+                  <div className="flex flex-col gap-2 pt-2 border-t border-outline">
+                    {licenseDocs.map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-surface border border-outline text-xs"
+                      >
+                        <span className="flex items-center gap-2 min-w-0 truncate text-on-surface font-medium">
+                          <FileText className="size-4 text-primary shrink-0" />
+                          <span className="truncate">{doc.name || doc.file_name || 'License Document'}</span>
+                        </span>
+                        <a
+                          href={doc.viewUrl || agentCredentialsService.getDocumentContentUrl(doc.id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-primary font-semibold hover:underline shrink-0"
+                        >
+                          <span>View</span>
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="p-4 bg-background rounded-xl border border-outline text-xs text-on-surface-variant flex flex-col gap-1">
                 <span className="font-semibold text-on-surface uppercase tracking-wider">
