@@ -4,6 +4,8 @@ import {
   Phone,
   Mail,
   ArrowUpRight,
+  Building2,
+  MapPin,
 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -61,6 +63,22 @@ export default function PropertyAgentCard({
             {agent.license && (
               <p className="text-xs text-[#0F766E]">{agent.license}</p>
             )}
+            {(agent.branch_name || agent.branch_address) && (
+              <div className="mt-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-left flex flex-col gap-1">
+                {agent.branch_name && (
+                  <p className="text-xs font-semibold text-[#0F766E] inline-flex items-center gap-1.5">
+                    <Building2 className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{agent.branch_name}</span>
+                  </p>
+                )}
+                {agent.branch_address && (
+                  <p className="text-xs text-[#64748B] inline-flex items-start gap-1.5">
+                    <MapPin className="size-3.5 shrink-0 mt-0.5 text-[#0F766E]" aria-hidden="true" />
+                    <span>{agent.branch_address}</span>
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -103,7 +121,7 @@ export default function PropertyAgentCard({
             className="w-full min-h-11 rounded-full px-3 justify-between bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold normal-case tracking-normal"
           >
             <span className="truncate">Schedule Viewing</span>
-            <span className="size-6 rounded-full bg-[#FF8559] text-white flex items-center justify-center shrink-0">
+            <span className="size-6 rounded-full bg-[#F68E61] text-white flex items-center justify-center shrink-0">
               <ArrowUpRight className="size-3.5" />
             </span>
           </Button>
@@ -115,7 +133,7 @@ export default function PropertyAgentCard({
             onClick={onContactAgent}
             className="w-full min-h-11 rounded-full px-3 bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold normal-case tracking-normal"
           >
-            <Mail data-icon="inline-start" className="text-[#FF8559]" />
+            <Mail data-icon="inline-start" className="text-[#F68E61]" />
             <span className="truncate">Inquire Now</span>
           </Button>
         </div>
