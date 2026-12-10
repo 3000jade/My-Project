@@ -34,7 +34,7 @@ import {
 import { FieldGroup, Field, FieldLabel, FieldDescription } from '@/components/ui/field';
 import { profileService } from '@/services/profileService';
 import { agentCredentialsService } from '@/services/agentCredentialsService';
-import cmsService from '@/services/cmsService';
+import { branchService, DEFAULT_BRANCH_FALLBACKS } from '@/services/branchService';
 import { useAuth } from '@/context/AuthContext';
 
 const TRACKED_KEYS = [
@@ -72,14 +72,7 @@ export default function BrokerProfile() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState(null);
   const [focusedSection, setFocusedSection] = useState(null);
-  const [branchOptions, setBranchOptions] = useState([
-    'Marikina (Main)',
-    'Pampanga',
-    'Tarlac',
-    'Batangas',
-    'Bulacan',
-    'Cavite',
-  ]);
+  const [branchOptions, setBranchOptions] = useState(DEFAULT_BRANCH_FALLBACKS);
   const [licenseDocs, setLicenseDocs] = useState([]);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const fileInputRef = React.useRef(null);
@@ -97,14 +90,11 @@ export default function BrokerProfile() {
           .then((docs) => setLicenseDocs(Array.isArray(docs) ? docs : []))
           .catch(() => {});
       }
-      cmsService
-        .getPublicContents('office_branches')
+      branchService
+        .listBranches()
         .then((items) => {
-          const cmsBranches = (Array.isArray(items) ? items : [])
-            .map((item) => item?.payload?.name || item?.title)
-            .filter(Boolean);
-          if (cmsBranches.length > 0) {
-            setBranchOptions(cmsBranches);
+          if (Array.isArray(items) && items.length > 0) {
+            setBranchOptions(items);
           }
         })
         .catch(() => {});
@@ -196,11 +186,16 @@ export default function BrokerProfile() {
 
   const resolvedBranchOptions = useMemo(() => {
     const base = [...branchOptions];
-    if (draft.branch_name && !base.includes(draft.branch_name)) {
-      base.unshift(draft.branch_name);
+    if (draft.branch_name && !base.some((b) => (b.name || b) === draft.branch_name)) {
+      base.unshift({ id: 'custom', name: draft.branch_name, address: draft.branch_address || '' });
     }
     return base;
-  }, [branchOptions, draft.branch_name]);
+  }, [branchOptions, draft.branch_name, draft.branch_address]);
+
+  const selectedBranchObj = useMemo(
+    () => resolvedBranchOptions.find((b) => (b.name || b) === draft.branch_name) || null,
+    [resolvedBranchOptions, draft.branch_name]
+  );
 
   const handleUploadLicense = useCallback(
     async (e) => {
@@ -288,13 +283,21 @@ export default function BrokerProfile() {
             <SelectValue placeholder="Select an office branch" />
           </SelectTrigger>
           <SelectContent>
-            {resolvedBranchOptions.map((branch) => (
-              <SelectItem key={branch} value={branch}>
-                {branch}
-              </SelectItem>
-            ))}
+            {resolvedBranchOptions.map((branch) => {
+              const name = branch.name || branch;
+              return (
+                <SelectItem key={branch.id || name} value={name}>
+                  {name}
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
+        {selectedBranchObj?.address && (
+          <FieldDescription className="text-xs text-on-surface-variant">
+            {selectedBranchObj.address}
+          </FieldDescription>
+        )}
       </Field>
     </div>
   );

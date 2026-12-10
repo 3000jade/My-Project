@@ -2,21 +2,31 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Briefcase,
   Users,
-  Building2,
   ShieldAlert,
   UserPlus,
   Eye,
   Ban,
   Check,
   Trash2,
-  RefreshCw,
   Mail,
   BadgeCheck,
+  Archive,
+  Building2,
+  ArrowLeftRight,
 } from 'lucide-react';
+import useAdminUsersSocket from '@/hooks/useAdminUsersSocket';
 import apiClient from '../../services/apiClient';
+import { branchService } from '@/services/branchService';
+import MoveBranchModal from './MoveBranchModal';
 import { cn } from '@/utils/cn';
 import { Button } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -37,16 +47,6 @@ import {
   TableCell,
 } from '@/components/ui/table';
 import EmptyState from '../dashboard/EmptyState';
-
-function formatCurrency(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return '—';
-  return new Intl.NumberFormat('en-PH', {
-    style: 'currency',
-    currency: 'PHP',
-    maximumFractionDigits: 0,
-  }).format(num);
-}
 
 function getInitials(name, email) {
   const source = (name && name !== 'Unnamed' ? name : email) || 'BR';
@@ -88,11 +88,24 @@ export default function BrokerWorkspaceDirectory({
   isUserSuspended,
   onRoleSelectChange,
   onToggleSuspend,
+  onArchiveUser,
   onDeleteUser,
   onInspectAgent,
   onAddAgentForBroker,
+  onChangeEmail,
+  onTransferWork,
+  refreshTrigger = 0,
 }) {
   const [selectedBrokerId, setSelectedBrokerId] = useState(null);
+  const [branches, setBranches] = useState([]);
+  const [moveBranchTarget, setMoveBranchTarget] = useState(null);
+
+  useEffect(() => {
+    branchService
+      .listBranches()
+      .then((list) => setBranches(Array.isArray(list) ? list : []))
+      .catch(() => {});
+  }, []);
   const [workspaceTab, setWorkspaceTab] = useState('team');
   const [workspaceData, setWorkspaceData] = useState(null);
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
@@ -129,18 +142,24 @@ export default function BrokerWorkspaceDirectory({
     if (selectedBrokerId) {
       fetchWorkspace(selectedBrokerId);
     }
-  }, [selectedBrokerId, fetchWorkspace]);
+  }, [selectedBrokerId, fetchWorkspace, refreshTrigger]);
+
+  useAdminUsersSocket({
+    enabled: Boolean(selectedBrokerId),
+    onUsersChanged: () => {
+      if (selectedBrokerId) {
+        fetchWorkspace(selectedBrokerId);
+      }
+    },
+  });
 
   const selectedBroker =
     workspaceData?.broker || brokers.find((b) => b.id === selectedBrokerId) || null;
   const agents = workspaceData?.agents || [];
-  const listings = workspaceData?.listings || [];
   const metrics = workspaceData?.metrics || {
     totalAgents: agents.length,
     verifiedAgents: 0,
     pendingAgents: 0,
-    totalListings: listings.length,
-    availableListings: 0,
   };
 
   if (loadingBrokers) {
@@ -202,7 +221,7 @@ export default function BrokerWorkspaceDirectory({
             <span>Brokerages ({brokers.length})</span>
           </CardTitle>
           <CardDescription>
-            Select a broker to inspect their separate workspace, team, and listings.
+            Select a broker to manage their agents and account controls.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-3 flex flex-col gap-2 max-h-96 overflow-y-auto">
@@ -217,7 +236,7 @@ export default function BrokerWorkspaceDirectory({
                 variant="ghost"
                 onClick={() => setSelectedBrokerId(broker.id)}
                 className={cn(
-                  'w-full h-auto justify-start text-left rounded-lg border p-3 transition-colors flex items-start gap-3',
+                  'w-full h-auto whitespace-normal justify-start text-left rounded-lg border p-3 transition-colors flex items-start gap-3',
                   isSelected
                     ? 'bg-teal-50/70 border-primary hover:bg-teal-50/90'
                     : 'bg-surface border-outline hover:bg-surface-variant/60'
@@ -225,7 +244,7 @@ export default function BrokerWorkspaceDirectory({
               >
                 <div
                   className={cn(
-                    'size-10 rounded-full flex items-center justify-center text-xs font-semibold shrink-0',
+                    'size-9 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0 mt-0.5',
                     isSelected
                       ? 'bg-primary text-white'
                       : 'bg-surface-variant text-on-surface'
@@ -234,23 +253,27 @@ export default function BrokerWorkspaceDirectory({
                   {getInitials(name, broker.email)}
                 </div>
                 <div className="min-w-0 flex-1 flex flex-col gap-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-on-surface truncate">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <span className="text-sm font-semibold text-on-surface leading-snug truncate">
                       {name}
                     </span>
-                    <span
-                      className={cn(
-                        'size-2 rounded-full shrink-0',
-                        suspended ? 'bg-red-500' : 'bg-emerald-500'
-                      )}
-                      title={suspended ? 'Suspended' : 'Active'}
-                    />
+                    {suspended && (
+                      <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 text-xs shrink-0">
+                        Suspended
+                      </Badge>
+                    )}
                   </div>
-                  <span className="text-xs text-on-surface-variant truncate">
+                  {broker.branch_name && (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-primary leading-snug truncate">
+                      <Building2 className="size-3 shrink-0" />
+                      <span className="truncate">{broker.branch_name}</span>
+                    </span>
+                  )}
+                  <span className="text-xs text-on-surface-variant leading-snug truncate">
                     {broker.email}
                   </span>
                   {broker.prc_license_no && (
-                    <span className="text-xs text-on-surface-variant tabular-nums">
+                    <span className="text-xs font-medium text-slate-500 tabular-nums">
                       PRC #{broker.prc_license_no}
                     </span>
                   )}
@@ -265,7 +288,7 @@ export default function BrokerWorkspaceDirectory({
       <Card className="lg:col-span-8 min-w-0 border-outline bg-surface shadow-xs">
         {selectedBroker && (
           <>
-            <CardHeader className="border-b border-outline pb-4">
+            <CardHeader className="border-b border-outline pb-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="size-12 rounded-xl bg-teal-50 text-primary border border-teal-200 flex items-center justify-center text-sm font-bold shrink-0">
@@ -281,7 +304,13 @@ export default function BrokerWorkspaceDirectory({
                       </CardTitle>
                       {getVerificationBadge(selectedBroker)}
                     </div>
-                    <CardDescription className="flex items-center gap-2 flex-wrap">
+                    <CardDescription className="flex items-center gap-3 flex-wrap">
+                      {selectedBroker.branch_name && (
+                        <span className="inline-flex items-center gap-1 font-medium text-primary">
+                          <Building2 className="size-3.5" />
+                          {selectedBroker.branch_name}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1 truncate">
                         <Mail className="size-3.5" />
                         {selectedBroker.email}
@@ -296,21 +325,21 @@ export default function BrokerWorkspaceDirectory({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   <Button
+                    type="button"
                     variant="outline"
-                    onClick={() => fetchWorkspace(selectedBroker.id)}
-                    disabled={workspaceLoading}
+                    onClick={() => setMoveBranchTarget(selectedBroker)}
+                    className="h-11 gap-2"
                   >
-                    <RefreshCw
-                      data-icon="inline-start"
-                      className={cn(workspaceLoading && 'motion-safe:animate-spin')}
-                    />
-                    Refresh
+                    <Building2 className="size-4 text-primary" aria-hidden="true" />
+                    Move Branch
                   </Button>
                   {onAddAgentForBroker && (
                     <Button
+                      type="button"
                       onClick={() => onAddAgentForBroker(selectedBroker.id)}
+                      className="h-11"
                     >
                       <UserPlus data-icon="inline-start" />
                       Add Agent
@@ -319,47 +348,33 @@ export default function BrokerWorkspaceDirectory({
                 </div>
               </div>
 
-              {/* Compact 3-Stat Strip */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
-                <div className="rounded-lg border border-outline bg-background p-3 flex items-center gap-3">
-                  <div className="size-8 rounded-lg bg-teal-50 text-primary flex items-center justify-center shrink-0">
-                    <Users className="size-4" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-xs text-on-surface-variant">Supervised Agents</span>
-                    <span className="text-base font-bold text-on-surface tabular-nums">
-                      {workspaceLoading ? '—' : metrics.totalAgents}
-                    </span>
-                  </div>
+              {/* Architectural Ledger Metric Strip (inline hairline dividers, no nested boxes) */}
+              <div className="mt-4 pt-4 border-t border-outline flex flex-wrap items-center gap-6">
+                <div className="flex items-center gap-2.5">
+                  <Users className="size-4 text-primary shrink-0" />
+                  <span className="text-xs font-medium text-on-surface-variant">
+                    Supervised Agents
+                  </span>
+                  <span className="text-sm font-bold text-on-surface tabular-nums">
+                    {workspaceLoading ? '—' : metrics.totalAgents}
+                  </span>
                 </div>
-                <div className="rounded-lg border border-outline bg-background p-3 flex items-center gap-3">
-                  <div className="size-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                    <Building2 className="size-4" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-xs text-on-surface-variant">Active Listings</span>
-                    <span className="text-base font-bold text-on-surface tabular-nums">
-                      {workspaceLoading
-                        ? '—'
-                        : `${metrics.availableListings} / ${metrics.totalListings}`}
-                    </span>
-                  </div>
-                </div>
-                <div className="rounded-lg border border-outline bg-background p-3 flex items-center gap-3">
-                  <div className="size-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                    <ShieldAlert className="size-4" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-xs text-on-surface-variant">Pending Agent Reviews</span>
-                    <span className="text-base font-bold text-on-surface tabular-nums">
-                      {workspaceLoading ? '—' : metrics.pendingAgents}
-                    </span>
-                  </div>
+
+                <div className="h-4 w-px bg-outline hidden sm:block" aria-hidden="true" />
+
+                <div className="flex items-center gap-2.5">
+                  <ShieldAlert className="size-4 text-amber-600 shrink-0" />
+                  <span className="text-xs font-medium text-on-surface-variant">
+                    Pending Agent Reviews
+                  </span>
+                  <span className="text-sm font-bold text-on-surface tabular-nums">
+                    {workspaceLoading ? '—' : metrics.pendingAgents}
+                  </span>
                 </div>
               </div>
             </CardHeader>
 
-            <CardContent className="pt-4">
+            <CardContent className="pt-5">
               {workspaceError && (
                 <Alert variant="destructive" className="mb-4">
                   <AlertDescription>{workspaceError}</AlertDescription>
@@ -367,16 +382,12 @@ export default function BrokerWorkspaceDirectory({
               )}
 
               <Tabs value={workspaceTab} onValueChange={setWorkspaceTab} className="flex flex-col gap-4">
-                <TabsList className="h-10 p-1">
-                  <TabsTrigger value="team" className="gap-2 h-8 px-4 text-sm">
+                <TabsList className="w-full sm:w-auto justify-start">
+                  <TabsTrigger value="team" className="gap-2">
                     <Users className="size-4" />
-                    <span>Team ({agents.length})</span>
+                    <span>Agents ({agents.length})</span>
                   </TabsTrigger>
-                  <TabsTrigger value="listings" className="gap-2 h-8 px-4 text-sm">
-                    <Building2 className="size-4" />
-                    <span>Listings ({listings.length})</span>
-                  </TabsTrigger>
-                  <TabsTrigger value="controls" className="gap-2 h-8 px-4 text-sm">
+                  <TabsTrigger value="controls" className="gap-2">
                     <ShieldAlert className="size-4" />
                     <span>Account Controls</span>
                   </TabsTrigger>
@@ -392,7 +403,7 @@ export default function BrokerWorkspaceDirectory({
                     <EmptyState
                       icon="group"
                       title="No agents in this brokerage yet"
-                      description="Assign an existing agent or invite a new agent under this broker."
+                      description="Assign an existing agent or add a new agent under this broker."
                     />
                   ) : (
                     <div className="rounded-lg border border-outline overflow-x-auto">
@@ -423,69 +434,29 @@ export default function BrokerWorkspaceDirectory({
                               </TableCell>
                               <TableCell>{getVerificationBadge(agent)}</TableCell>
                               <TableCell className="text-right">
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => onInspectAgent?.(agent)}
-                                >
-                                  <Eye data-icon="inline-start" />
-                                  Credentials
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  )}
-                </TabsContent>
-
-                <TabsContent value="listings">
-                  {workspaceLoading ? (
-                    <div className="flex flex-col gap-3">
-                      <Skeleton className="h-10 w-full" />
-                      <Skeleton className="h-10 w-full" />
-                    </div>
-                  ) : listings.length === 0 ? (
-                    <EmptyState
-                      icon="domain"
-                      title="No listings under this brokerage"
-                      description="Properties created by this broker or their team will appear here."
-                    />
-                  ) : (
-                    <div className="rounded-lg border border-outline overflow-x-auto">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Property</TableHead>
-                            <TableHead>Type</TableHead>
-                            <TableHead>Price</TableHead>
-                            <TableHead>Status</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {listings.map((property) => (
-                            <TableRow key={property.id}>
-                              <TableCell>
-                                <div className="flex flex-col">
-                                  <span className="font-medium text-on-surface">
-                                    {property.title || 'Untitled Property'}
-                                  </span>
-                                  <span className="text-xs text-on-surface-variant">
-                                    {property.city || 'Location not set'}
-                                  </span>
+                                <div className="inline-flex items-center justify-end gap-2">
+                                  {onChangeEmail && agent.hasSignedIn === false && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => onChangeEmail(agent)}
+                                      data-testid={`admin-change-email-${agent.id}`}
+                                    >
+                                      <Mail data-icon="inline-start" />
+                                      Change Email
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => onInspectAgent?.(agent)}
+                                  >
+                                    <Eye data-icon="inline-start" />
+                                    Credentials
+                                  </Button>
                                 </div>
-                              </TableCell>
-                              <TableCell className="text-sm text-on-surface-variant">
-                                {property.property_type || '—'}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-sm font-medium text-on-surface">
-                                {formatCurrency(property.price)}
-                              </TableCell>
-                              <TableCell>
-                                <Badge variant="outline">
-                                  {property.status || 'Draft'}
-                                </Badge>
                               </TableCell>
                             </TableRow>
                           ))}
@@ -496,75 +467,167 @@ export default function BrokerWorkspaceDirectory({
                 </TabsContent>
 
                 <TabsContent value="controls">
-                  <div className="flex flex-col gap-4 rounded-lg border border-outline bg-background p-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-semibold text-on-surface">
-                          Account Role
-                        </span>
-                        <span className="text-xs text-on-surface-variant">
-                          Change this user&apos;s portal role. Demoting a broker removes brokerage ownership.
-                        </span>
+                  <div className="flex flex-col gap-4">
+                    {/* Role & Access Card */}
+                    <div className="rounded-xl border border-outline bg-surface p-5 flex flex-col gap-4">
+                      <div className="flex flex-col gap-0.5">
+                        <h4 className="text-sm font-semibold text-on-surface">Role &amp; Access</h4>
+                        <p className="text-xs text-on-surface-variant">
+                          Manage this broker&apos;s portal permissions and sign-in availability.
+                        </p>
                       </div>
-                      <NativeSelect
-                        value={selectedBroker.role || 'broker'}
-                        disabled={isSelf || actionLoadingId === selectedBroker.id}
-                        onChange={(e) => onRoleSelectChange(selectedBroker, e.target.value)}
-                      >
-                        <NativeSelectOption value="broker">Broker</NativeSelectOption>
-                        <NativeSelectOption value="agent">Agent</NativeSelectOption>
-                        <NativeSelectOption value="client">Client</NativeSelectOption>
-                        <NativeSelectOption value="admin">Admin</NativeSelectOption>
-                      </NativeSelect>
+
+                      <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-sm font-medium text-on-surface">
+                            Portal Role
+                          </span>
+                          <span className="text-xs text-on-surface-variant">
+                            Demoting a broker removes brokerage ownership.
+                          </span>
+                        </div>
+                        <Select
+                          value={selectedBroker.role || 'broker'}
+                          disabled={isSelf || actionLoadingId === selectedBroker.id}
+                          onValueChange={(nextRole) => onRoleSelectChange(selectedBroker, nextRole)}
+                        >
+                          <SelectTrigger aria-label="Broker portal role" className="h-10 sm:w-44 bg-surface text-sm">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="broker">Broker</SelectItem>
+                            <SelectItem value="agent">Agent</SelectItem>
+                            <SelectItem value="client">Client</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {onChangeEmail && !isSelf && selectedBroker.hasSignedIn === false && (
+                        <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm font-medium text-on-surface">
+                              Change Email Address
+                            </span>
+                            <span className="text-xs text-on-surface-variant">
+                              Available because this broker has not signed in yet.
+                            </span>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={actionLoadingId === selectedBroker.id}
+                            onClick={() => onChangeEmail(selectedBroker)}
+                            data-testid={`admin-change-email-${selectedBroker.id}`}
+                            className="sm:w-36 justify-center"
+                          >
+                            <Mail data-icon="inline-start" />
+                            Change Email
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-sm font-medium text-on-surface">
+                            {brokerSuspended ? 'Reactivate Broker Account' : 'Suspend Broker Account'}
+                          </span>
+                          <span className="text-xs text-on-surface-variant">
+                            {brokerSuspended
+                              ? 'Restore portal access for this broker.'
+                              : 'Temporarily block this broker from signing in.'}
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant={brokerSuspended ? 'outline' : 'secondary'}
+                          disabled={isSelf || actionLoadingId === selectedBroker.id}
+                          onClick={() => onToggleSuspend(selectedBroker, brokerSuspended)}
+                          className="sm:w-36 justify-center"
+                        >
+                          {brokerSuspended ? (
+                            <>
+                              <Check data-icon="inline-start" />
+                              Activate
+                            </>
+                          ) : (
+                            <>
+                              <Ban data-icon="inline-start" />
+                              Suspend
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </div>
 
-                    <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-semibold text-on-surface">
-                          {brokerSuspended ? 'Reactivate Broker Account' : 'Suspend Broker Account'}
-                        </span>
-                        <span className="text-xs text-on-surface-variant">
-                          {brokerSuspended
-                            ? 'Restore portal access for this broker.'
-                            : 'Temporarily block this broker from signing in.'}
-                        </span>
-                      </div>
-                      <Button
-                        variant={brokerSuspended ? 'outline' : 'secondary'}
-                        disabled={isSelf || actionLoadingId === selectedBroker.id}
-                        onClick={() => onToggleSuspend(selectedBroker, brokerSuspended)}
-                      >
-                        {brokerSuspended ? (
-                          <>
-                            <Check data-icon="inline-start" />
-                            Activate
-                          </>
-                        ) : (
-                          <>
-                            <Ban data-icon="inline-start" />
-                            Suspend
-                          </>
-                        )}
-                      </Button>
-                    </div>
+                    {/* Danger Zone Card */}
+                    <div className="rounded-xl border border-red-200 bg-red-50/40 p-5 flex flex-col gap-4">
+                      {onArchiveUser && (
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                          <div className="flex flex-col gap-0.5">
+                            <h4 className="text-sm font-semibold text-on-surface">
+                              Archive Broker Account
+                            </h4>
+                            <p className="text-xs text-on-surface-variant">
+                              Move this broker to the Archived tab and pause sign-in. Reversible anytime.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isSelf || actionLoadingId === selectedBroker.id}
+                            onClick={() => onArchiveUser(selectedBroker)}
+                            className="shrink-0"
+                          >
+                            <Archive data-icon="inline-start" />
+                            Archive
+                          </Button>
+                        </div>
+                      )}
 
-                    <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-sm font-semibold text-red-600">
-                          Delete Broker Account
-                        </span>
-                        <span className="text-xs text-on-surface-variant">
-                          Permanently remove this broker account. This action cannot be undone.
-                        </span>
+                      {onTransferWork && (
+                        <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                          <div className="flex flex-col gap-0.5">
+                            <h4 className="text-sm font-semibold text-on-surface">
+                              Transfer Active Work
+                            </h4>
+                            <p className="text-xs text-on-surface-variant">
+                              Hand off active listings, open inquiries, upcoming viewings, and supervised agents to another active broker.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isSelf || actionLoadingId === selectedBroker.id}
+                            onClick={() => onTransferWork(selectedBroker)}
+                            className="shrink-0"
+                          >
+                            <ArrowLeftRight data-icon="inline-start" />
+                            Transfer Work
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="border-t border-red-200/80 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div className="flex flex-col gap-0.5">
+                          <h4 className="text-sm font-semibold text-red-700">
+                            Danger Zone
+                          </h4>
+                          <p className="text-xs text-red-600/90">
+                            Permanently remove this broker account. This action cannot be undone.
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          disabled={isSelf || actionLoadingId === selectedBroker.id}
+                          onClick={() => onDeleteUser(selectedBroker)}
+                          className="shrink-0"
+                        >
+                          <Trash2 data-icon="inline-start" />
+                          Delete Account
+                        </Button>
                       </div>
-                      <Button
-                        variant="destructive"
-                        disabled={isSelf || actionLoadingId === selectedBroker.id}
-                        onClick={() => onDeleteUser(selectedBroker)}
-                      >
-                        <Trash2 data-icon="inline-start" />
-                        Delete Account
-                      </Button>
                     </div>
                   </div>
                 </TabsContent>
@@ -573,6 +636,19 @@ export default function BrokerWorkspaceDirectory({
           </>
         )}
       </Card>
+
+      <MoveBranchModal
+        isOpen={Boolean(moveBranchTarget)}
+        user={moveBranchTarget}
+        branches={branches}
+        onClose={() => setMoveBranchTarget(null)}
+        onMoved={() => {
+          setMoveBranchTarget(null);
+          if (selectedBroker?.id) {
+            fetchWorkspace(selectedBroker.id);
+          }
+        }}
+      />
     </div>
   );
 }
