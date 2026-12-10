@@ -4,8 +4,12 @@ import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import { config } from '../config';
 import { SessionService } from '../services/session.service';
 import { AuditService } from '../services/audit.service';
+import { BranchService } from '../services/branch.service';
+import { createWelcomeCredentialToken } from '../utils/credentialToken.utils';
+import { broadcastAdminUsersChanged } from '../services/adminUsersWs.service';
 import { GmailService } from '../services/gmail.service';
 import { AccountDeletionService, AccountDeletionError } from '../services/accountDeletion.service';
+import { RoleChangeSafetyService, RoleChangeSafetyError, type UserRole } from '../services/roleChangeSafety.service';
 import { AuthenticatedRequest, invalidateAuthCache } from '../middleware/auth.middleware';
 import type { ApiResponse } from '../types/api';
 
@@ -28,6 +32,57 @@ function generateTemporaryPassword(): string {
   return combined.join('');
 }
 
+const OPTIONAL_PROFILE_COLUMNS = new Set([
+  'branch_name',
+  'first_name',
+  'second_name',
+  'middle_name',
+  'last_name',
+]);
+
+export async function upsertProfileWithSchemaFallback(
+  client: any,
+  payload: Record<string, any>
+): Promise<{ error: any }> {
+  const workingPayload = { ...payload };
+  for (let attempt = 0; attempt <= OPTIONAL_PROFILE_COLUMNS.size; attempt += 1) {
+    const { error } = await client.from('profiles').upsert(workingPayload);
+    if (!error) return { error: null };
+
+    const msg = String(error.message || '');
+    const match = msg.match(/Could not find the '([^']+)' column/i);
+    const missingCol = match?.[1];
+    if (missingCol && OPTIONAL_PROFILE_COLUMNS.has(missingCol) && missingCol in workingPayload) {
+      delete workingPayload[missingCol];
+      continue;
+    }
+
+    return { error };
+  }
+  return { error: new Error('Failed to save user profile after schema fallback retries.') };
+}
+
+export async function getAuthSignInMap(): Promise<Map<string, boolean>> {
+  const map = new Map<string, boolean>();
+  if (!isSupabaseConfigured) return map;
+  try {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    if (!error && Array.isArray(data?.users)) {
+      for (const u of data.users) {
+        if (u?.id) {
+          map.set(u.id, Boolean(u.last_sign_in_at));
+        }
+      }
+    }
+  } catch {
+    // Non-blocking fallback: default to false if Auth listUsers is unavailable
+  }
+  return map;
+}
+
 export class AdminController {
   /**
    * POST /api/admin/users
@@ -37,26 +92,41 @@ export class AdminController {
     try {
       const {
         fullName,
+        firstName,
+        secondName,
+        middleName,
+        lastName,
         email,
         phone,
         role,
         supervising_broker_id,
         temporaryPassword: customPassword,
         prc_license_no,
+        branch_name,
+        verification_status: requestedVerificationStatus,
         can_create_listings = false,
         permission_grants,
       } = req.body || {};
 
+      const cleanFirstName = String(firstName || '').trim() || null;
+      const cleanSecondName = String(secondName || '').trim() || null;
+      const cleanMiddleName = String(middleName || '').trim() || null;
+      const cleanLastName = String(lastName || '').trim() || null;
+      const composedFromParts = [cleanFirstName, cleanSecondName, cleanMiddleName, cleanLastName]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
+
       const cleanEmail = String(email || '').trim().toLowerCase();
-      const cleanName = String(fullName || '').trim();
+      const cleanName = composedFromParts || String(fullName || '').trim();
       const cleanPhone = String(phone || '').trim();
-      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent' | 'client' | 'sales_admin';
+      const cleanRole = String(role || '').trim().toLowerCase() as 'broker' | 'agent' | 'client' | 'sales_admin' | 'admin';
       const cleanSupervisingBrokerId = String(supervising_broker_id || '').trim() || null;
 
-      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent', 'client', 'sales_admin'].includes(cleanRole)) {
+      if (!cleanName || !cleanEmail || !cleanPhone || !['broker', 'agent', 'client', 'sales_admin', 'admin'].includes(cleanRole)) {
         res.status(400).json({
           success: false,
-          error: 'Full name, valid email, phone, and role (broker, agent, client, or sales_admin) are required.',
+          error: 'Full name, valid email, phone, and role (broker, agent, client, sales_admin, or admin) are required.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -74,7 +144,14 @@ export class AdminController {
       const temporaryPassword =
         typeof customPassword === 'string' && customPassword.trim() ? customPassword.trim() : generateTemporaryPassword();
       const nowIso = new Date().toISOString();
-      const verificationStatus = cleanRole === 'agent' ? 'PENDING' : 'VERIFIED';
+      const requestedStatusUpper = String(requestedVerificationStatus || '').trim().toUpperCase();
+      const verificationStatus =
+        (cleanRole === 'agent' || cleanRole === 'broker') &&
+          (requestedStatusUpper === 'VERIFIED' || requestedStatusUpper === 'PENDING')
+          ? requestedStatusUpper
+          : cleanRole === 'agent'
+            ? 'PENDING'
+            : 'VERIFIED';
       const canCreateListings =
         cleanRole === 'agent' && Boolean(can_create_listings || permission_grants?.create_listings);
       const canEditListings =
@@ -87,6 +164,10 @@ export class AdminController {
       const cleanPrc =
         cleanRole === 'broker' || cleanRole === 'agent'
           ? String(prc_license_no || '').trim() || null
+          : null;
+      const cleanBranchName =
+        cleanRole === 'broker'
+          ? String(branch_name || '').trim() || null
           : null;
 
       let userId = `usr-${cleanRole}-${Date.now()}`;
@@ -131,6 +212,11 @@ export class AdminController {
           email_confirm: true,
           user_metadata: {
             full_name: cleanName,
+            first_name: cleanFirstName,
+            second_name: cleanSecondName,
+            middle_name: cleanMiddleName,
+            last_name: cleanLastName,
+            branch_name: cleanBranchName,
             role: cleanRole,
           },
         });
@@ -152,10 +238,15 @@ export class AdminController {
           id: userId,
           email: cleanEmail,
           full_name: cleanName,
+          first_name: cleanFirstName,
+          second_name: cleanSecondName,
+          middle_name: cleanMiddleName,
+          last_name: cleanLastName,
           phone: cleanPhone,
           role: cleanRole,
           verification_status: verificationStatus,
           prc_license_no: cleanPrc,
+          branch_name: cleanBranchName,
           updated_at: nowIso,
         };
 
@@ -169,9 +260,10 @@ export class AdminController {
           profilePayload.routing_availability = 'paused';
         }
 
-        const { error: profileError } = await supabaseAdmin
-          .from('profiles')
-          .upsert(profilePayload);
+        const { error: profileError } = await upsertProfileWithSchemaFallback(
+          supabaseAdmin,
+          profilePayload
+        );
 
         if (profileError) {
           // Roll back auth user so no orphan account remains
@@ -223,7 +315,14 @@ export class AdminController {
       }
 
       const origin = Array.isArray(config.clientOrigin) ? config.clientOrigin[0] : config.clientOrigin;
-      const loginUrl = `${origin}/login`;
+      const loginUrl = `${origin}/login?email=${encodeURIComponent(cleanEmail)}`;
+      const welcomeToken = createWelcomeCredentialToken({
+        email: cleanEmail,
+        fullName: cleanName,
+        role: cleanRole,
+        temporaryPassword,
+      });
+      const credentialsUrl = `${origin}/welcome-credentials?token=${encodeURIComponent(welcomeToken)}`;
       let emailSent = false;
       try {
         const emailResult = await GmailService.sendAdminCreatedAccountEmail({
@@ -232,6 +331,7 @@ export class AdminController {
           role: cleanRole,
           temporaryPassword,
           loginUrl,
+          credentialsUrl,
         });
         emailSent = Boolean(emailResult?.success);
       } catch {
@@ -259,10 +359,15 @@ export class AdminController {
         email: cleanEmail,
         full_name: cleanName,
         fullName: cleanName,
+        first_name: cleanFirstName,
+        second_name: cleanSecondName,
+        middle_name: cleanMiddleName,
+        last_name: cleanLastName,
         phone: cleanPhone,
         role: cleanRole,
         supervising_broker_id: cleanRole === 'agent' ? cleanSupervisingBrokerId : null,
         prc_license_no: cleanPrc,
+        branch_name: cleanBranchName,
         verification_status: verificationStatus,
         status: 'active',
         created_at: nowIso,
@@ -280,6 +385,7 @@ export class AdminController {
           : `${cleanRole.charAt(0).toUpperCase() + cleanRole.slice(1)} account created. Copy the temporary password to share manually.`,
         timestamp: new Date().toISOString(),
       });
+      broadcastAdminUsersChanged({ action: 'user_created', userId, role: cleanRole });
     } catch (err: any) {
       res.status(500).json({
         success: false,
@@ -416,16 +522,25 @@ export class AdminController {
         }
 
         if (roleFilter && roleFilter !== 'all') {
-          mockUsers = mockUsers.filter((u) => u.role === roleFilter);
+          if (roleFilter === 'admin') {
+            mockUsers = mockUsers.filter((u) => u.role === 'admin' || u.role === 'sales_admin');
+          } else {
+            mockUsers = mockUsers.filter((u) => u.role === roleFilter);
+          }
         }
 
-        if (statusFilter && statusFilter !== 'all') {
-          mockUsers = mockUsers.filter((u) => {
-            if (statusFilter === 'suspended') return u.status === 'suspended' || u.verification_status === 'SUSPENDED';
-            if (statusFilter === 'active') return (u.status === 'active' || !u.status) && u.verification_status !== 'SUSPENDED';
-            if (statusFilter === 'pending') return u.verification_status === 'PENDING' || !u.prc_license_no;
-            return true;
-          });
+        if (statusFilter === 'archived') {
+          mockUsers = mockUsers.filter((u) => u.verification_status === 'ARCHIVED');
+        } else {
+          mockUsers = mockUsers.filter((u) => u.verification_status !== 'ARCHIVED');
+          if (statusFilter && statusFilter !== 'all') {
+            mockUsers = mockUsers.filter((u) => {
+              if (statusFilter === 'suspended') return u.status === 'suspended' || u.verification_status === 'SUSPENDED';
+              if (statusFilter === 'active') return (u.status === 'active' || !u.status) && u.verification_status !== 'SUSPENDED';
+              if (statusFilter === 'pending') return u.verification_status === 'PENDING' || !u.prc_license_no;
+              return true;
+            });
+          }
         }
 
         const total = mockUsers.length;
@@ -456,25 +571,37 @@ export class AdminController {
       }
 
       if (roleFilter && roleFilter !== 'all') {
-        query = query.eq('role', roleFilter);
+        if (roleFilter === 'admin') {
+          query = query.in('role', ['admin', 'sales_admin']);
+        } else {
+          query = query.eq('role', roleFilter);
+        }
       }
 
-      if (statusFilter && statusFilter !== 'all') {
-        if (statusFilter === 'suspended') {
-          query = query.eq('verification_status', 'SUSPENDED');
-        } else if (statusFilter === 'active') {
-          query = query.neq('verification_status', 'SUSPENDED');
-        } else if (statusFilter === 'pending') {
-          query = query.or('verification_status.eq.PENDING,prc_license_no.is.null');
+      if (statusFilter === 'archived') {
+        query = query.eq('verification_status', 'ARCHIVED');
+      } else {
+        query = query.neq('verification_status', 'ARCHIVED');
+        if (statusFilter && statusFilter !== 'all') {
+          if (statusFilter === 'suspended') {
+            query = query.eq('verification_status', 'SUSPENDED');
+          } else if (statusFilter === 'active') {
+            query = query.neq('verification_status', 'SUSPENDED');
+          } else if (statusFilter === 'pending') {
+            query = query.or('verification_status.eq.PENDING,prc_license_no.is.null');
+          }
         }
       }
 
       const from = (page - 1) * limit;
       const to = from + limit - 1;
 
-      const { data, error, count } = await query
-        .order('created_at', { ascending: false })
-        .range(from, to);
+      const [queryResult, signInMap] = await Promise.all([
+        query.order('created_at', { ascending: false }).range(from, to),
+        getAuthSignInMap(),
+      ]);
+
+      const { data, error, count } = queryResult;
 
       if (error) {
         throw new Error(error.message);
@@ -484,6 +611,7 @@ export class AdminController {
         ...u,
         fullName: u.full_name || u.fullName || 'Unnamed',
         status: u.verification_status === 'SUSPENDED' ? 'suspended' : 'active',
+        hasSignedIn: signInMap.get(u.id) ?? false,
       }));
 
       const total = count || 0;
@@ -513,17 +641,52 @@ export class AdminController {
    * PATCH /api/admin/users/:id/role
    * Modify user role
    */
+  /**
+   * GET /api/admin/users/:id/role-change-preview
+   * Inspect unfinished work and eligibility requirements before changing a user's role
+   */
+  public static async previewUserRoleChange(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const targetRole = String(req.query?.targetRole || '').trim() as UserRole;
+      const validRoles: UserRole[] = ['client', 'agent', 'broker', 'sales_admin', 'admin'];
+
+      if (!id || !validRoles.includes(targetRole)) {
+        res.status(400).json({
+          success: false,
+          error: `Invalid targetRole specified. Must be one of: ${validRoles.join(', ')}`,
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const preview = await RoleChangeSafetyService.previewRoleChange(id, targetRole);
+      res.status(200).json({
+        success: true,
+        data: preview,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      const status = err instanceof RoleChangeSafetyError ? err.statusCode : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Failed to load role-change preview.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
   public static async updateUserRole(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
       const rawId = req.params.id;
       const id = Array.isArray(rawId) ? rawId[0] : rawId;
-      const { role } = req.body;
-      const validRoles = ['client', 'agent', 'broker', 'sales_admin', 'admin'];
+      const { role, reason, transferTargetUserId, supervisingBrokerId } = req.body || {};
 
-      if (!id || !role || !validRoles.includes(role)) {
+      if (!id) {
         res.status(400).json({
           success: false,
-          error: `Invalid role specified. Must be one of: ${validRoles.join(', ')}`,
+          error: 'User ID is required.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -539,40 +702,105 @@ export class AdminController {
         return;
       }
 
-      if (isSupabaseConfigured) {
-        const { error } = await supabaseAdmin
-          .from('profiles')
-          .update({ role, updated_at: new Date().toISOString() })
-          .eq('id', id);
-
-        if (error) {
-          throw new Error(error.message);
-        }
-      }
-
-      invalidateAuthCache(id);
-
-      void AuditService.recordEvent({
-        eventType: 'admin.user_role_updated',
+      const result = await RoleChangeSafetyService.executeSafeRoleChange({
         actorId: req.user?.id || 'admin',
-        actorType: 'human',
-        targetType: 'user_profile',
-        targetId: id,
-        outcome: 'success',
-        reason: 'Administrative role assignment',
-        newValues: { role },
+        targetUserId: id,
+        targetRole: role as UserRole,
+        reason: String(reason || '').trim(),
+        transferTargetUserId,
+        supervisingBrokerId,
       });
 
       res.status(200).json({
         success: true,
-        data: { id, role },
-        message: `User role successfully updated to '${role}'.`,
+        data: result,
+        message: `User role successfully updated to '${result.role}'.`,
+        timestamp: new Date().toISOString(),
+      });
+      broadcastAdminUsersChanged({ action: 'user_role_updated', userId: id, role: result.role });
+    } catch (err: any) {
+      const status = err instanceof RoleChangeSafetyError ? err.statusCode : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Failed to update user role.',
+        ...(err instanceof RoleChangeSafetyError && err.details ? { data: err.details } : {}),
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * GET /api/admin/users/:id/transfer-preview
+   * Preview active work owned by an Agent or Broker for standalone transfer
+   */
+  public static async previewUserWorkTransfer(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      if (!id) {
+        res.status(400).json({
+          success: false,
+          error: 'User ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const preview = await RoleChangeSafetyService.previewWorkTransfer(id);
+      res.status(200).json({
+        success: true,
+        data: preview,
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {
-      res.status(500).json({
+      const status = err instanceof RoleChangeSafetyError ? err.statusCode : 500;
+      res.status(status).json({
         success: false,
-        error: err.message || 'Failed to update user role.',
+        error: err.message || 'Failed to load active work transfer preview.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * POST /api/admin/users/:id/transfer-work
+   * Standalone transfer of an Agent's or Broker's active work to another active Broker/Agent
+   */
+  public static async transferUserWork(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const { transferTargetUserId, supervisingBrokerId, reason } = req.body || {};
+
+      if (!id) {
+        res.status(400).json({
+          success: false,
+          error: 'User ID is required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const result = await RoleChangeSafetyService.executeWorkTransfer({
+        actorId: req.user?.id || 'admin',
+        sourceUserId: id,
+        transferTargetUserId: String(transferTargetUserId || ''),
+        supervisingBrokerId: String(supervisingBrokerId || ''),
+        reason: String(reason || '').trim(),
+      });
+
+      res.status(200).json({
+        success: true,
+        data: result,
+        message: `Successfully transferred ${result.transferredSummary.totalTransferred} active item(s).`,
+        timestamp: new Date().toISOString(),
+      });
+      broadcastAdminUsersChanged({ action: 'user_work_transferred', userId: id });
+    } catch (err: any) {
+      const status = err instanceof RoleChangeSafetyError ? err.statusCode : 500;
+      res.status(status).json({
+        success: false,
+        error: err.message || 'Failed to transfer active work.',
         timestamp: new Date().toISOString(),
       });
     }
@@ -705,10 +933,198 @@ export class AdminController {
         message: 'Sales Admin credentials updated successfully.',
         timestamp: nowIso,
       });
+      broadcastAdminUsersChanged({ action: 'sales_admin_updated', userId: id, role: 'sales_admin' });
     } catch (err: any) {
       res.status(500).json({
         success: false,
         error: err.message || 'Failed to update Sales Admin credentials.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PATCH /api/admin/users/:id/email
+   * Change email address for an individual account that has never signed in yet
+   */
+  public static async updateInactiveUserEmail(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const rawId = req.params.id;
+      const id = Array.isArray(rawId) ? rawId[0] : rawId;
+      const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+      const resendWelcomeEmail = req.body?.resendWelcomeEmail !== false;
+
+      if (!id || !cleanEmail) {
+        res.status(400).json({
+          success: false,
+          error: 'User ID and a valid email address are required.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      if (req.user && req.user.id === id) {
+        res.status(403).json({
+          success: false,
+          error: 'You cannot change your own email address from User Management.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      let previousEmail = '';
+      let targetName = '';
+      let targetRole = 'agent';
+      const nowIso = new Date().toISOString();
+
+      if (isSupabaseConfigured) {
+        const { data: target, error: targetErr } = await supabaseAdmin
+          .from('profiles')
+          .select('id, email, full_name, role')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (targetErr) throw new Error(targetErr.message);
+        if (!target) {
+          res.status(404).json({
+            success: false,
+            error: 'User not found.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        previousEmail = String(target.email || '').trim().toLowerCase();
+        targetName = target.full_name || cleanEmail;
+        targetRole = target.role || 'agent';
+
+        if (cleanEmail === previousEmail) {
+          res.status(400).json({
+            success: false,
+            error: 'New email must be different from the current email address.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        const { data: authData, error: authGetErr } = await supabaseAdmin.auth.admin.getUserById(id);
+        if (authGetErr) throw new Error(authGetErr.message);
+        if (authData?.user?.last_sign_in_at) {
+          res.status(409).json({
+            success: false,
+            error: 'This account has already signed in and is active. Email changes are only allowed before first sign-in.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        const { data: dup } = await supabaseAdmin
+          .from('profiles')
+          .select('id')
+          .eq('email', cleanEmail)
+          .neq('id', id)
+          .maybeSingle();
+
+        if (dup) {
+          res.status(409).json({
+            success: false,
+            error: 'Another account is already using that email address.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+      }
+
+      const temporaryPassword = resendWelcomeEmail ? generateTemporaryPassword() : undefined;
+
+      if (isSupabaseConfigured) {
+        const authPayload: Record<string, any> = {
+          email: cleanEmail,
+          email_confirm: true,
+        };
+        if (temporaryPassword) {
+          authPayload.password = temporaryPassword;
+        }
+
+        const { error: authUpdateErr } = await supabaseAdmin.auth.admin.updateUserById(id, authPayload);
+        if (authUpdateErr) {
+          const msg = authUpdateErr.message || 'Failed to update authentication email.';
+          const status = msg.toLowerCase().includes('already') ? 409 : 500;
+          res.status(status).json({
+            success: false,
+            error: status === 409 ? 'Another account is already using that email address.' : msg,
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        const { error: profErr } = await supabaseAdmin
+          .from('profiles')
+          .update({ email: cleanEmail, updated_at: nowIso })
+          .eq('id', id);
+
+        if (profErr) throw new Error(profErr.message);
+      }
+
+      invalidateAuthCache(id);
+
+      let emailSent = false;
+      if (resendWelcomeEmail && temporaryPassword) {
+        const origin = Array.isArray(config.clientOrigin) ? config.clientOrigin[0] : config.clientOrigin;
+        const loginUrl = `${origin}/login?email=${encodeURIComponent(cleanEmail)}`;
+        const welcomeToken = createWelcomeCredentialToken({
+          email: cleanEmail,
+          fullName: targetName,
+          role: targetRole,
+          temporaryPassword,
+        });
+        const credentialsUrl = `${origin}/welcome-credentials?token=${encodeURIComponent(welcomeToken)}`;
+        try {
+          const emailResult = await GmailService.sendAdminCreatedAccountEmail({
+            to: cleanEmail,
+            fullName: targetName,
+            role: targetRole,
+            temporaryPassword,
+            loginUrl,
+            credentialsUrl,
+          });
+          emailSent = Boolean(emailResult?.success);
+        } catch {
+          emailSent = false;
+        }
+      }
+
+      void AuditService.recordEvent({
+        eventType: 'admin.user_email_updated',
+        actorId: req.user?.id || 'admin',
+        actorType: 'human',
+        targetType: 'user_profile',
+        targetId: id,
+        outcome: 'success',
+        reason: 'Updated email for inactive account before first sign-in',
+        previousValues: { email: previousEmail },
+        newValues: { email: cleanEmail, resendWelcomeEmail, emailSent },
+      });
+
+      res.status(200).json({
+        success: true,
+        data: {
+          id,
+          email: cleanEmail,
+          previousEmail,
+          emailSent,
+          ...(temporaryPassword ? { temporaryPassword } : {}),
+        },
+        message: emailSent
+          ? `Email updated to ${cleanEmail} and welcome email sent.`
+          : `Email updated to ${cleanEmail}.`,
+        timestamp: nowIso,
+      });
+      broadcastAdminUsersChanged({ action: 'user_email_updated', userId: id, role: targetRole });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to update account email.',
         timestamp: new Date().toISOString(),
       });
     }
@@ -726,10 +1142,10 @@ export class AdminController {
       const status = rawStatus === 'ACTIVE' ? 'VERIFIED' : rawStatus;
       const { reason } = req.body;
 
-      if (!status || !['VERIFIED', 'SUSPENDED', 'PENDING'].includes(status)) {
+      if (!status || !['VERIFIED', 'SUSPENDED', 'PENDING', 'ARCHIVED'].includes(status)) {
         res.status(400).json({
           success: false,
-          error: 'Status must be one of: VERIFIED, SUSPENDED, PENDING.',
+          error: 'Status must be one of: VERIFIED, SUSPENDED, PENDING, or ARCHIVED.',
           timestamp: new Date().toISOString(),
         });
         return;
@@ -749,13 +1165,13 @@ export class AdminController {
       if (req.user && req.user.id === id) {
         res.status(403).json({
           success: false,
-          error: 'Self-modification forbidden: Administrators cannot modify their own suspension status.',
+          error: 'Self-modification forbidden: Administrators cannot modify their own account status.',
           timestamp: new Date().toISOString(),
         });
         return;
       }
 
-      if (status === 'SUSPENDED') {
+      if (status === 'SUSPENDED' || status === 'ARCHIVED') {
         await SessionService.disableUserAccountAsync(id, 'account_disabled');
       } else if (status === 'VERIFIED') {
         await SessionService.enableUserAccountAsync(id);
@@ -767,7 +1183,12 @@ export class AdminController {
           .from('profiles')
           .update({
             verification_status: status,
-            suspension_reason: status === 'SUSPENDED' ? reason || 'Administrative suspension' : null,
+            suspension_reason:
+              status === 'SUSPENDED'
+                ? reason || 'Administrative suspension'
+                : status === 'ARCHIVED'
+                  ? reason || 'Archived by administrator'
+                  : null,
             updated_at: new Date().toISOString(),
           })
           .eq('id', id);
@@ -778,7 +1199,12 @@ export class AdminController {
       }
 
       void AuditService.recordEvent({
-        eventType: status === 'SUSPENDED' ? 'admin.account_suspended' : 'admin.account_activated',
+        eventType:
+          status === 'SUSPENDED'
+            ? 'admin.account_suspended'
+            : status === 'ARCHIVED'
+              ? 'admin.account_archived'
+              : 'admin.account_activated',
         actorId: req.user?.id || 'admin',
         actorType: 'human',
         targetType: 'user_profile',
@@ -794,6 +1220,7 @@ export class AdminController {
         message: `Account status successfully updated to '${status}'.`,
         timestamp: new Date().toISOString(),
       });
+      broadcastAdminUsersChanged({ action: 'user_status_updated', userId: id });
     } catch (err: any) {
       res.status(500).json({
         success: false,
@@ -1227,6 +1654,7 @@ export class AdminController {
         message: 'User account permanently deleted.',
         timestamp: new Date().toISOString(),
       });
+      broadcastAdminUsersChanged({ action: 'user_deleted', userId: id });
     } catch (err: any) {
       const statusCode = err instanceof AccountDeletionError ? err.statusCode : 500;
       res.status(statusCode).json({
@@ -1338,7 +1766,7 @@ export class AdminController {
         return;
       }
 
-      const [agentsResult, listingsResult] = await Promise.all([
+      const [agentsResult, listingsResult, signInMap] = await Promise.all([
         supabaseAdmin
           .from('profiles')
           .select('*')
@@ -1351,6 +1779,7 @@ export class AdminController {
           .eq('broker_id', id)
           .order('created_at', { ascending: false })
           .limit(100),
+        getAuthSignInMap(),
       ]);
 
       if (agentsResult.error) {
@@ -1360,6 +1789,7 @@ export class AdminController {
       const agents = (agentsResult.data || []).map((a: any) => ({
         ...a,
         fullName: a.full_name || a.fullName || 'Unnamed',
+        hasSignedIn: signInMap.get(a.id) ?? false,
       }));
 
       const listings = listingsResult.error ? [] : (listingsResult.data || []);
@@ -1381,6 +1811,7 @@ export class AdminController {
           broker: {
             ...brokerRow,
             fullName: brokerRow.full_name || brokerRow.fullName || 'Unnamed',
+            hasSignedIn: signInMap.get(brokerRow.id) ?? false,
           },
           agents,
           listings,
@@ -1399,6 +1830,112 @@ export class AdminController {
       res.status(500).json({
         success: false,
         error: err.message || 'Failed to load broker workspace.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * PATCH /api/admin/users/:id/branch
+   * Reassign a broker or agent to an official office branch (reason-gated, optional cascade to supervised agents)
+   */
+  public static async updateUserBranch(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const { branchId, reason, moveSupervisedAgents = false } = req.body;
+
+      const branch = await BranchService.getBranchById(branchId);
+      if (!branch) {
+        res.status(404).json({
+          success: false,
+          error: 'Target branch not found.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      let movedAgentCount = 0;
+      let previousBranchName = '';
+
+      if (isSupabaseConfigured) {
+        const { data: target, error: targetErr } = await supabaseAdmin
+          .from('profiles')
+          .select('id, role, branch_name, branch_id, full_name, email')
+          .eq('id', id)
+          .maybeSingle();
+
+        if (targetErr) throw new Error(targetErr.message);
+        if (!target) {
+          res.status(404).json({
+            success: false,
+            error: 'User not found.',
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+
+        previousBranchName = target.branch_name || '';
+
+        const { error: updateErr } = await supabaseAdmin
+          .from('profiles')
+          .update({
+            branch_id: branch.id,
+            branch_name: branch.name,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id);
+
+        if (updateErr) throw new Error(updateErr.message);
+
+        if (moveSupervisedAgents && target.role === 'broker') {
+          const { data: movedAgents, error: cascadeErr } = await supabaseAdmin
+            .from('profiles')
+            .update({
+              branch_id: branch.id,
+              branch_name: branch.name,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('supervising_broker_id', id)
+            .eq('role', 'agent')
+            .select('id');
+
+          if (cascadeErr) throw new Error(cascadeErr.message);
+          movedAgentCount = Array.isArray(movedAgents) ? movedAgents.length : 0;
+        }
+      }
+
+      await AuditService.recordEvent({
+        eventType: 'admin.user_branch_updated',
+        actorId: req.user?.id,
+        actorRole: req.user?.role,
+        actorType: 'user',
+        targetType: 'user',
+        targetId: id,
+        outcome: 'success',
+        reason,
+        previousValues: { branch_name: previousBranchName },
+        newValues: {
+          branch_id: branch.id,
+          branch_name: branch.name,
+          moveSupervisedAgents,
+          movedAgentCount,
+        },
+      }).catch(() => {});
+
+      res.status(200).json({
+        success: true,
+        data: {
+          userId: id,
+          branch,
+          movedAgentCount,
+        },
+        message: `Moved to ${branch.name}${movedAgentCount > 0 ? ` along with ${movedAgentCount} supervised agent(s)` : ''}.`,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to move user branch.',
         timestamp: new Date().toISOString(),
       });
     }

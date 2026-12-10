@@ -1,5 +1,6 @@
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import logger from '../utils/logger';
+import { BranchService } from './branch.service';
 import type { UpdateProfileInput } from '../schemas/profile.schema';
 
 export interface UserProfileData {
@@ -21,6 +22,7 @@ export interface UserProfileData {
   dhsud_validity: string;
   firm_name: string;
   branch_name?: string;
+  branch_address?: string;
   date_of_birth?: string | null;
   gender?: string | null;
   emergency_contact_name?: string | null;
@@ -145,6 +147,7 @@ export class ProfileService {
             dhsud_validity: data.dhsud_validity ?? '',
             firm_name: data.firm_name ?? '',
             branch_name: data.branch_name ?? '',
+            branch_address: await BranchService.getBranchAddressByName(data.branch_name),
             date_of_birth: data.date_of_birth ?? null,
             gender: data.gender ?? null,
             emergency_contact_name: data.emergency_contact_name ?? null,
