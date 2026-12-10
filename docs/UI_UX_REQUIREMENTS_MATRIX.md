@@ -23,9 +23,9 @@ Click any section or module below to expand or collapse its UI/UX requirements t
 | 9 | Module 9: Sales Pipeline & Commissions | 3 | 3 Verified (Automated) |
 | 10 | Module 10: Sales Admin Portal & Reservation Review | 3 | 3 Verified (Automated) |
 | 11 | Module 11: Dashboards, Notifications & Audit Trail | 4 | 3 Verified (Automated) · 1 Partial |
-| 12 | Module 12: User, Role & Session Management | 4 | 4 Verified (Automated) |
+| 12 | Module 12: User, Role & Session Management | 5 | 5 Verified (Automated) |
 | 13 | Module 13: Central Data Management, Media Storage & Health | 3 | 3 Verified (Automated) |
-| | **Total** | **57** | **5 Browser E2E · 41 Automated · 8 Partial · 3 Not Implemented** |
+| | **Total** | **58** | **5 Browser E2E · 42 Automated · 8 Partial · 3 Not Implemented** |
 
 ---
 
@@ -210,6 +210,7 @@ Click any section or module below to expand or collapse its UI/UX requirements t
 | `UX-12.2` | Interaction, Feedback & Error Prevention | Guided Role-Change Modal | Load pre-flight unfinished-work counts with a shimmer `Skeleton`, require picking a handoff target when open items exist or a Supervising Broker when promoting to Agent, require a 5+ character reason, and clearly warn that active sessions will be signed out. | Test demotion with open work & promotion to Agent | Verified (Automated) |
 | `UX-12.3` | Interaction, Feedback & Error Prevention | Suspend, Archive, Delete & Email Correction | Require a confirmation modal with written reason for Suspend/Delete, visibly disable self-modification controls to prevent Super Admin self-lockout, and clearly confirm welcome-email resend on inactive email edits. | Inspect own Admin row & test confirmation modals | Verified (Automated) |
 | `UX-12.4` | UI State Coverage | Active Sessions & Live Updates | Show device/browser context and current-session protection badges in `AdminSessionManagementPanel`, require confirmation before system-wide sign-out, and reflect live WebSocket changes smoothly without jarring page jumps. | Test single/user/system-wide session revoke | Verified (Automated) |
+| `UX-12.5` | Interaction, Feedback & Error Prevention | Branch Management & Move Branch Modal | Render all 4 states (`Skeleton`, `Empty`, `Alert` with `Retry`, and table) on `/admin/branches`, gate branch deletion behind `AlertDialog`, require target branch + 5+ character reason in `MoveBranchModal`, disable async buttons with spinners, and display branch name + office address clearly on client advisor cards. | Run `AdminBranchesPage`, `MoveBranchModal`, and `PropertyAgentCard` tests | Verified (Automated) |
 
 </details>
 

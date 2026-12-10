@@ -1908,7 +1908,7 @@ export class AdminController {
         eventType: 'admin.user_branch_updated',
         actorId: req.user?.id,
         actorRole: req.user?.role,
-        actorType: 'user',
+        actorType: 'human',
         targetType: 'user',
         targetId: id,
         outcome: 'success',
