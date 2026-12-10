@@ -27,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import PropertyCard from '@/components/ui/cards/PropertyCard';
 import { formatPesoShort, getPropertyThumbnail } from '@/utils/appointmentHelpers';
 
 const AVAILABILITY_META = {
@@ -134,6 +133,7 @@ export function PropertyPickerModal({
   onOpenChange,
   properties = [],
   selectedPropertyId = '',
+  allowNone = false,
   onSelect,
 }) {
   const [query, setQuery] = useState('');
@@ -142,26 +142,32 @@ export function PropertyPickerModal({
     const q = query.trim().toLowerCase();
     if (!q) return properties;
     return properties.filter((p) =>
-      `${p.title} ${p.location} ${p.property_type || ''}`.toLowerCase().includes(q)
+      `${p.title || ''} ${p.location || ''} ${p.city || ''} ${p.property_type || p.propertyType || ''}`
+        .toLowerCase()
+        .includes(q)
     );
   }, [properties, query]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-11/12 max-w-7xl max-h-svh overflow-y-auto p-6 sm:p-8 gap-6">
-        <DialogHeader>
-          <div className="flex items-center justify-between gap-2 pr-6">
-            <DialogTitle className="flex items-center gap-2 text-xl">
-              <Building2 className="size-5 text-primary" />
-              Select Property
-            </DialogTitle>
-            <span className="text-sm text-on-surface-variant tabular-nums">
-              {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
-            </span>
-          </div>
-        </DialogHeader>
+      <DialogContent
+        data-lenis-prevent="true"
+        className="w-11/12 max-w-6xl h-[85svh] max-h-[85svh] flex flex-col overflow-hidden p-0 gap-0 bg-surface border border-outline"
+      >
+        {/* Pinned Header + Search */}
+        <div className="shrink-0 px-5 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-outline bg-surface flex flex-col gap-4">
+          <DialogHeader>
+            <div className="flex items-center justify-between gap-2 pr-8">
+              <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl font-bold text-on-surface">
+                <Building2 className="size-5 text-primary shrink-0" aria-hidden="true" />
+                <span>Select Property</span>
+              </DialogTitle>
+              <Badge variant="outline" className="text-xs font-medium text-on-surface-variant tabular-nums">
+                {filtered.length} {filtered.length === 1 ? 'listing' : 'listings'}
+              </Badge>
+            </div>
+          </DialogHeader>
 
-        <div className="flex flex-col gap-6">
           <div className="relative">
             <Search className="size-4 text-on-surface-variant absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
@@ -169,32 +175,169 @@ export function PropertyPickerModal({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search property by name, location, or type..."
-              className="pl-10 h-11 text-base"
+              aria-label="Search properties"
+              className="pl-10 h-11 text-sm bg-background"
             />
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 lg:gap-8 max-h-160 overflow-y-auto p-1">
-            {filtered.map((prop) => {
-              const isSelected = String(prop.id) === String(selectedPropertyId);
-              return (
-                <PropertyCard
-                  key={prop.id}
-                  property={prop}
-                  isSelected={isSelected}
-                  onSelect={() => {
-                    onSelect?.(prop);
+        {/* Single Scrollable Card Grid */}
+        <div
+          data-lenis-prevent="true"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-5 sm:p-6 bg-background/50"
+        >
+          {filtered.length === 0 && !(allowNone && !query.trim()) ? (
+            <div className="py-16 text-center flex flex-col items-center gap-2">
+              <Building2 className="size-8 text-on-surface-variant/50" aria-hidden="true" />
+              <p className="text-sm font-medium text-on-surface">
+                No properties match &ldquo;{query}&rdquo;
+              </p>
+              <p className="text-xs text-on-surface-variant">
+                Try a different title, city, or property type.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+              {allowNone && !query.trim() && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    onSelect?.(null);
                     onOpenChange?.(false);
                   }}
-                />
-              );
-            })}
+                  className={`h-full w-full p-0 rounded-xl overflow-hidden flex flex-col items-stretch justify-between text-left whitespace-normal transition-all cursor-pointer ${
+                    !selectedPropertyId
+                      ? 'border-primary ring-2 ring-primary/25 bg-tertiary-container/20 hover:bg-tertiary-container/30'
+                      : 'border-dashed border-outline bg-surface hover:border-primary/50 hover:bg-surface'
+                  }`}
+                >
+                  <div className="w-full flex flex-col">
+                    <div className="relative aspect-[16/10] w-full bg-surface-variant/60 flex items-center justify-center text-on-surface-variant/50">
+                      <Building2 className="size-10" aria-hidden="true" />
+                      {!selectedPropertyId && (
+                        <span className="absolute top-2.5 right-2.5 size-6 rounded-full bg-primary text-white flex items-center justify-center shadow-xs shrink-0">
+                          <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-4 flex flex-col gap-1.5 min-w-0">
+                      <h3 className="text-sm font-bold text-on-surface">None</h3>
+                      <p className="text-xs text-on-surface-variant">
+                        No specific property linked to this form
+                      </p>
+                    </div>
+                  </div>
+                  <div className="w-full px-4 py-2.5 border-t border-outline bg-background/60 flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+                    <span>General inquiry</span>
+                    <span className="font-semibold text-primary shrink-0">
+                      {!selectedPropertyId ? 'Selected' : 'Select'}
+                    </span>
+                  </div>
+                </Button>
+              )}
+              {filtered.map((prop) => {
+                const isSelected = String(prop.id) === String(selectedPropertyId);
+                const thumb = getPropertyThumbnail(prop);
+                const priceLabel = formatPesoShort(prop.price_raw ?? prop.price);
+                const locText =
+                  (typeof prop.location === 'string' && prop.location) ||
+                  prop.city ||
+                  prop.address ||
+                  'Metro Manila';
+                const beds = prop.bedrooms ?? prop.bedrooms_total ?? prop.beds ?? null;
+                const baths = prop.bathrooms ?? prop.bathrooms_total_integer ?? prop.baths ?? null;
+                const area = prop.area || (prop.living_area ? `${prop.living_area} sqm` : null);
+                const propType = prop.propertyType || prop.property_type || 'Residential';
 
-            {filtered.length === 0 && (
-              <p className="text-sm text-on-surface-variant col-span-full py-8 text-center">
-                No properties match &ldquo;{query}&rdquo;.
-              </p>
-            )}
-          </div>
+                return (
+                  <Button
+                    key={prop.id}
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      onSelect?.(prop);
+                      onOpenChange?.(false);
+                    }}
+                    className={`h-full w-full p-0 rounded-xl overflow-hidden flex flex-col items-stretch justify-between text-left whitespace-normal transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-primary ring-2 ring-primary/25 bg-tertiary-container/20 hover:bg-tertiary-container/30'
+                        : 'border-outline bg-surface hover:border-primary/50 hover:bg-surface'
+                    }`}
+                  >
+                    <div className="w-full flex flex-col">
+                      <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
+                        {thumb ? (
+                          <img
+                            src={thumb}
+                            alt={prop.title || 'Property'}
+                            className="size-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="size-full flex items-center justify-center text-on-surface-variant/40">
+                            <Building2 className="size-10" aria-hidden="true" />
+                          </div>
+                        )}
+                        <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                          <Badge
+                            variant="outline"
+                            className="bg-surface/95 text-on-surface border-outline text-xs font-medium normal-case tracking-normal"
+                          >
+                            {propType}
+                          </Badge>
+                          {isSelected && (
+                            <span className="size-6 rounded-full bg-primary text-white flex items-center justify-center shadow-xs shrink-0">
+                              <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="p-4 flex flex-col gap-1.5 min-w-0">
+                        <h3 className="text-sm font-bold text-on-surface line-clamp-1">
+                          {prop.title || 'Untitled Property'}
+                        </h3>
+                        <p className="text-xs text-on-surface-variant flex items-center gap-1 min-w-0">
+                          <MapPin className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                          <span className="truncate">{locText}</span>
+                        </p>
+                        <p className="text-base font-bold text-primary tabular-nums pt-0.5">
+                          {priceLabel || 'Price upon request'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="w-full px-4 py-2.5 border-t border-outline bg-background/60 flex items-center justify-between gap-2 text-xs text-on-surface-variant tabular-nums">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {beds !== null && beds !== '' && (
+                          <span className="inline-flex items-center gap-1">
+                            <BedDouble className="size-3.5 shrink-0" aria-hidden="true" />
+                            {beds}
+                          </span>
+                        )}
+                        {baths !== null && baths !== '' && (
+                          <span className="inline-flex items-center gap-1">
+                            <Bath className="size-3.5 shrink-0" aria-hidden="true" />
+                            {baths}
+                          </span>
+                        )}
+                        {area && (
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <Maximize2 className="size-3 shrink-0" aria-hidden="true" />
+                            {area}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-semibold text-primary shrink-0">
+                        {isSelected ? 'Selected' : 'Select'}
+                      </span>
+                    </div>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -239,7 +382,10 @@ export function AgentPickerModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-11/12 max-w-4xl max-h-svh overflow-y-auto p-8 gap-5">
+      <DialogContent
+        data-lenis-prevent="true"
+        className="w-11/12 max-w-4xl max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar p-6 sm:p-8 gap-5"
+      >
         <DialogHeader>
           <div className="flex items-center justify-between gap-2 pr-6">
             <DialogTitle className="flex items-center gap-2 text-xl">
@@ -388,7 +534,10 @@ export function ClientPickerModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-11/12 max-w-4xl max-h-svh overflow-y-auto p-8 gap-5">
+      <DialogContent
+        data-lenis-prevent="true"
+        className="w-11/12 max-w-4xl max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar p-6 sm:p-8 gap-5"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
             <UserCheck className="size-5 text-primary" />

@@ -538,7 +538,13 @@ export class AppointmentService {
     for (const other of allAppointments) {
       if (other.id === item.id) continue;
       if (other.agent_id !== item.agent_id) continue;
-      if (other.status !== 'REQUESTED' && other.status !== 'CONFIRMED') continue;
+      if (
+        other.status !== 'REQUESTED' &&
+        other.status !== 'PENDING_APPROVAL' &&
+        other.status !== 'CONFIRMED'
+      ) {
+        continue;
+      }
 
       const otherStart = new Date(other.start_at).getTime();
       const otherEndWithBuffer = new Date(other.end_at).getTime() + (other.buffer_minutes ?? 15) * 60 * 1000;
@@ -661,7 +667,13 @@ export class AppointmentService {
     for (const existing of activeForAgent) {
       if (excludeAppointmentId && existing.id === excludeAppointmentId) continue;
       if (existing.agent_id !== agentId) continue;
-      if (existing.status !== 'REQUESTED' && existing.status !== 'CONFIRMED') continue;
+      if (
+        existing.status !== 'REQUESTED' &&
+        existing.status !== 'PENDING_APPROVAL' &&
+        existing.status !== 'CONFIRMED'
+      ) {
+        continue;
+      }
 
       const exStartMs = new Date(existing.start_at).getTime();
       const exBuffer = existing.buffer_minutes ?? 15;
@@ -1419,7 +1431,7 @@ export class AppointmentService {
       start_time: string;
       end_time: string;
       label: string;
-      status: 'CONFIRMED' | 'PENDING_APPROVAL';
+      status: 'CONFIRMED' | 'PENDING_APPROVAL' | 'REQUESTED';
     }>;
   }> {
     const [availability, appointments] = await Promise.all([
@@ -1448,7 +1460,12 @@ export class AppointmentService {
     };
 
     const booked_slots = appointments
-      .filter((apt) => apt.status === 'CONFIRMED' || apt.status === 'PENDING_APPROVAL')
+      .filter(
+        (apt) =>
+          apt.status === 'CONFIRMED' ||
+          apt.status === 'PENDING_APPROVAL' ||
+          apt.status === 'REQUESTED'
+      )
       .map((apt) => {
         const parsed = parseManilaDateTime(apt.appointment_date, apt.appointment_time);
         const [sh, sm] = parsed.time24h.split(':').map(Number);
@@ -1460,7 +1477,7 @@ export class AppointmentService {
           start_time: formatMinutesTo24h(startMins),
           end_time: formatMinutesTo24h(endMins),
           label: `${formatMinutesTo12h(startMins)} – ${formatMinutesTo12h(endMins)}`,
-          status: apt.status as 'CONFIRMED' | 'PENDING_APPROVAL',
+          status: apt.status as 'CONFIRMED' | 'PENDING_APPROVAL' | 'REQUESTED',
         };
       })
       .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));

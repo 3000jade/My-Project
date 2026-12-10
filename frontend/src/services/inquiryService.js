@@ -9,7 +9,47 @@ import apiClient from './apiClient';
  * Normalizes raw inquiry objects from database or backend API
  * into a uniform shape expected by all Agent, Broker, and Client dashboard views.
  */
-export function normalizeInquiry(raw = {}) {
+export const FORM_TYPE_PREVIEW_LABEL = {
+  general: 'Inquiry Form',
+  schedule: 'Viewing Schedule Form',
+  reservation: 'Reservation Form',
+};
+
+export function formatRecentMessagePreview(msg) {
+  if (!msg) return '';
+  const atts = Array.isArray(msg.attachments) ? msg.attachments : [];
+  const formApproval = atts.find((a) => a?.type === 'inquiry_form_approval');
+  if (formApproval) {
+    const label =
+      formApproval.formTitle ||
+      FORM_TYPE_PREVIEW_LABEL[formApproval.formType] ||
+      'Inquiry Form';
+    return `Approved: ${label}`;
+  }
+  const formSubmission = atts.find((a) => a?.type === 'inquiry_form_submission');
+  if (formSubmission) {
+    const label =
+      formSubmission.formTitle ||
+      FORM_TYPE_PREVIEW_LABEL[formSubmission.formType] ||
+      'Inquiry Form';
+    return `Submitted: ${label}`;
+  }
+  const formSent = atts.find((a) => a?.type === 'inquiry_form');
+  if (formSent) {
+    const label =
+      formSent.formTitle ||
+      FORM_TYPE_PREVIEW_LABEL[formSent.formType] ||
+      'Inquiry Form';
+    return `Form sent: ${label}`;
+  }
+  const propCard = atts.find((a) => a?.type === 'property_card');
+  if (propCard) {
+    return `Shared property: ${propCard.title || 'Listing'}`;
+  }
+  return String(msg.content || msg.text || '').trim();
+}
+
+function normalizeInquiry(raw = {}) {
   const statusStr = String(raw.status || 'NEW').toUpperCase();
   const normalizedStatus = ['NEW', 'CONTACTED', 'SCHEDULED', 'RESERVED', 'ASSIGNED', 'RESOLVED', 'REOPENED', 'CLOSED'].includes(statusStr)
     ? (statusStr === 'CONTACTED' ? 'ASSIGNED' : statusStr === 'CLOSED' ? 'RESOLVED' : statusStr)
@@ -68,7 +108,14 @@ export function normalizeInquiry(raw = {}) {
     preferred_date: raw.preferred_date || raw.preferredDate || '',
     preferred_time: raw.preferred_time || raw.preferredTime || '',
     message: raw.message || '',
-    last_message: raw.last_message || raw.message || 'Initial inquiry registered for private consultation.',
+    last_message: (() => {
+      const msgs = Array.isArray(raw.messages) && raw.messages.length > 0 ? raw.messages : [];
+      if (msgs.length > 0) {
+        const latestPreview = formatRecentMessagePreview(msgs[msgs.length - 1]);
+        if (latestPreview) return latestPreview;
+      }
+      return raw.last_message || raw.message || 'Initial inquiry registered for private consultation.';
+    })(),
     ai_summary: raw.ai_summary || raw.aiSummary || `VIP prospect ${clientName} interested in luxury asset portfolio. Priority scheduling recommended.`,
     latest_ai_summary: raw.latest_ai_summary || raw.latestAiSummary || null,
     follow_up_tasks: Array.isArray(raw.follow_up_tasks) ? raw.follow_up_tasks : (Array.isArray(raw.followUpTasks) ? raw.followUpTasks : []),

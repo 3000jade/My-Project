@@ -112,7 +112,6 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Administration',
       items: [
         { to: '/admin/users', label: 'Users', icon: Shield },
-        { to: '/admin/branches', label: 'Branches', icon: Building2 },
         { to: '/admin/cms', label: 'Website CMS', icon: Globe },
         { to: '/admin/data-management', label: 'Data Management', icon: Database },
         { to: '/admin/audit', label: 'Audit Trail', icon: ShieldCheck },
@@ -124,15 +123,6 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
         { to: '/sales-admin/transactions', label: 'Sales Transactions', icon: ClipboardCheck },
         { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
-      ],
-    },
-    {
-      title: 'Operations',
-      items: [
-        { to: '/broker/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { to: '/broker/properties', label: 'Properties', icon: Building2 },
-        { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
-        { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
       ],
     },
   ];
@@ -246,8 +236,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       {/* Brand Header */}
       <SidebarHeader
         className={cn(
-          'h-16 border-b border-white/15 flex-row items-center gap-2',
-          isCollapsed ? 'px-2 justify-center' : 'px-4 justify-between'
+          'min-h-16 py-2 border-b border-white/15 flex-row items-center gap-2',
+          isCollapsed ? 'px-2 justify-center' : 'px-3 justify-between'
         )}
       >
         <Link
@@ -258,20 +248,20 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
               ? '/broker/dashboard'
               : '/'
           }
-          className={cn('flex items-center gap-2 min-w-0 group', isCollapsed && 'hidden')}
+          className={cn('flex items-center gap-2 min-w-0 flex-1 group', isCollapsed && 'hidden')}
         >
-          <div className="size-10 rounded-lg bg-surface flex items-center justify-center p-1 shadow-xs shrink-0">
+          <div className="size-9 rounded-lg bg-surface flex items-center justify-center p-1 shadow-xs shrink-0">
             <img
               src="/images/human-shelter-logo.webp"
               alt="Human Shelter Realty"
               className="size-full object-contain"
             />
           </div>
-          <div className="truncate min-w-0 text-left">
-            <span className="font-bold text-sm tracking-tight text-white block uppercase whitespace-nowrap group-hover:text-tertiary-container transition-colors">
+          <div className="min-w-0 flex-1 text-left">
+            <span className="font-bold text-xs leading-tight tracking-tight text-white block uppercase group-hover:text-tertiary-container transition-colors">
               HUMAN SHELTER REALTY
             </span>
-            <span className="inline-flex items-center gap-1 text-xs text-tertiary-container uppercase tracking-wider truncate font-semibold">
+            <span className="inline-flex items-center gap-1 text-xs text-tertiary-container uppercase tracking-wider font-semibold mt-0.5">
               <span className="size-2 rounded-full bg-[#F68E61] shrink-0" aria-hidden="true" />
               <span className="truncate">{roleLabel}</span>
             </span>

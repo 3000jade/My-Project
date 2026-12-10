@@ -19,9 +19,9 @@ export class AuthController {
    */
   public static async identifyEmail(req: Request, res: Response<ApiResponse>): Promise<void> {
     try {
-      const normalizedEmail = String(req.body.email || '').trim().toLowerCase();
+      const trimmedEmail = String(req.body.email || '').trim();
 
-      if (!normalizedEmail) {
+      if (!trimmedEmail) {
         res.status(400).json({
           success: false,
           error: 'Please enter an email address.',
@@ -32,7 +32,7 @@ export class AuthController {
 
       res.status(200).json({
         success: true,
-        data: { status: 'ok', email: normalizedEmail },
+        data: { status: 'ok', email: trimmedEmail },
         timestamp: new Date().toISOString(),
       });
     } catch (err: any) {

@@ -18,7 +18,6 @@ import { Card, CardContent } from '@/components/ui/card';
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -195,11 +194,6 @@ export default function PortalTransactionsPage({ role = 'client' }) {
                     <BookmarkCheck className="text-primary" />
                   </EmptyMedia>
                   <EmptyTitle>No reservation transactions yet</EmptyTitle>
-                  <EmptyDescription>
-                    {role === 'client'
-                      ? 'Your property reservation progress and review updates will appear here once started.'
-                      : 'Active reservation and KYC packages will appear here for tracking and review.'}
-                  </EmptyDescription>
                 </EmptyHeader>
                 {role === 'client' && (
                   <EmptyContent>

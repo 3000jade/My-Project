@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CheckCircle2,
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   CreditCard,
   ExternalLink,
   Building2,
+  Upload,
 } from 'lucide-react';
 import {
   Sheet,
@@ -26,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -54,13 +56,28 @@ export default function ReservationReviewSheet({
   onReviewed,
 }) {
   const [note, setNote] = useState('');
+  const [invoiceRef, setInvoiceRef] = useState('');
+  const [amountTransacted, setAmountTransacted] = useState('');
+  const [receiptUrl, setReceiptUrl] = useState('');
+  const [receiptName, setReceiptName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmRejectOpen, setConfirmRejectOpen] = useState(false);
+  const receiptInputRef = useRef(null);
 
   useEffect(() => {
     if (transaction) {
       setNote(transaction.review_decision_reason || transaction.broker_note || '');
+      setInvoiceRef(
+        transaction.payment_reference_no && transaction.payment_reference_no !== '—'
+          ? transaction.payment_reference_no
+          : ''
+      );
+      setAmountTransacted(
+        transaction.reservation_fee_amount ? String(transaction.reservation_fee_amount) : ''
+      );
+      setReceiptUrl(transaction.proof_of_payment_url || '');
+      setReceiptName(transaction.proof_of_payment_name || '');
       setErrorMsg('');
     }
   }, [transaction]);
@@ -68,6 +85,24 @@ export default function ReservationReviewSheet({
   if (!transaction) return null;
 
   const statusMeta = getReviewStatusMeta(transaction.review_status);
+
+  const handleReceiptUpload = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg('Receipt file must be 5 MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      setReceiptUrl(reader.result);
+      setReceiptName(file.name);
+      setErrorMsg('');
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleDecision = async (decision) => {
     if ((decision === 'needs_revision' || decision === 'rejected') && note.trim().length < 5) {
@@ -81,6 +116,10 @@ export default function ReservationReviewSheet({
       const updated = await salesAdminService.reviewTransaction(transaction.id, {
         decision,
         note: note.trim(),
+        paymentReferenceNo: invoiceRef.trim(),
+        reservationFeeAmount: Number(amountTransacted || 0),
+        proofOfPaymentUrl: receiptUrl,
+        proofOfPaymentName: receiptName,
       });
       setConfirmRejectOpen(false);
       if (onReviewed) {
@@ -134,51 +173,124 @@ export default function ReservationReviewSheet({
                 </CardTitle>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
+                {transaction.review_status === 'approved' && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/80 p-3 flex flex-col gap-1 text-xs text-emerald-900">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <CheckCircle2 className="size-4 text-emerald-700 shrink-0" />
+                      <span>
+                        Verified by {transaction.reviewed_by_name || 'Sales Admin'}
+                      </span>
+                    </div>
+                    {transaction.reviewed_at && (
+                      <span className="text-emerald-800 tabular-nums">
+                        {new Date(transaction.reviewed_at).toLocaleString('en-PH', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <DetailRow
-                    label="Reservation Fee"
-                    value={formatPhpCurrency(transaction.reservation_fee_amount)}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="sa-amount-transacted" className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                      Amount Transacted (PHP)
+                    </Label>
+                    <Input
+                      id="sa-amount-transacted"
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={amountTransacted}
+                      onChange={(e) => setAmountTransacted(e.target.value)}
+                      placeholder="50000"
+                      className="h-9 text-sm tabular-nums"
+                    />
+                  </div>
                   <DetailRow
                     label="Property Value"
                     value={formatPhpCurrency(transaction.property_value)}
                   />
-                  <DetailRow
-                    label="Payment Reference"
-                    value={transaction.payment_reference_no}
-                  />
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="sa-invoice-ref" className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">
+                      Invoice Number
+                    </Label>
+                    <Input
+                      id="sa-invoice-ref"
+                      value={invoiceRef}
+                      onChange={(e) => setInvoiceRef(e.target.value)}
+                      placeholder="INV-2026-00142"
+                      className="h-9 text-sm tabular-nums"
+                    />
+                  </div>
                 </div>
 
                 <Separator />
 
-                {transaction.proof_of_payment_url ? (
+                <Input
+                  ref={receiptInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handleReceiptUpload}
+                  className="sr-only"
+                />
+
+                {receiptUrl ? (
                   <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-xs font-medium text-on-surface-variant truncate">
-                        {transaction.proof_of_payment_name || 'Uploaded Payment Receipt'}
+                        {receiptName || 'Uploaded Payment Receipt'}
                       </span>
-                      <a
-                        href={transaction.proof_of_payment_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                      >
-                        <span>Open Full Image</span>
-                        <ExternalLink className="size-3.5" />
-                      </a>
+                      <div className="flex items-center gap-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => receiptInputRef.current?.click()}
+                          className="h-8 text-xs gap-1.5"
+                        >
+                          <Upload className="size-3.5" />
+                          <span>Replace</span>
+                        </Button>
+                        <a
+                          href={receiptUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                        >
+                          <span>Open Full Image</span>
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      </div>
                     </div>
                     <img
-                      src={transaction.proof_of_payment_url}
+                      src={receiptUrl}
                       alt="Reservation payment proof"
-                      className="w-full max-h-56 object-cover rounded-lg border border-outline bg-surface-variant"
+                      className="w-full max-h-56 object-contain rounded-lg border border-outline bg-surface-variant"
                     />
                   </div>
                 ) : (
-                  <Alert>
-                    <AlertDescription>
-                      No payment receipt image has been attached to this reservation yet.
-                    </AlertDescription>
-                  </Alert>
+                  <div className="flex flex-col gap-2">
+                    <Alert>
+                      <AlertDescription>
+                        No payment receipt image has been attached to this reservation yet.
+                      </AlertDescription>
+                    </Alert>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => receiptInputRef.current?.click()}
+                      className="min-h-10 gap-2 border-dashed"
+                    >
+                      <Upload className="size-4 text-primary" />
+                      <span>Upload Receipt Screenshot</span>
+                    </Button>
+                  </div>
                 )}
               </CardContent>
             </Card>

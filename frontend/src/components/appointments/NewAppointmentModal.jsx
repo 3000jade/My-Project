@@ -43,7 +43,9 @@ export default function NewAppointmentModal({
   open = false,
   onOpenChange,
   isBroker = true,
+  isClient = false,
   currentUserId = null,
+  currentUser = null,
   agents = [],
   properties = [],
   appointments = [],
@@ -62,6 +64,7 @@ export default function NewAppointmentModal({
   const [selectedClient, setSelectedClient] = useState(null);
   const [newClient, setNewClient] = useState({ full_name: '', email: '', phone: '' });
   const [newClientConfirmed, setNewClientConfirmed] = useState(false);
+  const [clientPhone, setClientPhone] = useState('');
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [date, setDate] = useState('');
@@ -93,28 +96,45 @@ export default function NewAppointmentModal({
         })
         .catch(() => {});
     }
-    inquiryService
-      .getInquiries({ limit: 50 })
-      .then((list) => {
-        if (!active || !Array.isArray(list)) return;
-        const seen = new Set();
-        const derived = [];
-        for (const inq of list) {
-          const email = (inq.email || inq.client_email || '').trim().toLowerCase();
-          if (!email || seen.has(email)) continue;
-          seen.add(email);
-          derived.push({
-            id: inq.client_id || inq.clientId || `lead-${inq.id}`,
-            full_name: inq.name || inq.client_name || 'Client',
-            email,
-            phone: inq.phone || inq.client_phone || '',
-          });
-        }
-        setClients(derived);
-      })
-      .catch(() => {});
+    if (!isClient) {
+      inquiryService
+        .getInquiries({ limit: 50 })
+        .then((list) => {
+          if (!active || !Array.isArray(list)) return;
+          const seen = new Set();
+          const derived = [];
+          for (const inq of list) {
+            const email = (inq.email || inq.client_email || '').trim().toLowerCase();
+            if (!email || seen.has(email)) continue;
+            seen.add(email);
+            derived.push({
+              id: inq.client_id || inq.clientId || `lead-${inq.id}`,
+              full_name: inq.name || inq.client_name || 'Client',
+              email,
+              phone: inq.phone || inq.client_phone || '',
+            });
+          }
+          setClients(derived);
+        })
+        .catch(() => {});
+    }
 
-    if (prefillInquiry) {
+    if (isClient) {
+      setStep(1);
+      setClientMode('existing');
+      setSelectedClient({
+        id: currentUser?.id || currentUserId || null,
+        full_name: currentUser?.full_name || currentUser?.name || currentUser?.email || 'Client',
+        email: currentUser?.email || '',
+        phone: currentUser?.phone || '',
+      });
+      setClientPhone(currentUser?.phone || '');
+      setNewClient({ full_name: '', email: '', phone: '' });
+      setNewClientConfirmed(false);
+      setSelectedProperty(null);
+      setSelectedAgent(null);
+      setNotes('');
+    } else if (prefillInquiry) {
         setStep(2);
         setClientMode('existing');
         setSelectedClient(prefillInquiry.client || null);
@@ -149,13 +169,15 @@ export default function NewAppointmentModal({
       setPropertyModalOpen(false);
       setAgentModalOpen(false);
       setApprovalBundle(null);
+      setSubmitError('');
     return () => {
       active = false;
     };
-  }, [open, initialDate, isBroker, currentUserId, prefillInquiry]);
+  }, [open, initialDate, isBroker, isClient, currentUserId, currentUser, prefillInquiry]);
 
-  const hasValidClient =
-    clientMode === 'existing'
+  const hasValidClient = isClient
+    ? Boolean(clientPhone.trim())
+    : clientMode === 'existing'
       ? Boolean(selectedClient)
       : Boolean(
           newClientConfirmed &&
@@ -167,12 +189,21 @@ export default function NewAppointmentModal({
   const canProceedStep1 = hasValidClient && Boolean(selectedProperty);
   const canSubmitStep2 = Boolean(date && time);
 
-  const clientDisplayName =
-    clientMode === 'existing' ? selectedClient?.full_name || '' : newClient.full_name.trim();
-  const clientDisplayEmail =
-    clientMode === 'existing' ? selectedClient?.email || '' : newClient.email.trim();
-  const clientDisplayPhone =
-    clientMode === 'existing' ? selectedClient?.phone || '' : newClient.phone.trim();
+  const clientDisplayName = isClient
+    ? currentUser?.full_name || currentUser?.name || currentUser?.email || 'You'
+    : clientMode === 'existing'
+      ? selectedClient?.full_name || ''
+      : newClient.full_name.trim();
+  const clientDisplayEmail = isClient
+    ? currentUser?.email || ''
+    : clientMode === 'existing'
+      ? selectedClient?.email || ''
+      : newClient.email.trim();
+  const clientDisplayPhone = isClient
+    ? clientPhone.trim()
+    : clientMode === 'existing'
+      ? selectedClient?.phone || ''
+      : newClient.phone.trim();
 
   const handleCreateAndSendApproval = async (e) => {
     e.preventDefault();
@@ -199,18 +230,30 @@ export default function NewAppointmentModal({
     setSubmitting(true);
     setSubmitError('');
     try {
-      const targetStatus = isBroker ? brokerInitialStatus : 'PENDING_APPROVAL';
+      const targetStatus = isClient
+        ? 'REQUESTED'
+        : isBroker
+          ? brokerInitialStatus
+          : 'PENDING_APPROVAL';
+      const resolvedAgentId = isClient
+        ? selectedProperty?.agent_id || null
+        : isBroker
+          ? selectedAgent?.id || null
+          : currentUserId || selectedAgent?.id || null;
+      const resolvedAgentName = isClient
+        ? selectedProperty?.agent_name || 'Unassigned Queue'
+        : selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue';
       const created = await appointmentService.createAppointment({
-        client_id: resolvedClient?.id || null,
+        client_id: isClient ? currentUser?.id || currentUserId || null : resolvedClient?.id || null,
         client_name: resolvedClient?.full_name || clientDisplayName,
         client_email: resolvedClient?.email || clientDisplayEmail,
-        client_phone: resolvedClient?.phone || clientDisplayPhone,
+        client_phone: clientDisplayPhone || resolvedClient?.phone || '',
         property_id: String(selectedProperty.id),
         property_title: selectedProperty.title,
         property_address: selectedProperty.location || selectedProperty.city || '',
         location: selectedProperty.location || selectedProperty.city || '',
-        agent_id: isBroker ? selectedAgent?.id || null : currentUserId || selectedAgent?.id || null,
-        agent_name: selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue',
+        agent_id: resolvedAgentId,
+        agent_name: resolvedAgentName,
         appointment_date: date,
         appointment_time: time,
         duration_minutes: duration,
@@ -226,14 +269,22 @@ export default function NewAppointmentModal({
         is_new_client: isNew,
         client_email: created.client_email,
         status: targetStatus,
+        property_title: created.property_title || selectedProperty.title,
+        appointment_date: created.appointment_date || date,
+        appointment_time: created.appointment_time || time,
       };
       setApprovalBundle(bundle);
       setStep(3);
       onCreated?.(created, bundle);
       toast({
-        title: targetStatus === 'PENDING_APPROVAL' ? 'Submitted for Approval' : 'Appointment Confirmed',
-        description:
-          targetStatus === 'PENDING_APPROVAL'
+        title: isClient
+          ? 'Viewing Requested'
+          : targetStatus === 'PENDING_APPROVAL'
+            ? 'Submitted for Approval'
+            : 'Appointment Confirmed',
+        description: isClient
+          ? `Your viewing request for ${bundle.property_title} has been submitted.`
+          : targetStatus === 'PENDING_APPROVAL'
             ? 'Appointment submitted to the Broker approval queue.'
             : `Appointment scheduled for ${created.client_name || created.client_email}.`,
       });
@@ -260,10 +311,15 @@ export default function NewAppointmentModal({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-11/12 max-w-2xl max-h-svh overflow-y-auto p-8 gap-5">
+        <DialogContent
+          data-lenis-prevent="true"
+          className="w-11/12 max-w-2xl max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar p-6 sm:p-8 gap-5"
+        >
           <DialogHeader>
             <div className="flex items-center justify-between gap-2 pr-6">
-              <DialogTitle className="text-xl">New Appointment</DialogTitle>
+              <DialogTitle className="text-xl">
+                {isClient ? 'Book a Viewing' : 'New Appointment'}
+              </DialogTitle>
               {step < 3 && (
                 <Badge variant="outline" className="text-xs font-normal tabular-nums">
                   Step {step} of 2
@@ -274,17 +330,19 @@ export default function NewAppointmentModal({
 
           {step === 1 && (
             <div className="flex flex-col gap-4">
-              <SelectionTriggerButton
-                label="Client Account"
-                icon={UserCheck}
-                hasValue={hasValidClient}
-                placeholder="Choose an existing client or create a new one..."
-                title={clientDisplayName}
-                subtitle={clientDisplayEmail}
-                badge={clientMode === 'new' ? 'New Client' : ''}
-                avatarName={clientDisplayName}
-                onClick={() => setClientModalOpen(true)}
-              />
+              {!isClient && (
+                <SelectionTriggerButton
+                  label="Client Account"
+                  icon={UserCheck}
+                  hasValue={hasValidClient}
+                  placeholder="Choose an existing client or create a new one..."
+                  title={clientDisplayName}
+                  subtitle={clientDisplayEmail}
+                  badge={clientMode === 'new' ? 'New Client' : ''}
+                  avatarName={clientDisplayName}
+                  onClick={() => setClientModalOpen(true)}
+                />
+              )}
 
               <SelectionTriggerButton
                 label="Property"
@@ -301,7 +359,21 @@ export default function NewAppointmentModal({
                 onClick={() => setPropertyModalOpen(true)}
               />
 
-              {isBroker && (
+              {isClient && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="client-apt-phone">Contact Phone</Label>
+                  <Input
+                    id="client-apt-phone"
+                    type="tel"
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    placeholder="+63 9XX XXX XXXX"
+                    required
+                  />
+                </div>
+              )}
+
+              {isBroker && !isClient && (
                 <SelectionTriggerButton
                   label="Assigned Agent"
                   icon={Users}
@@ -384,7 +456,7 @@ export default function NewAppointmentModal({
                 />
               </div>
 
-              {isBroker && (
+              {isBroker && !isClient && (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="new-apt-initial-status">Appointment Status</Label>
                   <NativeSelect
@@ -418,9 +490,11 @@ export default function NewAppointmentModal({
                   ) : (
                     <MailCheck className="size-4 mr-1.5" />
                   )}
-                  {isBroker && brokerInitialStatus === 'CONFIRMED'
-                    ? 'Confirm & Schedule'
-                    : 'Submit for Broker Approval'}
+                  {isClient
+                    ? 'Request Viewing'
+                    : isBroker && brokerInitialStatus === 'CONFIRMED'
+                      ? 'Confirm & Schedule'
+                      : 'Submit for Broker Approval'}
                 </Button>
               </DialogFooter>
             </form>
@@ -428,35 +502,50 @@ export default function NewAppointmentModal({
 
           {step === 3 && approvalBundle && (
             <div className="flex flex-col gap-4">
-              <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-                <ShieldCheck className="size-4 text-amber-600" />
-                <AlertDescription>
-                  Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
-                  <strong>{approvalBundle.client_email}</strong> with a 1-click approval link.
-                </AlertDescription>
-              </Alert>
+              {isClient ? (
+                <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
+                  <ShieldCheck className="size-4 text-emerald-600" />
+                  <AlertDescription>
+                    Viewing request submitted for{' '}
+                    <strong>{approvalBundle.property_title}</strong> on{' '}
+                    <strong>{approvalBundle.appointment_date}</strong> at{' '}
+                    <strong>{approvalBundle.appointment_time}</strong>. You can track its status
+                    right here in your appointments.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <>
+                  <Alert className="border-amber-200 bg-amber-50 text-amber-900">
+                    <ShieldCheck className="size-4 text-amber-600" />
+                    <AlertDescription>
+                      Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
+                      <strong>{approvalBundle.client_email}</strong> with a 1-click approval link.
+                    </AlertDescription>
+                  </Alert>
 
-              <div className="rounded-lg border border-outline bg-surface-variant/40 p-4 flex flex-col gap-3">
-                <span className="text-xs font-medium text-on-surface">
-                  Client Approval Link
-                </span>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <Button type="button" size="sm" variant="outline" onClick={copyApprovalLink}>
-                    <Copy className="size-3.5 mr-1.5" />
-                    Copy Approval Link
-                  </Button>
-                  <Button type="button" size="sm" variant="secondary" asChild>
-                    <Link
-                      to={`/appointments/approve/${approvalBundle.token}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <ExternalLink className="size-3.5 mr-1.5" />
-                      Open Client Approval Page
-                    </Link>
-                  </Button>
-                </div>
-              </div>
+                  <div className="rounded-lg border border-outline bg-surface-variant/40 p-4 flex flex-col gap-3">
+                    <span className="text-xs font-medium text-on-surface">
+                      Client Approval Link
+                    </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Button type="button" size="sm" variant="outline" onClick={copyApprovalLink}>
+                        <Copy className="size-3.5 mr-1.5" />
+                        Copy Approval Link
+                      </Button>
+                      <Button type="button" size="sm" variant="secondary" asChild>
+                        <Link
+                          to={`/appointments/approve/${approvalBundle.token}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink className="size-3.5 mr-1.5" />
+                          Open Client Approval Page
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
 
               <DialogFooter>
                 <Button type="button" onClick={() => onOpenChange?.(false)}>
@@ -469,28 +558,30 @@ export default function NewAppointmentModal({
       </Dialog>
 
       {/* Separate Selection Modals */}
-      <ClientPickerModal
-        open={clientModalOpen}
-        onOpenChange={setClientModalOpen}
-        clients={clients}
-        mode={clientMode}
-        onModeChange={(m) => {
-          setClientMode(m);
-          if (m === 'existing') setNewClientConfirmed(false);
-        }}
-        selectedClientId={selectedClient?.id || ''}
-        onSelectExisting={(client) => {
-          setSelectedClient(client);
-          setClientMode('existing');
-          setNewClientConfirmed(false);
-        }}
-        newClient={newClient}
-        onChangeNewClient={setNewClient}
-        onConfirmNewClient={() => {
-          setClientMode('new');
-          setNewClientConfirmed(true);
-        }}
-      />
+      {!isClient && (
+        <ClientPickerModal
+          open={clientModalOpen}
+          onOpenChange={setClientModalOpen}
+          clients={clients}
+          mode={clientMode}
+          onModeChange={(m) => {
+            setClientMode(m);
+            if (m === 'existing') setNewClientConfirmed(false);
+          }}
+          selectedClientId={selectedClient?.id || ''}
+          onSelectExisting={(client) => {
+            setSelectedClient(client);
+            setClientMode('existing');
+            setNewClientConfirmed(false);
+          }}
+          newClient={newClient}
+          onChangeNewClient={setNewClient}
+          onConfirmNewClient={() => {
+            setClientMode('new');
+            setNewClientConfirmed(true);
+          }}
+        />
+      )}
 
       <PropertyPickerModal
         open={propertyModalOpen}
@@ -500,7 +591,7 @@ export default function NewAppointmentModal({
         onSelect={setSelectedProperty}
       />
 
-      {isBroker && (
+      {isBroker && !isClient && (
         <AgentPickerModal
           open={agentModalOpen}
           onOpenChange={setAgentModalOpen}

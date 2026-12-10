@@ -21,6 +21,10 @@ export const reviewReservationSchema = z
   .object({
     decision: z.enum(['approved', 'needs_revision', 'rejected']),
     note: z.string().trim().max(1500).optional().default(''),
+    paymentReferenceNo: z.string().trim().max(200).optional(),
+    reservationFeeAmount: z.coerce.number().min(0).optional(),
+    proofOfPaymentUrl: z.string().optional(),
+    proofOfPaymentName: z.string().trim().max(255).optional(),
   })
   .refine(
     (data) => data.decision === 'approved' || data.note.trim().length >= 5,

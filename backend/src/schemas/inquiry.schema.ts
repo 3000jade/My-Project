@@ -214,6 +214,10 @@ export const upsertReservationKycSchema = z
     verifiedIdFileName: z.string().trim().optional().default(''),
     verifiedIdMimeType: z.string().trim().optional().default(''),
     verifiedIdDataUrl: z.string().optional().default(''),
+    paymentReferenceNo: z.string().trim().optional().default(''),
+    reservationFeeAmount: z.coerce.number().min(0).optional().default(0),
+    proofOfPaymentUrl: z.string().optional().default(''),
+    proofOfPaymentName: z.string().trim().optional().default(''),
   })
   .superRefine((data, ctx) => {
     if (!isAtLeast18(data.dateOfBirth)) {

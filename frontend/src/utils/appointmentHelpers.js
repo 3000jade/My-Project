@@ -160,7 +160,7 @@ export function buildInquirySummary(appointment, linkedInquiry = null) {
     intake: {
       ticket_no: ticketNo,
       submitted_datetime: `${formatMdy(dateStr)} | ${timeStr}`,
-      source_channel: linkedInquiry?.source === 'authenticated_form' ? 'Listing Portal' : 'Brokerage Website',
+      source_channel: 'Website',
       assigned_practitioner: isSalesperson ? agentName : 'Human Shelter Principal Broker',
       inquiry_status:
         typeMeta.key === 'DOCUMENTATION_RESERVATION'
@@ -229,7 +229,8 @@ export function printInquirySummaryPdf(appointment, summary) {
   const kyc = summary.reservationKyc || null;
   const kycHtml =
     kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1)
-      ? `<div class="sec-bar">E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)</div>
+      ? `<section class="sec-block sec-page-break">
+    <div class="sec-bar">E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)</div>
     <table class="tbl">
       <tr>
         <td><span class="lbl">Full Legal Name</span><span class="val-b">${escapeHtml([kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName, kyc.suffix].filter(Boolean).join(' '))}</span></td>
@@ -252,7 +253,8 @@ export function printInquirySummaryPdf(appointment, summary) {
         <td><span class="lbl">Gross Monthly Income &amp; Source of Funds</span><span class="val">${escapeHtml(kyc.grossMonthlyIncome !== '' && kyc.grossMonthlyIncome !== undefined ? `PHP ${Number(kyc.grossMonthlyIncome).toLocaleString()} · ${kyc.sourceOfFunds || ''}` : kyc.sourceOfFunds || '—')}</span></td>
       </tr>
       ${kyc.representativeName ? `<tr><td colspan="2"><span class="lbl">Authorized Representative (SPA)</span><span class="val">${escapeHtml([kyc.representativeName, kyc.representativeContact, kyc.representativeEmail].filter(Boolean).join(' · '))}</span></td></tr>` : ''}
-    </table>`
+    </table>
+    </section>`
       : '';
 
   const html = `<!doctype html>
@@ -261,28 +263,31 @@ export function printInquirySummaryPdf(appointment, summary) {
   <meta charset="utf-8" />
   <title>${escapeHtml(intake.ticket_no || 'INQ')} - ${escapeHtml(appointment.property_title || '')}</title>
   <style>
-    @page { size: A4 portrait; margin: 18mm; }
-    * { box-sizing: border-box; }
-    body { font-family: "Times New Roman", Times, serif; color: #000; background: #fff; margin: 0; padding: 0; line-height: 1.5; font-size: 12pt; }
-    .sheet { width: 100%; max-width: 210mm; margin: 0 auto; padding: 0 6mm 6mm; }
-    .doc-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
-    .org { font-size: 12pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-    h1 { font-size: 12pt; font-weight: 700; text-transform: uppercase; margin: 4px 0 2px; }
-    .sec-bar { font-size: 12pt; font-weight: 700; text-transform: uppercase; background: #f5f5f5; border: 1px solid #000; border-bottom: none; padding: 4px 10px; margin-top: 12px; }
-    .tbl { width: 100%; border-collapse: collapse; border: 1px solid #000; table-layout: fixed; break-inside: avoid; }
-    .tbl td { border: 1px solid #000; padding: 6px 8px; vertical-align: top; }
-    .lbl { display: block; font-size: 12pt; font-weight: 700; text-transform: uppercase; margin-bottom: 2px; }
-    .val { font-size: 12pt; }
-    .val-b { font-size: 12pt; font-weight: 700; }
-    .chk-wrap { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; }
-    .chk-opt { display: inline-flex; align-items: center; gap: 5px; font-size: 12pt; }
-    .chk-box { width: 12px; height: 12px; border: 1px solid #000; display: inline-flex; align-items: center; justify-content: center; font-size: 10pt; font-weight: 700; line-height: 1; }
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    html, body { margin: 0; padding: 0; width: 100%; background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 9.5pt; line-height: 1.3; }
+    .sheet { width: 100%; max-width: 186mm; margin: 0 auto; padding: 4mm 0; }
+    .doc-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; break-after: avoid; page-break-after: avoid; }
+    .org { font-size: 10pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    h1 { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; margin: 3px 0 0; }
+    .sec-block { margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
+    .sec-page-break { break-before: page; page-break-before: always; margin-top: 0; }
+    .sec-bar { font-size: 9pt; font-weight: 700; text-transform: uppercase; background: #f1f5f9; border: 1px solid #000; border-bottom: none; padding: 3px 8px; break-after: avoid; page-break-after: avoid; }
+    .tbl { width: 100%; border-collapse: collapse; border: 1px solid #000; table-layout: fixed; }
+    .tbl tr { break-inside: avoid; page-break-inside: avoid; }
+    .tbl td { border: 1px solid #000; padding: 4px 7px; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+    .lbl { display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: #334155; margin-bottom: 1px; }
+    .val { font-size: 9.5pt; }
+    .val-b { font-size: 9.5pt; font-weight: 700; }
+    .chk-wrap { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 2px; }
+    .chk-opt { display: inline-flex; align-items: center; gap: 4px; font-size: 9pt; }
+    .chk-box { width: 10px; height: 10px; border: 1px solid #000; display: inline-flex; align-items: center; justify-content: center; font-size: 8pt; font-weight: 700; line-height: 1; flex-shrink: 0; }
     .chk-box.checked { background: #000; color: #fff; }
-    .decl { font-size: 12pt; line-height: 1.5; margin: 0; }
-    .sig-role { font-size: 12pt; font-weight: 700; text-transform: uppercase; margin-bottom: 28px; text-align: center; }
-    .sig-line { border-top: 1px solid #000; padding-top: 4px; font-size: 12pt; font-weight: 700; text-align: center; }
-    .sig-sub { font-size: 12pt; margin-top: 2px; text-align: center; }
-    @media print { .sheet { padding: 0; max-width: none; } }
+    .decl { font-size: 8.5pt; line-height: 1.35; margin: 0; }
+    .sig-role { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; margin-bottom: 20px; text-align: center; }
+    .sig-line { border-top: 1px solid #000; padding-top: 3px; font-size: 9pt; font-weight: 700; text-align: center; }
+    .sig-sub { font-size: 8.5pt; margin-top: 1px; text-align: center; }
+    @media print { .sheet { padding: 0; max-width: none; width: 100%; } }
   </style>
 </head>
 <body>
@@ -291,40 +296,48 @@ export function printInquirySummaryPdf(appointment, summary) {
       <div class="org">Human Shelter Realty</div>
       <h1>PROPERTY INQUIRY FORM &amp; ACKNOWLEDGMENT SLIP</h1>
     </div>
-    <div class="sec-bar">A. System / Intake Tracking Metadata</div>
-    <table class="tbl">
-      <tr>
-        <td><span class="lbl">Inquiry Reference / Ticket No.</span><span class="val-b">${escapeHtml(intake.ticket_no)}</span></td>
-        <td><span class="lbl">Date &amp; Exact Timestamp Submitted</span><span class="val-b">${escapeHtml(intake.submitted_datetime)}</span></td>
-      </tr>
-      <tr><td colspan="2"><span class="lbl">Submission Source / Channel</span><div class="chk-wrap">${renderCheckGroupHtml(['Brokerage Website', 'Listing Portal', 'Social Media', 'Walk-In', 'Direct Referral'], intake.source_channel)}</div></td></tr>
-      <tr><td colspan="2"><span class="lbl">Assigned Broker / Accredited Salesperson</span><span class="val-b">${escapeHtml(intake.assigned_practitioner)}</span></td></tr>
-      <tr><td colspan="2"><span class="lbl">Inquiry Status</span><div class="chk-wrap">${renderCheckGroupHtml(['New / Unread', 'Contacted', 'Scheduled for Viewing', 'Endorsed to Developer/Owner'], intake.inquiry_status)}</div></td></tr>
-    </table>
-    <div class="sec-bar">B. Client / Inquirer Details</div>
-    <table class="tbl">
-      <tr><td><span class="lbl">Full Name</span><span class="val-b">${escapeHtml(cli.full_name)}</span></td><td><span class="lbl">Current Location / City</span><span class="val">${escapeHtml(cli.current_city)}</span></td></tr>
-      <tr><td><span class="lbl">Mobile Number</span><span class="val">${escapeHtml(cli.mobile)}</span></td><td><span class="lbl">Email Address</span><span class="val">${escapeHtml(cli.email)}</span></td></tr>
-      <tr><td><span class="lbl">Nationality / Citizenship</span><div class="chk-wrap">${renderCheckGroupHtml(['Filipino', 'Dual Citizen', 'Foreign National'], cli.nationality)}</div></td><td><span class="lbl">Civil Status</span><div class="chk-wrap">${renderCheckGroupHtml(['Single', 'Married'], cli.civil_status)}</div></td></tr>
-      <tr><td colspan="2"><span class="lbl">Buyer Classification</span><div class="chk-wrap">${renderCheckGroupHtml(['Direct Buyer', 'Representing a Buyer (SPA / Family)', 'Co-Broker / Referring Agent'], cli.buyer_classification)}</div></td></tr>
-    </table>
-    <div class="sec-bar">C. Specific Property &amp; Transaction Details</div>
-    <table class="tbl">
-      <tr><td><span class="lbl">Target Property / Listing Reference</span><span class="val-b">${escapeHtml(prop.target_reference)}</span></td><td><span class="lbl">Property Location</span><span class="val">${escapeHtml(prop.location)}</span></td></tr>
-      <tr><td><span class="lbl">Preferred Unit / Lot Specs</span><span class="val">${escapeHtml(prop.preferred_specs)}</span></td><td><span class="lbl">Estimated Budget Range</span><span class="val-b">${escapeHtml(prop.budget_range)}</span></td></tr>
-      <tr><td colspan="2"><span class="lbl">Nature of Inquiry</span><div class="chk-wrap">${renderCheckGroupHtml(['Request for Sample Computation / Price List', 'Schedule a Site Viewing / Tripping', 'Check Unit / Lot Availability', 'Financing & Payment Terms Inquiry', 'Submit a Formal Offer / Letter of Intent'], prop.nature_of_inquiry)}</div></td></tr>
-      <tr><td colspan="2"><span class="lbl">Target Purchase Timeline</span><div class="chk-wrap">${renderCheckGroupHtml(['Immediate (Within 30 days)', '1–3 Months', '3–6 Months', 'Just Browsing'], prop.purchase_timeline)}</div></td></tr>
-      <tr><td colspan="2"><span class="lbl">Preferred Payment / Financing Mode</span><div class="chk-wrap">${renderCheckGroupHtml(['Spot Cash', 'Deferred Cash', 'Bank Financing', 'Pag-IBIG Housing Loan', 'In-House Financing'], prop.financing_mode)}</div></td></tr>
-      <tr><td colspan="2"><span class="lbl">Client Message / Specific Questions</span><span class="val">${escapeHtml(prop.client_message)}</span></td></tr>
-    </table>
-    <div class="sec-bar">D. Compliance &amp; Acknowledgment (Mandatory Under PH Law)</div>
-    <table class="tbl">
-      <tr><td colspan="2"><p class="decl"><span class="chk-box checked" style="margin-right:5px;">✓</span><strong>Data Privacy Consent (RA 10173):</strong> I agree to the collection and processing of my personal data by Human Shelter Realty for responding to my property inquiry, providing computations, and coordinating property viewings.</p></td></tr>
-      <tr>
-        <td><div class="sig-role">Client Submission Confirmation</div><div class="sig-line">${escapeHtml(cli.full_name)}</div><div class="sig-sub">${escapeHtml(comp.client_confirmation)}</div></td>
-        <td><div class="sig-role">Brokerage Acknowledgment Receipt</div><div class="sig-line">${escapeHtml(comp.received_by)}</div><div class="sig-sub">Date &amp; Time Received: ${escapeHtml(comp.received_datetime)}</div></td>
-      </tr>
-    </table>
+    <section class="sec-block">
+      <div class="sec-bar">A. System / Intake Tracking Metadata</div>
+      <table class="tbl">
+        <tr>
+          <td><span class="lbl">Inquiry Reference / Ticket No.</span><span class="val-b">${escapeHtml(intake.ticket_no)}</span></td>
+          <td><span class="lbl">Date &amp; Exact Timestamp Submitted</span><span class="val-b">${escapeHtml(intake.submitted_datetime)}</span></td>
+        </tr>
+        <tr><td colspan="2"><span class="lbl">Submission Source / Channel</span><div class="chk-wrap">${renderCheckGroupHtml(['Website', 'Social Media', 'Walk-In', 'Direct Referral'], intake.source_channel)}</div></td></tr>
+        <tr><td colspan="2"><span class="lbl">Assigned Broker / Accredited Salesperson</span><span class="val-b">${escapeHtml(intake.assigned_practitioner)}</span></td></tr>
+        <tr><td colspan="2"><span class="lbl">Inquiry Status</span><div class="chk-wrap">${renderCheckGroupHtml(['New / Unread', 'Contacted', 'Scheduled for Viewing', 'Endorsed to Developer/Owner'], intake.inquiry_status)}</div></td></tr>
+      </table>
+    </section>
+    <section class="sec-block">
+      <div class="sec-bar">B. Client / Inquirer Details</div>
+      <table class="tbl">
+        <tr><td><span class="lbl">Full Name</span><span class="val-b">${escapeHtml(cli.full_name)}</span></td><td><span class="lbl">Current Location / City</span><span class="val">${escapeHtml(cli.current_city)}</span></td></tr>
+        <tr><td><span class="lbl">Mobile Number</span><span class="val">${escapeHtml(cli.mobile)}</span></td><td><span class="lbl">Email Address</span><span class="val">${escapeHtml(cli.email)}</span></td></tr>
+        <tr><td><span class="lbl">Nationality / Citizenship</span><div class="chk-wrap">${renderCheckGroupHtml(['Filipino', 'Dual Citizen', 'Foreign National'], cli.nationality)}</div></td><td><span class="lbl">Civil Status</span><div class="chk-wrap">${renderCheckGroupHtml(['Single', 'Married'], cli.civil_status)}</div></td></tr>
+        <tr><td colspan="2"><span class="lbl">Buyer Classification</span><div class="chk-wrap">${renderCheckGroupHtml(['Direct Buyer', 'Representing a Buyer (SPA / Family)', 'Co-Broker / Referring Agent'], cli.buyer_classification)}</div></td></tr>
+      </table>
+    </section>
+    <section class="sec-block">
+      <div class="sec-bar">C. Specific Property &amp; Transaction Details</div>
+      <table class="tbl">
+        <tr><td><span class="lbl">Target Property / Listing Reference</span><span class="val-b">${escapeHtml(prop.target_reference)}</span></td><td><span class="lbl">Property Location</span><span class="val">${escapeHtml(prop.location)}</span></td></tr>
+        <tr><td><span class="lbl">Preferred Unit / Lot Specs</span><span class="val">${escapeHtml(prop.preferred_specs)}</span></td><td><span class="lbl">Estimated Budget Range</span><span class="val-b">${escapeHtml(prop.budget_range)}</span></td></tr>
+        <tr><td colspan="2"><span class="lbl">Nature of Inquiry</span><div class="chk-wrap">${renderCheckGroupHtml(['Request for Sample Computation / Price List', 'Schedule a Site Viewing / Tripping', 'Check Unit / Lot Availability', 'Financing & Payment Terms Inquiry', 'Submit a Formal Offer / Letter of Intent'], prop.nature_of_inquiry)}</div></td></tr>
+        <tr><td colspan="2"><span class="lbl">Target Purchase Timeline</span><div class="chk-wrap">${renderCheckGroupHtml(['Immediate (Within 30 days)', '1–3 Months', '3–6 Months', 'Just Browsing'], prop.purchase_timeline)}</div></td></tr>
+        <tr><td colspan="2"><span class="lbl">Preferred Payment / Financing Mode</span><div class="chk-wrap">${renderCheckGroupHtml(['Spot Cash', 'Deferred Cash', 'Bank Financing', 'Pag-IBIG Housing Loan', 'In-House Financing'], prop.financing_mode)}</div></td></tr>
+        <tr><td colspan="2"><span class="lbl">Client Message / Specific Questions</span><span class="val">${escapeHtml(prop.client_message)}</span></td></tr>
+      </table>
+    </section>
+    <section class="sec-block">
+      <div class="sec-bar">D. Compliance &amp; Acknowledgment (Mandatory Under PH Law)</div>
+      <table class="tbl">
+        <tr><td colspan="2"><p class="decl"><span class="chk-box checked" style="margin-right:5px;">✓</span><strong>Data Privacy Consent (RA 10173):</strong> I agree to the collection and processing of my personal data by Human Shelter Realty for responding to my property inquiry, providing computations, and coordinating property viewings.</p></td></tr>
+        <tr>
+          <td><div class="sig-role">Client Submission Confirmation</div><div class="sig-line">${escapeHtml(cli.full_name)}</div><div class="sig-sub">${escapeHtml(comp.client_confirmation)}</div></td>
+          <td><div class="sig-role">Brokerage Acknowledgment Receipt</div><div class="sig-line">${escapeHtml(comp.received_by)}</div><div class="sig-sub">Date &amp; Time Received: ${escapeHtml(comp.received_datetime)}</div></td>
+        </tr>
+      </table>
+    </section>
     ${kycHtml}
   </div>
 </body>

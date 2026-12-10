@@ -11,8 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { inquiryService } from '@/services/inquiryService';
-import StatusBadge from '../dashboard/StatusBadge';
+import { inquiryService, formatRecentMessagePreview } from '@/services/inquiryService';
 import InquiryConversationPanel, { resolveInquirySessionStatus } from './InquiryConversationPanel';
 import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import TransactionStatusTracker, {
@@ -70,80 +69,6 @@ function formatWaitBadge(createdAt, viewerRole) {
   if (mins < 60) return `Waiting ${mins}m`;
   const hrs = Math.floor(mins / 60);
   return `Waiting ${hrs}h`;
-}
-
-function resolveInboxLifecycleBadge(
-  item,
-  threadSessionStatus,
-  viewerRole,
-  reassignedNotice,
-  isBrokerInvited
-) {
-  if (reassignedNotice) {
-    return {
-      label: 'Moved',
-      pillClass: 'bg-slate-200 text-slate-700 border border-slate-300',
-      dotClass: 'bg-slate-500',
-    };
-  }
-  if (isBrokerInvited) {
-    return {
-      label: 'Broker Invited',
-      pillClass: 'bg-teal-50 text-primary border border-primary/30',
-      dotClass: 'bg-primary',
-    };
-  }
-
-  const status = String(item?.status || '').toUpperCase();
-
-  if (status === 'RESOLVED' || status === 'CLOSED' || threadSessionStatus === 'ended') {
-    return {
-      label: 'Closed',
-      pillClass: 'bg-slate-100 text-slate-600 border border-slate-200',
-      dotClass: 'bg-slate-400',
-    };
-  }
-  if (status === 'RESERVED') {
-    return {
-      label: 'Reserved',
-      pillClass: 'bg-teal-50 text-primary border border-primary/30',
-      dotClass: 'bg-primary',
-    };
-  }
-  if (status === 'SCHEDULED') {
-    return {
-      label: 'Scheduled',
-      pillClass: 'bg-blue-50 text-blue-700 border border-blue-200',
-      dotClass: 'bg-blue-500',
-    };
-  }
-  if (status === 'REOPENED') {
-    return {
-      label: 'Reopened',
-      pillClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-      dotClass: 'bg-amber-500',
-    };
-  }
-  if (threadSessionStatus === 'waiting') {
-    return {
-      label: viewerRole !== 'client' ? formatWaitBadge(item.created_at, viewerRole) : 'Waiting',
-      pillClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-      dotClass: 'bg-amber-500',
-    };
-  }
-  if (threadSessionStatus === 'ongoing' || status === 'ASSIGNED') {
-    return {
-      label: 'In Progress',
-      pillClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-      dotClass: 'bg-emerald-500',
-    };
-  }
-
-  return {
-    label: 'New',
-    pillClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-    dotClass: 'bg-amber-500',
-  };
 }
 
 export default function InquiryInboxSplitView({
@@ -476,21 +401,11 @@ export default function InquiryInboxSplitView({
             <p className="font-semibold text-on-surface text-sm truncate">
               {inq.client_name}
             </p>
-            <div className="flex items-center gap-2 mt-1">
-              <StatusBadge status={inq.status || 'NEW'} />
-              <span className="text-xs text-on-surface-variant tabular-nums">
-                {inq.reference_code || inq.id}
-              </span>
-            </div>
+            <p className="text-xs text-on-surface-variant tabular-nums mt-0.5">
+              {inq.reference_code || inq.id}
+            </p>
           </div>
         </div>
-
-        <TransactionStatusTracker
-          inquiry={inq}
-          appointments={linkedAppointments}
-          reservationKyc={linkedReservationKyc}
-          loading={timelineLoading}
-        />
 
         {/* Property Snapshot */}
         <div className="rounded-lg border border-outline bg-surface p-3 flex flex-col gap-2">
@@ -625,23 +540,15 @@ export default function InquiryInboxSplitView({
               const isSelected = String(item.id) === String(selectedInquiry?.id);
               const isUnread = (item.status || '').toUpperCase() === 'NEW';
               const threadSessionStatus = resolveInquirySessionStatus(item);
-              const isBrokerInvited = viewerRole === 'broker' && item.broker_invite?.status === 'invited';
               const reassignedNotice = reassignedByInquiryId[String(item.id)] || null;
-              const lifecycleBadge = resolveInboxLifecycleBadge(
-                item,
-                threadSessionStatus,
-                viewerRole,
-                reassignedNotice,
-                isBrokerInvited
-              );
+              const waitingLabel =
+                threadSessionStatus === 'waiting'
+                  ? (viewerRole !== 'client' ? formatWaitBadge(item.created_at, viewerRole) : 'Waiting')
+                  : null;
               const displayTitle =
                 viewerRole === 'client'
                   ? item.property_title || 'Property Inquiry'
                   : item.client_name || 'Client Inquiry';
-              const displaySub =
-                viewerRole === 'client'
-                  ? item.agent_name || 'Awaiting consultant'
-                  : item.property_title || 'General Inquiry';
 
               return (
                 <Button
@@ -693,38 +600,39 @@ export default function InquiryInboxSplitView({
                             aria-label="New unread inquiry"
                           />
                         )}
-                        <span>{formatThreadShortDate(item.created_at)}</span>
+                        <span>{formatThreadShortDate(item.updated_at || item.created_at)}</span>
                       </span>
                     </div>
 
-                    <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
-
-                    <div className="flex items-center gap-2 text-xs text-on-surface-variant min-w-0">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-on-surface-variant shrink-0">
-                        <span className={`size-1.5 rounded-full ${lifecycleBadge.dotClass}`} />
-                        <span>{lifecycleBadge.label}</span>
-                      </span>
-                      {viewerRole === 'broker' && item.agent_name && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="truncate">{item.agent_name}</span>
-                        </>
-                      )}
-                    </div>
-                    <p
-                      className={`text-xs line-clamp-1 ${isUnread ? 'text-on-surface font-medium' : 'text-on-surface-variant'
-                        }`}
-                    >
-                      {reassignedNotice ? (
-                        <span className="text-on-surface font-medium">
-                          Client moved to a new agent
+                    <div className="flex items-center justify-between gap-2 min-w-0">
+                      <p
+                        className={`text-xs truncate min-w-0 flex-1 ${isUnread ? 'text-on-surface font-medium' : 'text-on-surface-variant'
+                          }`}
+                      >
+                        {reassignedNotice ? (
+                          <span className="text-on-surface font-medium">
+                            Client moved to a new agent
+                          </span>
+                        ) : typingByInquiryId[item.id] ? (
+                          <span className="text-primary font-medium">Typing...</span>
+                        ) : (
+                          (() => {
+                            const msgs = Array.isArray(item.messages) ? item.messages : [];
+                            const latestPreview =
+                              msgs.length > 0
+                                ? formatRecentMessagePreview(msgs[msgs.length - 1])
+                                : '';
+                            return latestPreview || item.last_message || 'No messages yet';
+                          })()
+                        )}
+                      </p>
+                      {waitingLabel && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 tabular-nums shrink-0">
+                          <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+                          <span>{waitingLabel}</span>
                         </span>
-                      ) : typingByInquiryId[item.id] ? (
-                        <span className="text-primary font-medium">Typing...</span>
-                      ) : (
-                        item.last_message || 'No messages yet'
                       )}
-                    </p>
+                    </div>
                   </div>
                 </Button>
               );

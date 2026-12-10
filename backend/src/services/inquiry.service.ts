@@ -2972,11 +2972,16 @@ export class InquiryService {
       representativeName: row.representative_name || '',
       representativeContact: row.representative_contact || '',
       representativeEmail: row.representative_email || '',
+      paymentReferenceNo: row.payment_reference_no || '',
+      reservationFeeAmount: Number(row.reservation_fee_amount ?? 0),
+      proofOfPaymentUrl: row.proof_of_payment_url || '',
+      proofOfPaymentName: row.proof_of_payment_name || '',
       reviewStatus: row.review_status || 'pending_review',
       brokerNote: row.broker_note || '',
       submittedBy: row.submitted_by || null,
       submittedAt: row.submitted_at,
       reviewedBy: row.reviewed_by || null,
+      reviewedByName: row.reviewer?.full_name || row.reviewed_by_name || '',
       reviewedAt: row.reviewed_at || null,
       updatedAt: row.updated_at,
     };
@@ -3002,7 +3007,7 @@ export class InquiryService {
       try {
         const { data, error } = await supabaseAdmin
           .from('inquiry_reservation_kyc')
-          .select('*')
+          .select('*, reviewer:reviewed_by(full_name)')
           .eq('inquiry_id', inquiryId)
           .maybeSingle();
 
@@ -3065,6 +3070,10 @@ export class InquiryService {
       representativeName: payload.representativeName || '',
       representativeContact: payload.representativeContact || '',
       representativeEmail: payload.representativeEmail || '',
+      paymentReferenceNo: payload.paymentReferenceNo || '',
+      reservationFeeAmount: Number(payload.reservationFeeAmount ?? 0),
+      proofOfPaymentUrl: payload.proofOfPaymentUrl || '',
+      proofOfPaymentName: payload.proofOfPaymentName || '',
       reviewStatus: 'pending_review',
       brokerNote: '',
       submittedBy: actor.id || null,
@@ -3102,6 +3111,10 @@ export class InquiryService {
           representative_name: record.representativeName || null,
           representative_contact: record.representativeContact || null,
           representative_email: record.representativeEmail || null,
+          payment_reference_no: record.paymentReferenceNo || null,
+          reservation_fee_amount: record.reservationFeeAmount || 0,
+          proof_of_payment_url: record.proofOfPaymentUrl || null,
+          proof_of_payment_name: record.proofOfPaymentName || null,
           review_status: 'pending_review',
           broker_note: null,
           submitted_by: actor.id || null,

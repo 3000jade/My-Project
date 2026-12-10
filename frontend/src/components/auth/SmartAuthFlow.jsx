@@ -152,7 +152,7 @@ export default function SmartAuthFlow() {
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
 
-    const targetEmail = String(emailInput || '').trim().toLowerCase();
+    const targetEmail = String(emailInput || '').trim();
     const nextFieldErrors = { email: '', password: '' };
 
     if (!targetEmail) {

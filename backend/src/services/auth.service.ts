@@ -101,8 +101,19 @@ export class AuthService {
       return result;
     }
 
+    const trimmedEmail = String(email || '').trim();
+    const { data: exactProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('id, email')
+      .eq('email', trimmedEmail)
+      .maybeSingle();
+
+    if (!exactProfile || exactProfile.email !== trimmedEmail) {
+      throw new Error('Invalid login credentials.');
+    }
+
     const { data, error } = await supabase.auth.signInWithPassword({
-      email,
+      email: trimmedEmail,
       password,
     });
 

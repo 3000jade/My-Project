@@ -155,8 +155,9 @@ export class AppointmentController {
 
       const user = (req as any).user;
       const payload = { ...req.body };
-      if (user && user.role === 'client' && !payload.client_id) {
-        payload.client_id = user.id;
+      if (user && user.role === 'client') {
+        if (!payload.client_id) payload.client_id = user.id;
+        if (!payload.client_email && user.email) payload.client_email = user.email;
       }
 
       const appointment = await AppointmentService.createAppointment(payload, { actor: user });

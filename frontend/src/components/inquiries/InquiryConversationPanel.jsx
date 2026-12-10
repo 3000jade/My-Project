@@ -29,6 +29,7 @@ import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
 import AgentConnectionBanner from './AgentConnectionBanner';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
 import TypingIndicatorBubble from './TypingIndicatorBubble';
+import { appointmentService } from '../../services/appointmentService';
 import {
   Card,
   CardHeader,
@@ -286,14 +287,73 @@ export default function InquiryConversationPanel({
     const atts = Array.isArray(m?.attachments) ? m.attachments : [];
     atts.forEach((a) => {
       if (a?.type === 'inquiry_form_submission' && (a.formId || a.id)) {
-        submittedFormById[String(a.formId || a.id)] = {
+        const key = String(a.formId || a.id);
+        const existing = submittedFormById[key];
+        submittedFormById[key] = {
           formStatus:
-            a.formStatus || (a.formType === 'general' ? 'submitted' : 'pending_review'),
-          formData: a.formData || null,
+            existing?.formStatus === 'approved'
+              ? 'approved'
+              : a.formStatus || 'pending_review',
+          formData: a.formData || existing?.formData || null,
+        };
+      } else if (a?.type === 'inquiry_form_approval' && (a.formId || a.id)) {
+        const key = String(a.formId || a.id);
+        submittedFormById[key] = {
+          formStatus: 'approved',
+          formData: a.formData || submittedFormById[key]?.formData || null,
         };
       }
     });
   });
+
+  const canRoleApproveForm = (role, formType) => {
+    if (role === 'broker' || role === 'sales_admin' || role === 'admin') return true;
+    if (role === 'agent') return formType === 'general' || formType === 'schedule';
+    return false;
+  };
+
+  const handleBrokerApproveForm = async ({ formId, formType, formData }) => {
+    if (!onSendReply || !canRoleApproveForm(viewerRole, formType || 'general')) return;
+    if (formType === 'schedule' && formData?.scheduleDate) {
+      const normalizedMode = String(formData.viewingMode || '').toUpperCase();
+      const appointmentType =
+        normalizedMode === 'ONLINE' ? 'Online Consultation' : 'Site Visit';
+      try {
+        await appointmentService.createAppointment({
+          inquiry_id: inquiry.id,
+          client_id: inquiry.client_id || null,
+          client_name: formData.fullName || inquiry.name || 'Client',
+          client_email: formData.email || inquiry.email || '',
+          client_phone: formData.mobile || inquiry.phone || '+63 900 000 0000',
+          property_id: String(formData.propertyId || inquiry.property_id || '1'),
+          property_title: formData.propertyTitle || inquiry.property_title || 'Property Viewing',
+          property_address: formData.propertyLocation || '',
+          location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || '',
+          agent_id: formData.agentId || inquiry.agent_id || null,
+          agent_name: formData.agentName || inquiry.agent_name || 'Unassigned Queue',
+          appointment_date: formData.scheduleDate,
+          appointment_time: formData.scheduleTime || '10:00',
+          appointment_type: appointmentType,
+          notes: formData.notes || '',
+          status: 'CONFIRMED',
+        });
+      } catch (err) {
+        console.error('[InquiryConversationPanel] Failed to sync approved schedule to appointments:', err);
+      }
+    }
+    await onSendReply('Approved client inquiry form and saved to Clients.', [
+      {
+        type: 'inquiry_form_approval',
+        id: `app-${formId}`,
+        formId,
+        formType,
+        formStatus: 'approved',
+        formData: {
+          ...(formData || {}),
+        },
+      },
+    ]);
+  };
 
   const handleClientFormSubmit = async ({
     formId,
@@ -937,12 +997,27 @@ export default function InquiryConversationPanel({
                         const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
                         const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
                         const inquiryForms = msgAttachments.filter((a) => a?.type === 'inquiry_form');
+                        const hasFormStatusEvent = msgAttachments.some(
+                          (a) =>
+                            a?.type === 'inquiry_form_submission' ||
+                            a?.type === 'inquiry_form_approval'
+                        );
                         const fileAttachments = msgAttachments.filter(
                           (a) =>
                             a?.type !== 'property_card' &&
                             a?.type !== 'inquiry_form' &&
-                            a?.type !== 'inquiry_form_submission'
+                            a?.type !== 'inquiry_form_submission' &&
+                            a?.type !== 'inquiry_form_approval'
                         );
+
+                        if (
+                          hasFormStatusEvent &&
+                          inquiryForms.length === 0 &&
+                          propertyCards.length === 0 &&
+                          fileAttachments.length === 0
+                        ) {
+                          return null;
+                        }
 
                         const displayContent = resolveDisplayMessageContent(msg, idx, inquiry);
 
@@ -981,7 +1056,7 @@ export default function InquiryConversationPanel({
                                   </span>
                                 </MessageHeader>
 
-                                {displayContent && (
+                                {displayContent && inquiryForms.length === 0 && (
                                   <Bubble
                                     variant={isOwnMessage ? 'default' : 'muted'}
                                     align={isOwnMessage ? 'end' : 'start'}
@@ -1022,7 +1097,8 @@ export default function InquiryConversationPanel({
 
                                       const isCompleted =
                                         effectiveStatus === 'submitted' ||
-                                        effectiveStatus === 'pending_review';
+                                        effectiveStatus === 'pending_review' ||
+                                        effectiveStatus === 'approved';
                                       const cardDetails = {
                                         ...(formAtt.formData || {}),
                                         ...(isCompleted && submittedInfo?.formData
@@ -1063,6 +1139,15 @@ export default function InquiryConversationPanel({
                                                 </p>
                                               </div>
                                             </div>
+                                            {effectiveStatus === 'approved' ? (
+                                              <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200 normal-case tracking-normal shrink-0">
+                                                Approved
+                                              </Badge>
+                                            ) : (effectiveStatus === 'pending_review' || effectiveStatus === 'submitted') ? (
+                                              <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200 normal-case tracking-normal shrink-0">
+                                                Pending Review
+                                              </Badge>
+                                            ) : null}
                                           </div>
 
                                           {formAtt.formType === 'schedule' && (
@@ -1134,34 +1219,50 @@ export default function InquiryConversationPanel({
                                                   ? 'Filling Form...'
                                                   : 'Open & Fill Form'}
                                             </Button>
-                                          ) : (
+                                          ) : (() => {
+                                            const formKind = formAtt.formType || 'general';
+                                            const canApproveCard = canRoleApproveForm(viewerRole, formKind);
+                                            return (
                                             <div className="flex flex-col gap-2">
                                               <div className="rounded-lg border border-outline bg-background px-3 py-2 text-xs text-on-surface-variant">
-                                                {effectiveStatus === 'submitted'
-                                                  ? 'Client submitted this form.'
-                                                  : effectiveStatus === 'pending_review'
-                                                    ? 'Client submitted — pending broker/agent review.'
+                                                {effectiveStatus === 'approved'
+                                                  ? 'Approved and saved to Clients.'
+                                                  : effectiveStatus === 'pending_review' || effectiveStatus === 'submitted'
+                                                    ? formKind === 'reservation'
+                                                      ? 'Client submitted — pending broker and sales admin approval.'
+                                                      : 'Client submitted — pending review and approval.'
                                                     : 'Waiting for client to fill out the form.'}
                                               </div>
                                               <Button
                                                 type="button"
-                                                variant="outline"
+                                                variant={
+                                                  canApproveCard &&
+                                                  (effectiveStatus === 'pending_review' || effectiveStatus === 'submitted')
+                                                    ? 'default'
+                                                    : 'outline'
+                                                }
                                                 onClick={() =>
                                                   setActiveClientForm({
                                                     ...formAtt,
                                                     formId: fId,
+                                                    effectiveStatus,
                                                     readOnly: true,
                                                     formData: cardDetails,
                                                   })
                                                 }
                                                 className="w-full min-h-11 text-sm"
                                               >
-                                                {isCompleted
-                                                  ? 'Review Submitted Form'
-                                                  : 'View Form Details'}
+                                                {effectiveStatus === 'approved'
+                                                  ? 'View Approved Form'
+                                                  : isCompleted
+                                                    ? canApproveCard
+                                                      ? 'Review & Approve Form'
+                                                      : 'Review Submitted Form'
+                                                    : 'View Form Details'}
                                               </Button>
                                             </div>
-                                          )}
+                                            );
+                                          })()}
                                         </div>
                                       );
                                     })}
@@ -1425,6 +1526,12 @@ export default function InquiryConversationPanel({
         inquiry={inquiry}
         submittingExternal={sendingReply}
         onSubmitForm={handleClientFormSubmit}
+        canApprove={
+          canRoleApproveForm(viewerRole, activeClientForm?.formType || 'general') &&
+          (activeClientForm?.effectiveStatus === 'pending_review' ||
+            activeClientForm?.effectiveStatus === 'submitted')
+        }
+        onApproveForm={handleBrokerApproveForm}
       />
 
       {viewerRole === 'client' && hasAssignedAgent && (

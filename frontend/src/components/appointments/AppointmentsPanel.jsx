@@ -81,6 +81,7 @@ export default function AppointmentsPanel({
   appointments = [],
   agents = [],
   currentUserId = null,
+  currentUser = null,
   loading = false,
   onRefresh,
   onOpenSchedulingSettings,
@@ -170,7 +171,6 @@ export default function AppointmentsPanel({
           .some((v) => String(v).toLowerCase().includes(q));
       });
   }, [linkedInquiries, appointments, search]);
-  const [clientTimeFilter, setClientTimeFilter] = useState('UPCOMING');
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
@@ -194,20 +194,9 @@ export default function AppointmentsPanel({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const todayStr = new Date().toISOString().split('T')[0];
     return appointments.filter((item) => {
       if (isStaff && statusFilter !== 'ALL' && item.status !== statusFilter) {
         return false;
-      }
-      if (role === 'client') {
-        if (item.status !== 'CONFIRMED' && item.status !== 'COMPLETED') {
-          return false;
-        }
-        const isPast =
-          item.status === 'COMPLETED' ||
-          item.appointment_date < todayStr;
-        if (clientTimeFilter === 'UPCOMING' && isPast) return false;
-        if (clientTimeFilter === 'PAST' && !isPast) return false;
       }
 
       if (q) {
@@ -216,7 +205,7 @@ export default function AppointmentsPanel({
       }
       return true;
     });
-  }, [appointments, role, isStaff, statusFilter, clientTimeFilter, search]);
+  }, [appointments, isStaff, statusFilter, search]);
 
   const handleStatusChange = async (apt, nextStatus) => {
     setBusyId(apt.id);
@@ -427,10 +416,16 @@ export default function AppointmentsPanel({
                 <Plus className="size-4" /> New Appointment
               </Button>
             ) : (
-              <Button asChild size="sm" className="gap-1">
-                <Link to="/properties">
-                  <Compass className="size-4" /> Book a Viewing
-                </Link>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setCreateInitialDate('');
+                  setCreateOpen(true);
+                }}
+                className="gap-1"
+              >
+                <Compass className="size-4" /> Book a Viewing
               </Button>
             )}
           </div>
@@ -562,27 +557,6 @@ export default function AppointmentsPanel({
                 <NativeSelectOption value="CANCELLED">Cancelled</NativeSelectOption>
               </NativeSelect>
             )}
-
-            {role === 'client' && (
-              <div className="flex items-center gap-2 shrink-0">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={clientTimeFilter === 'UPCOMING' ? 'default' : 'outline'}
-                  onClick={() => setClientTimeFilter('UPCOMING')}
-                >
-                  Upcoming
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={clientTimeFilter === 'PAST' ? 'default' : 'outline'}
-                  onClick={() => setClientTimeFilter('PAST')}
-                >
-                  Past
-                </Button>
-              </div>
-            )}
           </div>
 
           {/* Calendar (default) OR Reservations Ledger OR Table / Client Cards */}
@@ -678,14 +652,10 @@ export default function AppointmentsPanel({
               onSelectAppointment={setDetailTarget}
               onOpenSchedulingSettings={onOpenSchedulingSettings}
               schedulingSettingsLabel={schedulingSettingsLabel}
-              onQuickCreateDate={
-                isStaff
-                  ? (dateStr) => {
-                      setCreateInitialDate(dateStr);
-                      setCreateOpen(true);
-                    }
-                  : undefined
-              }
+              onQuickCreateDate={(dateStr) => {
+                setCreateInitialDate(dateStr);
+                setCreateOpen(true);
+              }}
             />
           ) : filtered.length === 0 ? (
             <EmptyState
@@ -862,7 +832,10 @@ export default function AppointmentsPanel({
 
       {/* Reschedule Dialog */}
       <Dialog open={Boolean(rescheduleTarget)} onOpenChange={(open) => !open && setRescheduleTarget(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent
+          data-lenis-prevent="true"
+          className="max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar"
+        >
           <DialogHeader>
             <DialogTitle>Reschedule Appointment</DialogTitle>
           </DialogHeader>
@@ -908,12 +881,14 @@ export default function AppointmentsPanel({
         onConfirm={handleVisualReassignConfirm}
       />
 
-      {/* Guided 2-Step New Appointment Modal (Staff only) */}
+      {/* Guided 2-Step New Appointment Modal (Staff & Client) */}
       <NewAppointmentModal
         open={createOpen}
         onOpenChange={setCreateOpen}
         isBroker={isBroker}
-        currentUserId={currentUserId}
+        isClient={role === 'client'}
+        currentUserId={currentUserId || currentUser?.id || null}
+        currentUser={currentUser}
         agents={agents}
         appointments={appointments}
         initialDate={createInitialDate}
@@ -930,7 +905,10 @@ export default function AppointmentsPanel({
           }
         }}
       >
-        <DialogContent className="w-11/12 max-w-md p-6 gap-4">
+        <DialogContent
+          data-lenis-prevent="true"
+          className="w-11/12 max-w-md max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar p-6 gap-4"
+        >
           <DialogHeader>
             <DialogTitle className="text-lg">Reject Endorsed Appointment</DialogTitle>
           </DialogHeader>

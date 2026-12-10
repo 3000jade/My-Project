@@ -5,9 +5,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 const STATUS_BADGE = {
+  PENDING_APPROVAL: { label: 'Pending Approval', className: 'bg-amber-50 text-amber-800 border-amber-200' },
   REQUESTED: { label: 'Requested', className: 'bg-amber-50 text-amber-700 border-amber-200' },
   CONFIRMED: { label: 'Confirmed', className: 'bg-blue-50 text-blue-700 border-blue-200' },
   COMPLETED: { label: 'Completed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  REJECTED: { label: 'Rejected', className: 'bg-red-50 text-red-700 border-red-200' },
   CANCELLED: { label: 'Cancelled', className: 'bg-slate-100 text-slate-600 border-slate-200 line-through' },
   NO_SHOW: { label: 'No-Show', className: 'bg-red-50 text-red-600 border-red-200' },
 };
@@ -36,7 +38,10 @@ export default function ClientAppointmentCardList({
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {appointments.map((apt) => {
         const statusMeta = STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
-        const isActive = apt.status === 'REQUESTED' || apt.status === 'CONFIRMED';
+        const isActive =
+          apt.status === 'REQUESTED' ||
+          apt.status === 'PENDING_APPROVAL' ||
+          apt.status === 'CONFIRMED';
         const countdown = getCountdownLabel(apt.appointment_date);
         const isBusy = busyId === apt.id;
 

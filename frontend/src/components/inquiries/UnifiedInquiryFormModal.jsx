@@ -43,6 +43,7 @@ import {
 } from '@/components/appointments/VisualAssignmentPickers';
 import { appointmentService } from '@/services/appointmentService';
 import { inquiryService } from '@/services/inquiryService';
+import propertyService from '@/services/propertyService';
 import { saleService } from '@/services/saleService';
 import {
   INQUIRY_TYPE_OPTIONS,
@@ -55,6 +56,7 @@ import {
   createEmptyReservationKyc,
   extractAutoFillFromInquiry,
   loadInquiryFormDraft,
+  reviewSubmittedClientRecord,
   saveInquiryFormDraft,
   submitClientInquiryRecord,
 } from './inquiryAutoFillHelper';
@@ -86,7 +88,6 @@ const BUYER_CLASS_OPTIONS = [
 const VIEWING_MODE_OPTIONS = [
   'Site Visit (In-Person)',
   'Virtual Tour',
-  'Consultation',
 ];
 
 const HOURS_12 = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
@@ -267,8 +268,8 @@ function buildInitialDraft(inquiry, property, currentUser = null, formCard = nul
     scheduleTime: cardData.scheduleTime ?? saved.scheduleTime ?? '',
     scheduleEndTime: cardData.scheduleEndTime ?? saved.scheduleEndTime ?? '',
     viewingMode:
-      (cardData.viewingMode ?? saved.viewingMode) === 'Office Consultation'
-        ? 'Consultation'
+      ['Office Consultation', 'Consultation'].includes(cardData.viewingMode ?? saved.viewingMode)
+        ? 'Site Visit (In-Person)'
         : (cardData.viewingMode ?? saved.viewingMode ?? 'Site Visit (In-Person)'),
     inquiryType: cardData.inquiryType ?? saved.inquiryType ?? pipeline.inquiry_type ?? 'SITE_VISIT',
     scheduleNotes: cardData.scheduleNotes ?? saved.scheduleNotes ?? '',
@@ -337,72 +338,6 @@ function AssignedAgentSummaryCard({ agent }) {
   );
 }
 
-function buildChatSummary(formType, formState, inquiry, property, assignedAgent) {
-  const ref = inquiry?.reference_code || inquiry?.id || 'Inquiry';
-  const clientName = formState.fullName.trim() || inquiry?.client_name || 'Client';
-  const targetProperty =
-    formState.targetReference || property?.title || inquiry?.property_title || 'Selected Property';
-  const agentLine = assignedAgent?.name ? `• Assigned Agent: ${assignedAgent.name}` : null;
-
-  if (formType === 'schedule') {
-    const typeMeta = getInquiryTypeMeta(formState.inquiryType);
-    const timeSummary = formState.scheduleTime
-      ? formState.scheduleEndTime
-        ? `${formState.scheduleTime} – ${formState.scheduleEndTime}`
-        : formState.scheduleTime
-      : 'To be confirmed';
-    const lines = [
-      `Schedule Inquiry Summary (${ref}):`,
-      `• Client: ${clientName}`,
-      ...(agentLine ? [agentLine] : []),
-      `• Property: ${targetProperty}`,
-      `• Budget: ${formState.budgetRange || 'To be confirmed'}`,
-      `• Financing: ${formState.financingMode}`,
-      `• Timeline: ${formState.purchaseTimeline}`,
-      `• Purpose: ${typeMeta.label}`,
-      `• Viewing Format: ${formState.viewingMode}`,
-      `• Preferred Date: ${formState.scheduleDate || 'To be confirmed'}`,
-      `• Preferred Time: ${timeSummary}`,
-    ];
-    if (formState.scheduleNotes.trim()) {
-      lines.push(`• Notes: ${formState.scheduleNotes.trim()}`);
-    }
-    return lines.join('\n');
-  }
-
-  if (formType === 'reservation') {
-    const kyc = formState.reservationKyc || {};
-    const buyerLegalName = [kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    const lines = [
-      `Reservation Inquiry Summary (${ref}):`,
-      `• Buyer: ${buyerLegalName || clientName}`,
-      ...(agentLine ? [agentLine] : []),
-      `• Property: ${targetProperty}`,
-      `• Financing: ${formState.financingMode}`,
-      `• Budget: ${formState.budgetRange || 'To be confirmed'}`,
-      `• Status: Submitted for Broker & Sales Review`,
-    ];
-    return lines.join('\n');
-  }
-
-  const lines = [
-    `General Client Detail Summary (${ref}):`,
-    `• Client: ${clientName}`,
-    ...(agentLine ? [agentLine] : []),
-    `• Target Property: ${targetProperty}`,
-    `• Budget: ${formState.budgetRange || 'To be confirmed'}`,
-    `• Financing: ${formState.financingMode}`,
-    `• Timeline: ${formState.purchaseTimeline}`,
-  ];
-  if (formState.clientMessage.trim()) {
-    lines.push(`• Notes: ${formState.clientMessage.trim()}`);
-  }
-  return lines.join('\n');
-}
-
 export default function UnifiedInquiryFormModal({
   open = false,
   onOpenChange,
@@ -415,6 +350,8 @@ export default function UnifiedInquiryFormModal({
   properties = [],
   onSendReply,
   onSubmitForm,
+  canApprove = false,
+  onApproveForm = null,
   sendingReply = false,
   submittingExternal = false,
   onPipelineChange,
@@ -436,6 +373,42 @@ export default function UnifiedInquiryFormModal({
   const [formError, setFormError] = useState('');
   const [reservationRequested, setReservationRequested] = useState(false);
   const [propertyPickerOpen, setPropertyPickerOpen] = useState(false);
+  const [fetchedProperties, setFetchedProperties] = useState([]);
+
+  useEffect(() => {
+    if (!propertyPickerOpen || properties.length > 0 || fetchedProperties.length > 0) return;
+    let active = true;
+    propertyService
+      .getProperties({ limit: 100 })
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : res?.data || res?.properties || [];
+        setFetchedProperties(
+          rows.map((p) => ({
+            id: p.id || p.listingKey,
+            title: p.title || p.property_title || 'Property',
+            location:
+              typeof p.location === 'string'
+                ? p.location
+                : [p.location?.address, p.location?.city, p.location?.stateOrProvince]
+                    .filter(Boolean)
+                    .join(', ') || p.address || '',
+            price: p.price,
+            price_raw: p.price_raw ?? p.price,
+            image: p.image || p.main_image || p.photos?.[0] || p.images?.[0] || '',
+            thumbnail: p.thumbnail || p.main_image || p.photos?.[0] || p.images?.[0] || '',
+          }))
+        );
+      })
+      .catch(() => {
+        // Keep empty list if catalog lookup fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [propertyPickerOpen, properties.length, fetchedProperties.length]);
+
+  const availableProperties = properties.length > 0 ? properties : fetchedProperties;
   const [selfAssignedHandler, setSelfAssignedHandler] = useState(null);
   const [assigningSelf, setAssigningSelf] = useState(false);
 
@@ -532,12 +505,12 @@ export default function UnifiedInquiryFormModal({
   };
 
   const selectedPropertyCard = useMemo(() => {
-    const byId = properties.find(
+    const byId = availableProperties.find(
       (item) => String(item.id) === String(formState.targetPropertyId)
     );
     if (byId) return byId;
     const byTitle = formState.targetReference
-      ? properties.find(
+      ? availableProperties.find(
           (item) =>
             String(item.title || '').toLowerCase() ===
             String(formState.targetReference).toLowerCase()
@@ -555,7 +528,7 @@ export default function UnifiedInquiryFormModal({
     }
     return null;
   }, [
-    properties,
+    availableProperties,
     formState.targetPropertyId,
     formState.targetReference,
     formState.location,
@@ -697,16 +670,8 @@ export default function UnifiedInquiryFormModal({
         }
       }
 
-      submitClientInquiryRecord(inquiry, formState, property);
-
-      const nextStatus = formType === 'general' ? 'submitted' : 'pending_review';
-      const summaryText = buildChatSummary(
-        formType,
-        formState,
-        inquiry,
-        selectedPropertyCard || property,
-        assignedAgent
-      );
+      const nextStatus = 'pending_review';
+      const summaryText = `Submitted ${meta.title}.`;
 
       await onSubmitForm?.({
         formId: formCard?.formId || formCard?.id || `form-${formType}-${Date.now()}`,
@@ -722,14 +687,59 @@ export default function UnifiedInquiryFormModal({
       });
 
       showSuccess(
-        nextStatus === 'pending_review' ? 'Submitted for Review' : 'Details Submitted',
-        nextStatus === 'pending_review'
-          ? 'Your form has been submitted and is now pending review.'
-          : 'Your client details have been saved and sent.'
+        'Submitted for Broker Review',
+        'Your form has been submitted for broker review and approval.'
       );
       onOpenChange?.(false);
     } catch (err) {
       showError(err?.response?.data?.error || err?.message || 'Unable to submit form. Please try again.');
+    } finally {
+      setSavingMode(null);
+    }
+  };
+
+  const handleBrokerApprove = async () => {
+    if (!inquiry?.id || !onApproveForm) return;
+    setSavingMode('approve');
+    try {
+      const targetProp = selectedPropertyCard || property;
+      const mergedFormData = {
+        ...formState,
+        propertyTitle: formState.targetReference || targetProp?.title || inquiry?.property_title || '',
+        propertyPrice: targetProp?.price || inquiry?.property_price || '',
+        propertyLocation: formState.location || targetProp?.location || inquiry?.property_location || '',
+      };
+      submitClientInquiryRecord(inquiry, mergedFormData, targetProp);
+      if (formType === 'reservation' && inquiryService.saveReservationKyc && mergedFormData.reservationKyc) {
+        try {
+          await inquiryService.saveReservationKyc(inquiry.id, mergedFormData.reservationKyc);
+        } catch {
+          // Proceed even if optional KYC persistence returns a validation warning
+        }
+      }
+      const reviewerName =
+        currentUser?.fullName ||
+        currentUser?.full_name ||
+        currentUser?.name ||
+        'Supervising Broker';
+      reviewSubmittedClientRecord(inquiry.id, {
+        status: formType === 'reservation' ? 'pending_review' : 'approved',
+        reviewedBy: reviewerName,
+      });
+      await onApproveForm({
+        formId: formCard?.formId || formCard?.id || `form-${formType}-${Date.now()}`,
+        formType,
+        formData: mergedFormData,
+      });
+      showSuccess(
+        formType === 'reservation' ? 'Endorsed to Sales Admin' : 'Approved & Saved',
+        formType === 'reservation'
+          ? 'Reservation form updated and queued for Sales Admin verification to reserve the property.'
+          : 'Client form approved and saved to the Clients tab.'
+      );
+      onOpenChange?.(false);
+    } catch (err) {
+      showError(err?.response?.data?.error || err?.message || 'Unable to approve form. Please try again.');
     } finally {
       setSavingMode(null);
     }
@@ -762,6 +772,10 @@ export default function UnifiedInquiryFormModal({
         showError('Please enter the client full name before saving.');
         return false;
       }
+      if (hasScheduleConflict) {
+        showError('The selected time overlaps an existing booking. Please choose an open time slot.');
+        return false;
+      }
 
       submitClientInquiryRecord(inquiry, formState, property);
 
@@ -782,7 +796,7 @@ export default function UnifiedInquiryFormModal({
             client_name: formState.fullName.trim(),
             client_email: formState.email.trim() || inquiry.client_email || 'client@example.com',
             client_phone: formState.mobile.trim() || inquiry.client_phone || '+63 917 000 0000',
-            property_id: String(property?.id || inquiry.property_id || '1'),
+            property_id: String(formState.targetPropertyId || property?.id || inquiry.property_id || '1'),
             property_title:
               formState.targetReference || property?.title || inquiry.property_title || 'Selected Property',
             location:
@@ -797,8 +811,15 @@ export default function UnifiedInquiryFormModal({
             appointment_type: formState.viewingMode,
             notes: formState.scheduleNotes.trim() || formState.clientMessage.trim() || '',
           });
-        } catch {
-          // Keep local pipeline & client record synced even if optional appointment endpoint returns an error
+        } catch (err) {
+          if (err?.response?.status === 409) {
+            showError(
+              err?.response?.data?.error ||
+                'This time slot is already booked. Please select another time.'
+            );
+            return false;
+          }
+          // Keep local pipeline & client record synced for non-conflict errors
         }
       }
 
@@ -951,13 +972,6 @@ export default function UnifiedInquiryFormModal({
       const ok = await persistForm({ forSend: true });
       if (!ok) return;
       if (onSendReply) {
-        const summary = buildChatSummary(
-          formType,
-          formState,
-          inquiry,
-          property,
-          assignedAgent
-        );
         const formId = `form-${formType}-${Date.now()}`;
         const formAttachment = {
           type: 'inquiry_form',
@@ -990,9 +1004,9 @@ export default function UnifiedInquiryFormModal({
             reservationKyc: formType === 'reservation' ? formState.reservationKyc : undefined,
           },
         };
-        await onSendReply(summary, [formAttachment]);
+        await onSendReply(`Sent ${meta.title}.`, [formAttachment]);
       }
-      showSuccess('Form Sent', 'Saved client info and sent form summary to client.');
+      showSuccess('Form Sent', 'Form sent to client.');
       onOpenChange?.(false);
     } catch (err) {
       showError(err?.message || 'Unable to send form to client.');
@@ -1025,7 +1039,8 @@ export default function UnifiedInquiryFormModal({
         thumbnailUrl={
           selectedPropertyCard ? getPropertyThumbnail(selectedPropertyCard) : ''
         }
-        onClick={() => isAgentMode && setPropertyPickerOpen(true)}
+        disabled={isReadOnly}
+        onClick={() => !isReadOnly && setPropertyPickerOpen(true)}
       />
       {selectedPropertyId && (
         <div className="flex justify-end">
@@ -1507,14 +1522,33 @@ export default function UnifiedInquiryFormModal({
 
         <DialogFooter className="px-6 py-4 border-t border-outline bg-background flex items-center justify-end gap-2 sm:space-x-0 flex-wrap">
           {isReadOnly ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange?.(false)}
-              className="min-h-11"
-            >
-              Close
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange?.(false)}
+                disabled={isBusy}
+                className="min-h-11"
+              >
+                Close
+              </Button>
+              {canApprove && onApproveForm && (
+                <Button
+                  type="button"
+                  variant="default"
+                  onClick={handleBrokerApprove}
+                  disabled={isBusy}
+                  className="min-h-11"
+                >
+                  {savingMode === 'approve' || submittingExternal ? (
+                    <Loader2 className="motion-safe:animate-spin" data-icon="inline-start" />
+                  ) : (
+                    <ShieldCheck data-icon="inline-start" />
+                  )}
+                  <span>Approve &amp; Save to Clients</span>
+                </Button>
+              )}
+            </>
           ) : isClientMode ? (
             <>
               <Button
@@ -1538,7 +1572,7 @@ export default function UnifiedInquiryFormModal({
                 ) : (
                   <Send data-icon="inline-start" />
                 )}
-                <span>{formType === 'general' ? 'Submit Details' : 'Submit for Review'}</span>
+                <span>Submit for Broker Review</span>
               </Button>
             </>
           ) : (
@@ -1556,7 +1590,7 @@ export default function UnifiedInquiryFormModal({
                 type="button"
                 variant="outline"
                 onClick={handleSaveOnly}
-                disabled={isBusy}
+                disabled={isBusy || (formType === 'schedule' && hasScheduleConflict)}
                 className="min-h-11"
               >
                 {savingMode === 'save' ? (
@@ -1570,8 +1604,18 @@ export default function UnifiedInquiryFormModal({
                 type="button"
                 variant="default"
                 onClick={handleSendToClient}
-                disabled={isBusy || !hasAssignedHandler}
-                title={!hasAssignedHandler ? 'Assign an agent or broker first' : undefined}
+                disabled={
+                  isBusy ||
+                  !hasAssignedHandler ||
+                  (formType === 'schedule' && hasScheduleConflict)
+                }
+                title={
+                  !hasAssignedHandler
+                    ? 'Assign an agent or broker first'
+                    : formType === 'schedule' && hasScheduleConflict
+                      ? 'Resolve the schedule conflict first'
+                      : undefined
+                }
                 className="min-h-11"
               >
                 {savingMode === 'send' ? (
@@ -1589,19 +1633,26 @@ export default function UnifiedInquiryFormModal({
       <PropertyPickerModal
         open={propertyPickerOpen}
         onOpenChange={setPropertyPickerOpen}
-        properties={properties}
+        properties={availableProperties}
         selectedPropertyId={selectedPropertyCard?.id || ''}
+        allowNone
         onSelect={(picked) => {
           setFormState((prev) => {
-            const next = {
-              ...prev,
-              targetPropertyId: picked.id,
-              targetReference: picked.title || prev.targetReference,
-              location: picked.location || prev.location,
-              budgetRange: picked.price
-                ? formatPesoShort(picked.price_raw ?? picked.price)
-                : prev.budgetRange,
-            };
+            const next = picked
+              ? {
+                  ...prev,
+                  targetPropertyId: picked.id,
+                  targetReference: picked.title || prev.targetReference,
+                  location: picked.location || prev.location,
+                  budgetRange: picked.price
+                    ? formatPesoShort(picked.price_raw ?? picked.price)
+                    : prev.budgetRange,
+                }
+              : {
+                  ...prev,
+                  targetPropertyId: '',
+                  targetReference: '',
+                };
             if (inquiry?.id) saveInquiryFormDraft(inquiry.id, next);
             return next;
           });

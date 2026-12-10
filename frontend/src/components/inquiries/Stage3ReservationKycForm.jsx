@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { FileText, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { CheckCircle2, FileText, Receipt, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,7 +35,41 @@ export default function Stage3ReservationKycForm({
   hideSubmitButton = false,
 }) {
   const fileInputRef = useRef(null);
+  const receiptInputRef = useRef(null);
   const update = (key, value) => onChange(key, value);
+
+  const handleReceiptUpload = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Please upload a JPG, PNG, WebP, or PDF receipt.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Receipt file must be 5 MB or smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      update('proofOfPaymentName', file.name);
+      update('proofOfPaymentUrl', reader.result);
+      toast.success('Receipt screenshot attached.');
+    };
+    reader.onerror = () => {
+      toast.error('Could not read the selected receipt file.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveReceipt = () => {
+    update('proofOfPaymentName', '');
+    update('proofOfPaymentUrl', '');
+  };
 
   const handleVerifiedIdUpload = (event) => {
     const file = event.target.files?.[0];
@@ -540,6 +574,173 @@ export default function Stage3ReservationKycForm({
               className="h-10 text-sm"
             />
           </div>
+        </div>
+      </div>
+
+      {/* 5. Invoice, Receipt & Sales Admin Verification */}
+      <div className="flex flex-col gap-2.5 pt-2 border-t border-outline">
+        <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+          <Receipt className="size-3.5 text-primary" aria-hidden="true" />
+          <span>Invoice &amp; Payment Verification</span>
+        </p>
+
+        {kycState.reviewStatus === 'approved' && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 flex flex-col gap-1.5 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-emerald-900">
+              <CheckCircle2 className="size-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <span>
+                Verified by {kycState.reviewedByName || 'Sales Admin'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-emerald-950">
+              <div>
+                <span className="text-emerald-800/80 block">Invoice Reference</span>
+                <span className="font-semibold tabular-nums">
+                  {kycState.paymentReferenceNo || '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-emerald-800/80 block">Amount Transacted</span>
+                <span className="font-semibold tabular-nums">
+                  {Number(kycState.reservationFeeAmount || 0) > 0
+                    ? `₱${Number(kycState.reservationFeeAmount).toLocaleString('en-PH')}`
+                    : '—'}
+                </span>
+              </div>
+              <div>
+                <span className="text-emerald-800/80 block">Verified Date &amp; Time</span>
+                <span className="font-semibold tabular-nums">
+                  {kycState.reviewedAt
+                    ? new Date(kycState.reviewedAt).toLocaleString('en-PH', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })
+                    : '—'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="kyc-invoice-ref" className="text-sm font-medium">
+              Invoice Number
+            </Label>
+            <Input
+              id="kyc-invoice-ref"
+              value={kycState.paymentReferenceNo || ''}
+              onChange={(e) => update('paymentReferenceNo', e.target.value)}
+              placeholder="e.g. INV-2026-00142"
+              disabled={saving}
+              className="h-10 text-sm tabular-nums"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="kyc-amount-transacted" className="text-sm font-medium">
+              Amount Transacted (PHP)
+            </Label>
+            <Input
+              id="kyc-amount-transacted"
+              type="number"
+              min="0"
+              step="any"
+              value={kycState.reservationFeeAmount ?? ''}
+              onChange={(e) => update('reservationFeeAmount', e.target.value)}
+              placeholder="e.g. 50000"
+              disabled={saving}
+              className="h-10 text-sm tabular-nums"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex flex-col gap-0.5">
+            <p className="text-sm font-semibold text-on-surface truncate">
+              {kycState.proofOfPaymentName || 'Receipt Screenshot'}
+            </p>
+            <Label
+              htmlFor="kyc-receipt-upload"
+              className="text-xs font-normal text-on-surface-variant"
+            >
+              Upload payment receipt or deposit slip (JPG, PNG, WebP, or PDF, max 5 MB)
+            </Label>
+          </div>
+
+          <Input
+            ref={receiptInputRef}
+            id="kyc-receipt-upload"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={handleReceiptUpload}
+            className="sr-only"
+          />
+
+          {kycState.proofOfPaymentUrl ? (
+            <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-3">
+              {String(kycState.proofOfPaymentUrl).startsWith('data:application/pdf') ? (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-xs text-on-surface">
+                    <FileText className="size-4 text-primary shrink-0" />
+                    <span className="truncate font-medium">
+                      {kycState.proofOfPaymentName || 'Receipt.pdf'}
+                    </span>
+                  </div>
+                  <iframe
+                    title="Receipt PDF preview"
+                    src={kycState.proofOfPaymentUrl}
+                    className="w-full h-56 rounded-lg border border-outline bg-surface"
+                  />
+                </div>
+              ) : (
+                <img
+                  src={kycState.proofOfPaymentUrl}
+                  alt={kycState.proofOfPaymentName || 'Receipt screenshot preview'}
+                  className="max-h-56 w-full object-contain rounded-lg border border-outline bg-surface"
+                />
+              )}
+
+              {!saving && (
+                <div className="flex items-center justify-end gap-2 flex-wrap">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleRemoveReceipt}
+                    className="min-h-10 gap-2 text-xs text-destructive"
+                  >
+                    <Trash2 className="size-3.5" />
+                    <span>Remove</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => receiptInputRef.current?.click()}
+                    className="min-h-10 gap-2 text-xs"
+                  >
+                    <Upload className="size-3.5" />
+                    <span>Replace Receipt</span>
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            !saving && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => receiptInputRef.current?.click()}
+                className="w-full min-h-11 gap-2 border-dashed"
+              >
+                <Upload className="size-4 text-primary" />
+                <span>Upload Receipt Screenshot</span>
+              </Button>
+            )
+          )}
         </div>
       </div>
 

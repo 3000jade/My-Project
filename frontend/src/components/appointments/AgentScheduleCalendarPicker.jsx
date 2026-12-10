@@ -226,7 +226,7 @@ export default function AgentScheduleCalendarPicker({
     const isToday = formatLocalYmd(selectedDateObj) === formatLocalYmd(now);
     const currentMins = now.getHours() * 60 + now.getMinutes();
 
-    const buildSlot = (m) => {
+    const buildSlot = (m, booked = false) => {
       const start24h = formatMinutesTo24h(m);
       const end24h = formatMinutesTo24h(m + 60);
       return {
@@ -234,6 +234,7 @@ export default function AgentScheduleCalendarPicker({
         start24h,
         end24h,
         label: format24hTo12h(start24h),
+        booked,
       };
     };
 
@@ -252,7 +253,7 @@ export default function AgentScheduleCalendarPicker({
       const amEnd = Math.min(winEnd, 12 * 60);
       for (let m = winStart; m + 60 <= amEnd; m += 60) {
         if (isToday && m <= currentMins) continue;
-        if (!overlapsPendingOrBooked(m)) am.push(buildSlot(m));
+        am.push(buildSlot(m, overlapsPendingOrBooked(m)));
       }
     }
 
@@ -261,7 +262,7 @@ export default function AgentScheduleCalendarPicker({
       const pmStart = Math.max(winStart, 13 * 60);
       for (let m = pmStart; m + 60 <= winEnd; m += 60) {
         if (isToday && m <= currentMins) continue;
-        if (!overlapsPendingOrBooked(m)) pm.push(buildSlot(m));
+        pm.push(buildSlot(m, overlapsPendingOrBooked(m)));
       }
     }
 
@@ -397,22 +398,30 @@ export default function AgentScheduleCalendarPicker({
                   <div className="flex flex-wrap gap-1.5">
                     {morningSlots.map((slot) => {
                       const isActive =
-                        selectedTimeMins !== null && selectedTimeMins === slot.startMins;
+                        !slot.booked &&
+                        selectedTimeMins !== null &&
+                        selectedTimeMins === slot.startMins;
                       return (
                         <Button
                           key={slot.start24h}
                           type="button"
                           size="sm"
                           variant={isActive ? 'secondary' : 'outline'}
-                          disabled={readOnly}
-                          onClick={() => !readOnly && onSelectTime?.(slot.start24h, slot.end24h)}
+                          disabled={readOnly || slot.booked}
+                          title={slot.booked ? 'Already booked' : undefined}
+                          onClick={() =>
+                            !readOnly && !slot.booked && onSelectTime?.(slot.start24h, slot.end24h)
+                          }
                           className={
-                            isActive
-                              ? 'min-h-8 border border-primary bg-teal-50 text-primary font-semibold text-xs tabular-nums'
-                              : 'min-h-8 bg-surface text-on-surface text-xs tabular-nums'
+                            slot.booked
+                              ? 'min-h-8 bg-surface-variant/60 text-on-surface-variant line-through opacity-60 text-xs tabular-nums cursor-not-allowed'
+                              : isActive
+                                ? 'min-h-8 border border-primary bg-teal-50 text-primary font-semibold text-xs tabular-nums'
+                                : 'min-h-8 bg-surface text-on-surface text-xs tabular-nums'
                           }
                         >
                           {slot.label}
+                          {slot.booked ? ' (Booked)' : ''}
                         </Button>
                       );
                     })}
@@ -443,22 +452,30 @@ export default function AgentScheduleCalendarPicker({
                   <div className="flex flex-wrap gap-1.5">
                     {afternoonSlots.map((slot) => {
                       const isActive =
-                        selectedTimeMins !== null && selectedTimeMins === slot.startMins;
+                        !slot.booked &&
+                        selectedTimeMins !== null &&
+                        selectedTimeMins === slot.startMins;
                       return (
                         <Button
                           key={slot.start24h}
                           type="button"
                           size="sm"
                           variant={isActive ? 'secondary' : 'outline'}
-                          disabled={readOnly}
-                          onClick={() => !readOnly && onSelectTime?.(slot.start24h, slot.end24h)}
+                          disabled={readOnly || slot.booked}
+                          title={slot.booked ? 'Already booked' : undefined}
+                          onClick={() =>
+                            !readOnly && !slot.booked && onSelectTime?.(slot.start24h, slot.end24h)
+                          }
                           className={
-                            isActive
-                              ? 'min-h-8 border border-primary bg-teal-50 text-primary font-semibold text-xs tabular-nums'
-                              : 'min-h-8 bg-surface text-on-surface text-xs tabular-nums'
+                            slot.booked
+                              ? 'min-h-8 bg-surface-variant/60 text-on-surface-variant line-through opacity-60 text-xs tabular-nums cursor-not-allowed'
+                              : isActive
+                                ? 'min-h-8 border border-primary bg-teal-50 text-primary font-semibold text-xs tabular-nums'
+                                : 'min-h-8 bg-surface text-on-surface text-xs tabular-nums'
                           }
                         >
                           {slot.label}
+                          {slot.booked ? ' (Booked)' : ''}
                         </Button>
                       );
                     })}
@@ -483,7 +500,10 @@ export default function AgentScheduleCalendarPicker({
                         <Clock className="size-3 shrink-0" />
                         <span>{slot.label}</span>
                         <span>
-                          • {slot.status === 'PENDING_APPROVAL' ? 'Pending' : 'Approved'}
+                          •{' '}
+                          {slot.status === 'CONFIRMED'
+                            ? 'Approved'
+                            : 'Pending'}
                         </span>
                       </Badge>
                     ))}

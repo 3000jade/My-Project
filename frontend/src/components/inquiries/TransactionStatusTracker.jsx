@@ -16,25 +16,25 @@ import { Button } from '@/components/ui/button';
 const RESERVATION_STEPS = [
   {
     key: 'initiated',
-    label: 'Reservation Initiated',
+    label: 'Reservation Started',
     icon: BookmarkCheck,
     defaultDetail: 'Reservation form shared with client.',
   },
   {
     key: 'kyc_submitted',
-    label: 'KYC & Details Submitted',
+    label: 'Buyer Details Submitted',
     icon: FileCheck2,
-    defaultDetail: 'Buyer KYC details and verified ID received.',
+    defaultDetail: 'Buyer information and ID document received.',
   },
   {
     key: 'review',
-    label: 'Broker / Sales Admin Review',
+    label: 'Approval Review',
     icon: Clock,
-    defaultDetail: 'Reservation package under compliance review.',
+    defaultDetail: 'Reservation details are being reviewed by our team.',
   },
   {
     key: 'completed',
-    label: 'Completed / Closed',
+    label: 'Completed',
     icon: CheckCircle2,
     defaultDetail: 'Reservation finalized and inquiry closed.',
   },
@@ -131,18 +131,18 @@ export function resolveReservationStage(inquiry = {}, reservationKyc = null) {
         reservationKyc?.brokerNote ||
         'Reservation was rejected or needs revision. Please review the notes and resubmit.';
     } else if (reviewBadge === 'Approved') {
-      activeDetail = 'Reservation and KYC approved by Broker / Sales Admin.';
+      activeDetail = 'Reservation approved by our team.';
     } else {
-      activeDetail = 'Reservation details submitted and awaiting Broker / Sales Admin review.';
+      activeDetail = 'Reservation details submitted and awaiting approval review.';
     }
   } else if (hasKycSubmitted) {
     activeIndex = 2;
     activeBadge = 'Pending Review';
-    activeDetail = 'Reservation details submitted and awaiting Broker / Sales Admin review.';
+    activeDetail = 'Reservation details submitted and awaiting approval review.';
   } else {
     activeIndex = 0;
     activeBadge = 'In Progress';
-    activeDetail = 'Reservation form shared — awaiting client KYC & ID upload.';
+    activeDetail = 'Reservation form shared — awaiting your details and ID upload.';
   }
 
   return {

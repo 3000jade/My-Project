@@ -37,6 +37,7 @@ export interface ReservationTransactionRecord {
   submitted_at: string;
   reviewed_at: string | null;
   reviewed_by: string | null;
+  reviewed_by_name?: string | null;
   // KYC Fields
   legal_first_name: string;
   legal_middle_name: string;
@@ -411,6 +412,7 @@ function mapDbRowToTransaction(row: any): ReservationTransactionRecord {
     submitted_at: row.submitted_at || row.updated_at || new Date().toISOString(),
     reviewed_at: row.reviewed_at || null,
     reviewed_by: row.reviewed_by ? String(row.reviewed_by) : null,
+    reviewed_by_name: row.reviewer?.full_name || null,
     legal_first_name: row.legal_first_name || '',
     legal_middle_name: row.legal_middle_name || '',
     legal_last_name: row.legal_last_name || '',
@@ -450,6 +452,9 @@ export class SalesAdminService {
         .select(
           `
           *,
+          reviewer:reviewed_by (
+            full_name
+          ),
           inquiries:inquiry_id (
             id,
             property_id,
@@ -546,22 +551,129 @@ export class SalesAdminService {
     if (isSupabaseConfigured) {
       const { data: existing, error: fetchErr } = await supabaseAdmin
         .from('inquiry_reservation_kyc')
-        .select('id, inquiry_id, sale_id')
+        .select('id, inquiry_id, sale_id, payment_reference_no, reservation_fee_amount, proof_of_payment_url, proof_of_payment_name')
         .eq('id', id)
         .maybeSingle();
 
       if (!fetchErr && existing) {
+        const updateFields: Record<string, any> = {
+          review_status: payload.decision,
+          broker_note: note || null,
+          review_decision_reason: note || null,
+          reviewed_by: reviewer.id,
+          reviewed_at: nowIso,
+          updated_at: nowIso,
+        };
+        if (payload.paymentReferenceNo !== undefined) {
+          updateFields.payment_reference_no = payload.paymentReferenceNo || null;
+        }
+        if (payload.reservationFeeAmount !== undefined) {
+          updateFields.reservation_fee_amount = Number(payload.reservationFeeAmount) || 0;
+        }
+        if (payload.proofOfPaymentUrl !== undefined) {
+          updateFields.proof_of_payment_url = payload.proofOfPaymentUrl || null;
+        }
+        if (payload.proofOfPaymentName !== undefined) {
+          updateFields.proof_of_payment_name = payload.proofOfPaymentName || null;
+        }
+
         await supabaseAdmin
           .from('inquiry_reservation_kyc')
-          .update({
-            review_status: payload.decision,
-            broker_note: note || null,
-            review_decision_reason: note || null,
-            reviewed_by: reviewer.id,
-            reviewed_at: nowIso,
-            updated_at: nowIso,
-          })
+          .update(updateFields)
           .eq('id', id);
+
+        if (payload.decision === 'approved' && existing.inquiry_id) {
+          const { data: inqRow } = await supabaseAdmin
+            .from('inquiries')
+            .select('id, property_id')
+            .eq('id', existing.inquiry_id)
+            .maybeSingle();
+
+          await supabaseAdmin
+            .from('inquiries')
+            .update({ status: 'reserved', updated_at: nowIso })
+            .eq('id', existing.inquiry_id);
+
+          if (inqRow?.property_id) {
+            await supabaseAdmin
+              .from('properties')
+              .update({ status: 'reserved', standard_status: 'Pending', updated_at: nowIso })
+              .eq('id', inqRow.property_id);
+          }
+
+          // Record verification stamp in inquiry messages so the client's reservation form updates automatically
+          try {
+            const { data: formMsgs } = await supabaseAdmin
+              .from('inquiry_messages')
+              .select('attachments')
+              .eq('inquiry_id', existing.inquiry_id)
+              .order('created_at', { ascending: false })
+              .limit(20);
+            let matchedFormId = `form-reservation-${existing.inquiry_id}`;
+            if (Array.isArray(formMsgs)) {
+              for (const m of formMsgs) {
+                const atts = Array.isArray(m?.attachments) ? m.attachments : [];
+                const found = atts.find(
+                  (a: any) =>
+                    (a?.type === 'inquiry_form' || a?.type === 'inquiry_form_submission') &&
+                    a?.formType === 'reservation' &&
+                    (a.formId || a.id)
+                );
+                if (found) {
+                  matchedFormId = String(found.formId || found.id);
+                  break;
+                }
+              }
+            }
+            const verifiedRef =
+              payload.paymentReferenceNo !== undefined
+                ? payload.paymentReferenceNo
+                : existing.payment_reference_no || '';
+            const verifiedAmt =
+              payload.reservationFeeAmount !== undefined
+                ? Number(payload.reservationFeeAmount) || 0
+                : Number(existing.reservation_fee_amount || 0);
+            const verifiedReceiptUrl =
+              payload.proofOfPaymentUrl !== undefined
+                ? payload.proofOfPaymentUrl
+                : existing.proof_of_payment_url || '';
+            const verifiedReceiptName =
+              payload.proofOfPaymentName !== undefined
+                ? payload.proofOfPaymentName
+                : existing.proof_of_payment_name || '';
+
+            await supabaseAdmin.from('inquiry_messages').insert({
+              inquiry_id: existing.inquiry_id,
+              sender_id: reviewer.id,
+              sender_role: 'broker',
+              sender_name: reviewer.fullName || 'Sales Admin',
+              content: 'Reservation verified and approved by Sales Admin.',
+              attachments: [
+                {
+                  type: 'inquiry_form_approval',
+                  id: `sa-app-${matchedFormId}`,
+                  formId: matchedFormId,
+                  formType: 'reservation',
+                  formStatus: 'approved',
+                  formData: {
+                    reservationKyc: {
+                      reviewStatus: 'approved',
+                      reviewedBy: reviewer.id,
+                      reviewedByName: reviewer.fullName || 'Sales Admin',
+                      reviewedAt: nowIso,
+                      paymentReferenceNo: verifiedRef,
+                      reservationFeeAmount: verifiedAmt,
+                      proofOfPaymentUrl: verifiedReceiptUrl,
+                      proofOfPaymentName: verifiedReceiptName,
+                    },
+                  },
+                },
+              ],
+            });
+          } catch (msgErr: any) {
+            logger.warn('[SalesAdminService] Could not append verification message:', msgErr?.message);
+          }
+        }
 
         if (existing.sale_id) {
           const saleStatus =
