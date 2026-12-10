@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Bath,
   BedDouble,
   Building2,
+  Car,
   Eye,
+  LandPlot,
   MapPin,
   Maximize2,
+  Sofa,
+  UserCheck,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,6 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { propertyService } from '@/services/propertyService';
+import { normalizePropertyRecord } from './inquiryAutoFillHelper';
 
 export default function QuickActionListingTab({
   inquiry = null,
@@ -28,20 +34,45 @@ export default function QuickActionListingTab({
   embedded = false,
 }) {
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [hydratedProperty, setHydratedProperty] = useState(null);
+
+  const propId = property?.id || inquiry?.property_id || null;
+  const needsHydration = Boolean(
+    summaryOpen && propId && !property?.description && property?.bedrooms == null && property?.area == null
+  );
+
+  useEffect(() => {
+    if (!needsHydration) return;
+    let active = true;
+    propertyService
+      .getPropertyById?.(propId)
+      .then((res) => {
+        if (!active || !res) return;
+        setHydratedProperty(normalizePropertyRecord(res?.data || res));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [needsHydration, propId]);
 
   if (!inquiry) return null;
 
+  const detail = hydratedProperty && String(hydratedProperty.id) === String(propId)
+    ? { ...property, ...hydratedProperty }
+    : property;
+
   const title = hasProperty
-    ? property?.title || inquiry.property_title || 'Property Inquiry'
+    ? detail?.title || inquiry.property_title || 'Property Inquiry'
     : 'No property selected';
   const price = hasProperty
-    ? property?.price || inquiry.property_price || 'Price upon request'
+    ? detail?.price || inquiry.property_price || 'Price upon request'
     : 'Link a property or suggest one to view details.';
   const location =
-    property?.location || inquiry.property_location || inquiry.location || 'Metro Manila';
-  const status = property?.status || 'Available';
-  const propertyType = property?.propertyType || 'Residential';
-  const image = hasProperty ? property?.image || '' : '';
+    detail?.location || inquiry.property_location || inquiry.location || 'Metro Manila';
+  const status = detail?.status || 'Available';
+  const propertyType = detail?.propertyType || 'Residential';
+  const image = hasProperty ? detail?.image || '' : '';
 
   return (
     <div className="flex flex-col gap-3" data-testid="quick-action-listing-tab">
@@ -201,9 +232,21 @@ export default function QuickActionListingTab({
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-xl font-bold text-primary tabular-nums">{price}</span>
-              <div className="flex items-center gap-2">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <span className="text-xl font-bold text-primary tabular-nums block">{price}</span>
+                {detail?.associationFee && (
+                  <span className="text-xs text-on-surface-variant tabular-nums">
+                    +{detail.associationFee} / {detail.associationFeeFrequency || 'Monthly'} HOA
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {detail?.transactionType && (
+                  <Badge variant="outline" className="text-xs">
+                    {detail.transactionType}
+                  </Badge>
+                )}
                 <Badge variant="outline" className="text-xs">
                   {propertyType}
                 </Badge>
@@ -213,13 +256,13 @@ export default function QuickActionListingTab({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 rounded-xl border border-outline bg-background p-3.5 text-sm">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-xl border border-outline bg-background p-3.5 text-sm">
               <div className="flex items-center gap-2 tabular-nums">
                 <BedDouble className="size-4 text-primary shrink-0" />
                 <div>
                   <span className="text-xs text-on-surface-variant block">Bedrooms</span>
                   <span className="font-semibold text-on-surface">
-                    {property?.bedrooms != null ? property.bedrooms : '—'}
+                    {detail?.bedrooms != null ? detail.bedrooms : '—'}
                   </span>
                 </div>
               </div>
@@ -228,20 +271,116 @@ export default function QuickActionListingTab({
                 <div>
                   <span className="text-xs text-on-surface-variant block">Bathrooms</span>
                   <span className="font-semibold text-on-surface">
-                    {property?.bathrooms != null ? property.bathrooms : '—'}
+                    {detail?.bathrooms != null ? detail.bathrooms : '—'}
                   </span>
                 </div>
               </div>
               <div className="flex items-center gap-2 tabular-nums">
                 <Maximize2 className="size-4 text-primary shrink-0" />
                 <div className="min-w-0">
-                  <span className="text-xs text-on-surface-variant block">Area</span>
+                  <span className="text-xs text-on-surface-variant block">Floor Area</span>
                   <span className="font-semibold text-on-surface truncate block">
-                    {property?.area || '—'}
+                    {detail?.area || '—'}
                   </span>
                 </div>
               </div>
+              {detail?.lotArea && (
+                <div className="flex items-center gap-2 tabular-nums">
+                  <LandPlot className="size-4 text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-xs text-on-surface-variant block">Lot Area</span>
+                    <span className="font-semibold text-on-surface truncate block">
+                      {detail.lotArea}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {detail?.parking != null && (
+                <div className="flex items-center gap-2 tabular-nums">
+                  <Car className="size-4 text-primary shrink-0" />
+                  <div>
+                    <span className="text-xs text-on-surface-variant block">Parking</span>
+                    <span className="font-semibold text-on-surface">
+                      {detail.parking} {Number(detail.parking) === 1 ? 'slot' : 'slots'}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {detail?.furnishing && (
+                <div className="flex items-center gap-2">
+                  <Sofa className="size-4 text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <span className="text-xs text-on-surface-variant block">Furnishing</span>
+                    <span className="font-semibold text-on-surface truncate block">
+                      {detail.furnishing}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
+
+            {(detail?.listingCode || detail?.developerName || detail?.agentName || detail?.propertyCondition) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 rounded-xl border border-outline bg-surface p-3.5 text-xs">
+                {detail?.listingCode && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-on-surface-variant">Listing ID</span>
+                    <span className="font-semibold text-on-surface tabular-nums truncate">{detail.listingCode}</span>
+                  </div>
+                )}
+                {detail?.developerName && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-on-surface-variant">Developer</span>
+                    <span className="font-semibold text-on-surface truncate">{detail.developerName}</span>
+                  </div>
+                )}
+                {detail?.agentName && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-on-surface-variant inline-flex items-center gap-1">
+                      <UserCheck className="size-3.5 text-primary shrink-0" />
+                      <span>Assigned Agent</span>
+                    </span>
+                    <span className="font-semibold text-on-surface truncate">{detail.agentName}</span>
+                  </div>
+                )}
+                {detail?.propertyCondition && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-on-surface-variant">Condition</span>
+                    <span className="font-semibold text-on-surface truncate">{detail.propertyCondition}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {detail?.description && (
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                  Overview
+                </span>
+                <p className="text-xs text-on-surface leading-relaxed line-clamp-4">
+                  {detail.description}
+                </p>
+              </div>
+            )}
+
+            {Array.isArray(detail?.features) && detail.features.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                  Key Features
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {detail.features.slice(0, 6).map((feat) => (
+                    <Badge key={feat} variant="outline" className="text-xs font-normal">
+                      {feat}
+                    </Badge>
+                  ))}
+                  {detail.features.length > 6 && (
+                    <Badge variant="secondary" className="text-xs font-medium">
+                      +{detail.features.length - 6} more
+                    </Badge>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <DialogFooter className="px-6 py-4 border-t border-outline bg-background flex items-center justify-end gap-2 sm:space-x-0">

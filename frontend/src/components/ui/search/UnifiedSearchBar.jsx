@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
   Search,
@@ -24,7 +24,6 @@ import {
   SelectValue,
 } from '../select';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
-import { mapsService } from '../../../services/mapsService';
 import { formatCompactPhp } from '../../../hooks/usePropertyFilterEngine';
 
 const SALE_PRICE_PRESETS = [
@@ -61,6 +60,7 @@ export default function UnifiedSearchBar({
   viewMode = 'split',
   setViewMode,
   availableLocations = [],
+  availableProperties = [],
   onFlyToLocation,
   onFlyToDistrict,
   isSticky = false,
@@ -70,9 +70,7 @@ export default function UnifiedSearchBar({
   const [showPricePopover, setShowPricePopover] = useState(false);
   const [showBedPopover, setShowBedPopover] = useState(false);
 
-  // Nominatim Autocomplete state
-  const [suggestions, setSuggestions] = useState([]);
-  const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
+  // Available-property autocomplete state
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const searchContainerRef = useRef(null);
@@ -93,33 +91,72 @@ export default function UnifiedSearchBar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showSuggestions]);
 
-  // Debounced fetch for Nominatim OSM predictive autocomplete
-  useEffect(() => {
-    const query = (filters.keyword || '').trim();
-    if (query.length < 2) {
-      setSuggestions([]);
-      setShowSuggestions(false);
-      setIsLoadingSuggestions(false);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      try {
-        setIsLoadingSuggestions(true);
-        const results = await mapsService.autocomplete(query, 'ph');
-        setSuggestions(results || []);
-        if (results && results.length > 0) {
-          setShowSuggestions(true);
-        }
-      } catch (err) {
-        console.error('[UnifiedSearchBar] Autocomplete error:', err);
-      } finally {
-        setIsLoadingSuggestions(false);
+  // Filter suggestions strictly from available properties
+  const suggestions = useMemo(() => {
+    const query = (filters.keyword || '').trim().toLowerCase();
+    const eligible = (availableProperties || []).filter((prop) => {
+      const std = String(prop?.standard_status || prop?.standardStatus || '').toUpperCase();
+      const st = String(prop?.status || '').toUpperCase();
+      if (
+        std === 'CLOSED' ||
+        std === 'ARCHIVED' ||
+        std === 'DRAFT' ||
+        std === 'INACTIVE' ||
+        std === 'HOLD' ||
+        st === 'SOLD' ||
+        st === 'ARCHIVED' ||
+        st === 'INACTIVE'
+      ) {
+        return false;
       }
-    }, 300);
+      return true;
+    });
 
-    return () => clearTimeout(timer);
-  }, [filters.keyword]);
+    const matches = query
+      ? eligible.filter((prop) => {
+          const locStr = typeof prop.location === 'string'
+            ? prop.location
+            : [prop.location?.address, prop.location?.city, prop.location?.province].filter(Boolean).join(' ');
+          const haystack = [
+            prop.title,
+            prop.subdivisionName,
+            prop.subdivision_name,
+            prop.city,
+            prop.barangay,
+            prop.address,
+            locStr,
+            prop.propertyType,
+            prop.property_type,
+            prop.developer_name,
+            prop.developerName,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(query);
+        })
+      : eligible;
+
+    return matches.slice(0, 8).map((prop) => {
+      const lat = Number(prop.latitude ?? prop.lat ?? prop.location?.coordinates?.lat);
+      const lng = Number(prop.longitude ?? prop.lng ?? prop.location?.coordinates?.lng);
+      const secondary = [
+        prop.barangay,
+        prop.city || (typeof prop.location === 'string' ? prop.location : prop.location?.city),
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const rawPrice = Number(prop.price_raw ?? prop.price);
+      return {
+        placeId: prop.id || prop.listingKey,
+        mainText: prop.title || 'Untitled Property',
+        secondaryText: secondary || prop.address || '',
+        priceLabel: Number.isFinite(rawPrice) && rawPrice > 0 ? formatCompactPhp(rawPrice) : '',
+        latitude: Number.isFinite(lat) ? lat : null,
+        longitude: Number.isFinite(lng) ? lng : null,
+      };
+    });
+  }, [availableProperties, filters.keyword]);
 
   const handleSelectSuggestion = (item) => {
     const text = item.mainText || item.description;
@@ -137,7 +174,7 @@ export default function UnifiedSearchBar({
     }
   };
 
-  const handleSearchKeyDown = async (e) => {
+  const handleSearchKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (suggestions.length > 0) {
@@ -157,21 +194,8 @@ export default function UnifiedSearchBar({
       } else if (showSuggestions && suggestions.length > 0) {
         e.preventDefault();
         handleSelectSuggestion(suggestions[0]);
-      } else if (filters.keyword && filters.keyword.trim().length > 1) {
+      } else {
         setShowSuggestions(false);
-        try {
-          const geocodeRes = await mapsService.geocode(filters.keyword.trim(), 'ph');
-          if (geocodeRes && geocodeRes.latitude && geocodeRes.longitude && flyToLocation) {
-            flyToLocation({
-              name: filters.keyword.trim(),
-              lat: geocodeRes.latitude,
-              lng: geocodeRes.longitude,
-              zoom: 15,
-            });
-          }
-        } catch {
-          // ignore
-        }
       }
     } else if (e.key === 'Escape') {
       setShowSuggestions(false);
@@ -256,21 +280,21 @@ export default function UnifiedSearchBar({
           })}
         </div>
 
-        {/* Location Search Input with Nominatim OSM Autocomplete */}
+        {/* Available Properties Search Input */}
         <div className="relative flex-1 min-w-40 w-full lg:w-auto" ref={searchContainerRef}>
           <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-on-surface-variant flex items-center justify-center">
-            {isLoadingSuggestions ? (
-              <div className="size-4 border-2 border-outline border-t-primary rounded-full animate-spin" />
-            ) : (
-              <Search className="size-4" />
-            )}
+            <Search className="size-4" />
           </div>
           <input
             type="text"
             data-testid="unified-search-input"
             placeholder="Search city, barangay, building, or keyword..."
             value={filters.keyword || ''}
-            onChange={(e) => setFilter('keyword', e.target.value)}
+            onChange={(e) => {
+              setFilter('keyword', e.target.value);
+              setShowSuggestions(true);
+              setHighlightedIndex(-1);
+            }}
             onFocus={() => {
               if (suggestions.length > 0) setShowSuggestions(true);
             }}
@@ -283,7 +307,6 @@ export default function UnifiedSearchBar({
               onClick={() => {
                 setFilter('keyword', '');
                 setShowSuggestions(false);
-                setSuggestions([]);
               }}
               aria-label="Clear search"
               title="Clear search"
@@ -293,7 +316,7 @@ export default function UnifiedSearchBar({
             </button>
           )}
 
-          {/* Autocomplete Suggestions Dropdown */}
+          {/* Available Properties Suggestions Dropdown */}
           <AnimatePresence>
             {showSuggestions && suggestions.length > 0 && (
               <motion.div
@@ -302,13 +325,13 @@ export default function UnifiedSearchBar({
                 exit={{ opacity: 0, y: 6, scale: 0.98 }}
                 transition={{ duration: 0.16 }}
                 data-lenis-prevent="true"
-                data-testid="nominatim-autocomplete-dropdown"
+                data-testid="available-properties-autocomplete-dropdown"
                 className="absolute top-12 left-0 right-0 bg-surface rounded-xl shadow-md border border-outline py-2 z-50 overflow-hidden"
               >
                 <div className="flex items-center justify-between px-4 py-2 border-b border-outline bg-background text-xs font-medium uppercase tracking-wider text-on-surface-variant">
                   <span className="flex items-center gap-1 font-semibold text-primary">
-                    <MapPin className="size-3.5 text-accent" />
-                    Locations
+                    <Home className="size-3.5 text-accent" />
+                    Available Properties
                   </span>
                   <span className="tabular-nums">{suggestions.length} Found</span>
                 </div>
@@ -318,7 +341,7 @@ export default function UnifiedSearchBar({
                     const isSelected = highlightedIndex === idx;
                     return (
                       <button
-                        key={item.placeId || `${item.latitude}-${item.longitude}-${idx}`}
+                        key={item.placeId || `${item.mainText}-${idx}`}
                         type="button"
                         data-testid={`autocomplete-item-${idx}`}
                         onClick={() => handleSelectSuggestion(item)}
@@ -328,16 +351,16 @@ export default function UnifiedSearchBar({
                         }`}
                       >
                         <div className={`mt-0.5 p-1 rounded-lg ${isSelected ? 'bg-primary text-white' : 'bg-surface-variant text-on-surface-variant'}`}>
-                          <MapPin className="size-3.5" />
+                          <Home className="size-3.5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-semibold truncate text-on-surface">
-                              {item.mainText || item.description}
+                              {item.mainText}
                             </span>
-                            {item.latitude && item.longitude && (
-                              <span className="text-xs tabular-nums text-primary/80 shrink-0">
-                                {Number(item.latitude).toFixed(2)}°, {Number(item.longitude).toFixed(2)}°
+                            {item.priceLabel && (
+                              <span className="text-xs font-semibold tabular-nums text-primary shrink-0">
+                                {item.priceLabel}
                               </span>
                             )}
                           </div>
@@ -350,11 +373,6 @@ export default function UnifiedSearchBar({
                       </button>
                     );
                   })}
-                </div>
-
-                <div className="px-4 py-2 border-t border-outline bg-background text-xs text-on-surface-variant flex items-center justify-between">
-                  <span>© OpenStreetMap</span>
-                  <span className="text-primary font-medium">Nominatim Geocoder</span>
                 </div>
               </motion.div>
             )}

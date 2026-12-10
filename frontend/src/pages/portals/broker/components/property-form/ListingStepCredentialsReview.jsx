@@ -13,7 +13,17 @@ import { Input } from '@/components/ui/input';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Field, FieldLabel } from '@/components/ui/field';
 import FormSelect from './FormSelect';
 import DescriptionEditorModal, { stripHtml } from './DescriptionEditorModal';
@@ -37,6 +47,7 @@ export default function ListingStepCredentialsReview({
   const credentials = formData.credentials || {};
   const isAgentUser = user?.role === 'agent';
   const [devDescEditorOpen, setDevDescEditorOpen] = useState(false);
+  const [confirmDirectEditOpen, setConfirmDirectEditOpen] = useState(false);
 
   const agentPermissions = formData.agentPermissions || {
     canEditListing: false,
@@ -73,6 +84,10 @@ export default function ListingStepCredentialsReview({
       ...prev,
       handlerMode: 'broker',
       list_agent_key: user?.id || null,
+      agentPermissions: {
+        canEditListing: false,
+        notifyBrokerOnChange: true,
+      },
       credentials: {
         ...(prev.credentials || {}),
         assignedAgent: user?.fullName || user?.full_name || user?.name || formData.agent_name || '',
@@ -103,6 +118,10 @@ export default function ListingStepCredentialsReview({
         ...prev,
         handlerMode: null,
         list_agent_key: null,
+        agentPermissions: {
+          canEditListing: false,
+          notifyBrokerOnChange: true,
+        },
       }));
       return;
     }
@@ -113,28 +132,36 @@ export default function ListingStepCredentialsReview({
     }
 
     const found = agents.find((a) => String(a.id) === String(val));
-    setFormData((prev) => ({
-      ...prev,
-      handlerMode: 'agent',
-      list_agent_key: val,
-      agentPermissions: {
-        canEditListing: prev.agentPermissions?.canEditListing ?? false,
-        notifyBrokerOnChange: prev.agentPermissions?.notifyBrokerOnChange ?? true,
-      },
-      credentials: {
-        ...(prev.credentials || {}),
-        assignedAgent: found?.full_name || found?.name || prev.credentials?.assignedAgent || '',
-        prcLicenseNo:
-          found?.prc_license_no ||
-          found?.prc_license ||
-          found?.prcLicenseNo ||
-          found?.prcLicense ||
-          prev.credentials?.prcLicenseNo ||
-          '',
-        contactNumber: found?.phone || prev.credentials?.contactNumber || '',
-        contactEmail: found?.email || prev.credentials?.contactEmail || '',
-      },
-    }));
+    setFormData((prev) => {
+      const isSameAgent = String(prev.list_agent_key || '') === String(val);
+      return {
+        ...prev,
+        handlerMode: 'agent',
+        list_agent_key: val,
+        agentPermissions: isSameAgent
+          ? {
+            canEditListing: prev.agentPermissions?.canEditListing ?? false,
+            notifyBrokerOnChange: prev.agentPermissions?.notifyBrokerOnChange ?? true,
+          }
+          : {
+            canEditListing: false,
+            notifyBrokerOnChange: true,
+          },
+        credentials: {
+          ...(prev.credentials || {}),
+          assignedAgent: found?.full_name || found?.name || prev.credentials?.assignedAgent || '',
+          prcLicenseNo:
+            found?.prc_license_no ||
+            found?.prc_license ||
+            found?.prcLicenseNo ||
+            found?.prcLicense ||
+            prev.credentials?.prcLicenseNo ||
+            '',
+          contactNumber: found?.phone || prev.credentials?.contactNumber || '',
+          contactEmail: found?.email || prev.credentials?.contactEmail || '',
+        },
+      };
+    });
   };
 
   const selectedHandlerValue =
@@ -225,7 +252,7 @@ export default function ListingStepCredentialsReview({
       <Card className="bg-white border-[#E2E8F0] rounded-xl shadow-xs">
         <CardHeader className="pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="size-9 rounded-lg bg-[#F0FDFA] text-[#0F766E] flex items-center justify-center">
+            <div className="size-9 rounded-lg bg-tertiary-container text-primary flex items-center justify-center">
               <ShieldCheck className="size-4" />
             </div>
             <div>
@@ -319,7 +346,7 @@ export default function ListingStepCredentialsReview({
         <CardHeader className="pb-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="size-9 rounded-lg bg-[#F0FDFA] text-[#0F766E] flex items-center justify-center">
+              <div className="size-9 rounded-lg bg-tertiary-container text-primary flex items-center justify-center">
                 <UserCheck className="size-4" />
               </div>
               <div>
@@ -342,7 +369,7 @@ export default function ListingStepCredentialsReview({
               {contactAvatarUrl ? (
                 <AvatarImage src={contactAvatarUrl} alt={contactDisplayName} />
               ) : null}
-              <AvatarFallback className="bg-[#F0FDFA] text-[#0F766E] text-xl font-semibold">
+              <AvatarFallback className="bg-tertiary-container text-primary text-xl font-semibold">
                 {contactInitials}
               </AvatarFallback>
             </Avatar>
@@ -370,50 +397,48 @@ export default function ListingStepCredentialsReview({
               </Field>
             )}
 
-            {/* Agent Permission Checkboxes when a broker selects a team agent */}
+            {/* Agent Edit Permission Switch (with approval gate) when a broker selects a team agent */}
             {!isAgentUser && isTeamAgentSelected && (
-              <div className="md:col-span-2 p-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-3">
-                <span className="text-xs font-bold uppercase tracking-wide text-[#0F766E]">
-                  Agent Permissions & Alerts
+              <div className="md:col-span-2 p-4 rounded-xl border border-outline bg-background flex flex-col gap-3">
+                <span className="text-xs font-bold uppercase tracking-wide text-primary">
+                  Agent Permissions
                 </span>
 
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <Checkbox
-                    id="perm-can-edit"
-                    checked={Boolean(agentPermissions.canEditListing)}
-                    onCheckedChange={(checked) =>
-                      updatePermission({ canEditListing: Boolean(checked) })
-                    }
-                    className="mt-0.5"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-sm font-semibold text-[#1E293B]">
+                <div className="flex items-start justify-between gap-4">
+                  <label htmlFor="perm-can-edit" className="flex flex-col cursor-pointer">
+                    <span className="text-sm font-semibold text-on-surface">
                       Allow direct edits without broker approval
                     </span>
-                    <span className="text-xs text-[#64748B]">
-                      When unchecked, the assigned agent can still submit changes for your review before publishing.
+                    <span className="text-xs text-on-surface-variant">
+                      When off, the assigned agent submits changes for your review before publishing. You are always notified whenever changes are made.
                     </span>
-                  </div>
-                </label>
-
-                <label className="flex items-start gap-3 cursor-pointer">
-                  <Checkbox
-                    id="perm-notify-broker"
-                    checked={Boolean(agentPermissions.notifyBrokerOnChange)}
-                    onCheckedChange={(checked) =>
-                      updatePermission({ notifyBrokerOnChange: Boolean(checked) })
-                    }
-                    className="mt-0.5"
+                    {selectedAgentRecord &&
+                      (selectedAgentRecord.permission_grants?.edit_listings === false ||
+                        (selectedAgentRecord.verification_status &&
+                          selectedAgentRecord.verification_status !== 'VERIFIED')) && (
+                        <span className="text-xs text-amber-700 font-medium mt-1">
+                          Note: This agent&apos;s account currently blocks direct edits (
+                          {selectedAgentRecord.verification_status &&
+                          selectedAgentRecord.verification_status !== 'VERIFIED'
+                            ? `status: ${selectedAgentRecord.verification_status}`
+                            : 'edit_listings permission disabled'}
+                          ).
+                        </span>
+                      )}
+                  </label>
+                  <Switch
+                    id="perm-can-edit"
+                    checked={Boolean(agentPermissions.canEditListing)}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        setConfirmDirectEditOpen(true);
+                      } else {
+                        updatePermission({ canEditListing: false, notifyBrokerOnChange: true });
+                      }
+                    }}
+                    className="mt-0.5 shrink-0 cursor-pointer"
                   />
-                  <div className="flex flex-col">
-                    <span className="text-sm font-semibold text-[#1E293B]">
-                      Notify broker when changes are made
-                    </span>
-                    <span className="text-xs text-[#64748B]">
-                      Sends you an alert whenever this agent submits an edit to the listing.
-                    </span>
-                  </div>
-                </label>
+                </div>
               </div>
             )}
 
@@ -513,24 +538,25 @@ export default function ListingStepCredentialsReview({
 
         <CardContent className="pt-4 flex flex-col gap-2.5">
           {checks.map((item) => (
-            <button
+            <Button
               key={item.label}
               type="button"
+              variant="outline"
               onClick={() => !item.done && onJumpToStep?.(item.step)}
-              className="min-h-11 px-3.5 py-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between text-left hover:border-slate-300 transition-colors cursor-pointer"
+              className="h-auto min-h-11 w-full px-3.5 py-2 rounded-lg border-outline bg-background flex items-center justify-between text-left hover:border-outline-variant transition-colors cursor-pointer normal-case tracking-normal font-normal"
             >
-              <span className="flex items-center gap-2.5 text-sm font-medium text-[#1E293B]">
+              <span className="flex items-center gap-2.5 text-sm font-medium text-on-surface">
                 {item.done ? (
-                  <CheckCircle2 className="size-4 text-[#0F766E] shrink-0" />
+                  <CheckCircle2 className="size-4 text-primary shrink-0" />
                 ) : (
-                  <AlertCircle className="size-4 text-[#F68E61] shrink-0" />
+                  <AlertCircle className="size-4 text-accent shrink-0" />
                 )}
                 {item.label}
               </span>
-              <span className="text-xs font-semibold text-[#0F766E]">
+              <span className="text-xs font-semibold text-primary">
                 {item.done ? 'Complete' : `Go to Step ${item.step}`}
               </span>
-            </button>
+            </Button>
           ))}
         </CardContent>
       </Card>
@@ -548,6 +574,28 @@ export default function ListingStepCredentialsReview({
           setDevDescEditorOpen(false);
         }}
       />
+
+      <AlertDialog open={confirmDirectEditOpen} onOpenChange={setConfirmDirectEditOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Allow direct edits without broker approval?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {contactDisplayName} will be able to update and publish changes to this listing immediately without waiting for your review. You will still be notified whenever changes are made.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                updatePermission({ canEditListing: true, notifyBrokerOnChange: true });
+                setConfirmDirectEditOpen(false);
+              }}
+            >
+              Allow Direct Edits
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

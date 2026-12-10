@@ -2594,21 +2594,31 @@ export class PropertyService {
       logger.warn('[PropertyService] updateProperty audit note:', auditErr.message);
     }
 
-    // Notify owning broker when a permitted agent edits directly and notifyBrokerOnChange is enabled
-    if (
-      isAgentDirectEdit &&
-      (existing.customResoAttributes as any)?.agentPermissions?.notifyBrokerOnChange !== false &&
-      existing.createdBy
-    ) {
+    // Always notify owning broker when a permitted agent edits directly
+    if (isAgentDirectEdit) {
       try {
-        await NotificationService.createNotification({
-          title: `Listing Updated by Agent: ${updated.title}`,
-          message: `${editorName} updated "${updated.title}".`,
-          type: 'property',
-          role: 'broker',
-          user_id: existing.createdBy,
-          related_record: id,
-        });
+        let brokerRecipientId =
+          existing.createdBy && String(existing.createdBy) !== String(userId)
+            ? existing.createdBy
+            : null;
+        if (!brokerRecipientId && userId && isSupabaseConfigured) {
+          const { data: agentRow } = await supabaseAdmin
+            .from('profiles')
+            .select('supervising_broker_id')
+            .eq('id', userId)
+            .maybeSingle();
+          brokerRecipientId = agentRow?.supervising_broker_id || null;
+        }
+        if (brokerRecipientId) {
+          await NotificationService.createNotification({
+            title: `Listing Updated by Agent: ${updated.title}`,
+            message: `${editorName} updated "${updated.title}".`,
+            type: 'property',
+            role: 'broker',
+            user_id: brokerRecipientId,
+            related_record: id,
+          });
+        }
       } catch (notifErr: any) {
         logger.warn('[PropertyService] Broker direct-edit notification failed:', notifErr.message);
       }
@@ -2665,12 +2675,17 @@ export class PropertyService {
 
     const agentPerms = (existingProperty as any).customResoAttributes?.agentPermissions;
 
-    // Strip forbidden system-managed keys
+    // Strip forbidden system-managed keys (and broker-only agentPermissions inside customResoAttributes)
     const FORBIDDEN_PROPOSAL_KEYS = ['id', 'listing_key', 'listing_id', 'created_by', 'created_at', 'updated_at', 'is_featured'];
     const sanitizedChanges: Record<string, any> = {};
     for (const [key, val] of Object.entries(payload.proposedChanges)) {
       if (!FORBIDDEN_PROPOSAL_KEYS.includes(key)) {
-        sanitizedChanges[key] = val;
+        if ((key === 'customResoAttributes' || key === 'custom_reso_attributes') && val && typeof val === 'object') {
+          const { agentPermissions: _ignored, ...safeCustom } = val as Record<string, any>;
+          sanitizedChanges[key] = safeCustom;
+        } else {
+          sanitizedChanges[key] = val;
+        }
       }
     }
 
@@ -2766,20 +2781,32 @@ export class PropertyService {
       logger.warn('[PropertyService] proposeEdit audit note:', auditErr.message);
     }
 
-    // Notify owning broker when notifyBrokerOnChange is enabled (default true)
-    if (agentPerms?.notifyBrokerOnChange !== false && existingProperty.createdBy) {
-      try {
+    // Always notify owning broker when an agent submits a proposed edit
+    try {
+      let brokerRecipientId =
+        existingProperty.createdBy && String(existingProperty.createdBy) !== String(agentId)
+          ? existingProperty.createdBy
+          : null;
+      if (!brokerRecipientId && isSupabaseConfigured) {
+        const { data: agentRow } = await supabaseAdmin
+          .from('profiles')
+          .select('supervising_broker_id')
+          .eq('id', agentId)
+          .maybeSingle();
+        brokerRecipientId = agentRow?.supervising_broker_id || null;
+      }
+      if (brokerRecipientId) {
         await NotificationService.createNotification({
           title: `Listing Edit Submitted: ${existingProperty.title}`,
           message: `An assigned agent proposed changes to "${existingProperty.title}". Please review the update.`,
           type: 'property',
           role: 'broker',
-          user_id: existingProperty.createdBy,
+          user_id: brokerRecipientId,
           related_record: propertyId,
         });
-      } catch (notifErr: any) {
-        logger.warn(`[PropertyService] Broker edit notification failed: ${notifErr.message}`);
       }
+    } catch (notifErr: any) {
+      logger.warn(`[PropertyService] Broker edit notification failed: ${notifErr.message}`);
     }
 
     return newRequest;

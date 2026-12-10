@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Building2, Plus, RotateCw, MapPin, Maximize2, Bed, Bath,
+  Building2, CheckCircle2, Plus, RotateCw, MapPin, Maximize2, Bed, Bath, MoreVertical,
   Search, X, SlidersHorizontal, AlertCircle,
   List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3, Archive
 } from 'lucide-react';
@@ -10,6 +10,13 @@ import DataTable from '../../../components/dashboard/DataTable';
 import PropertyFilterToolbar from '../../../components/properties/PropertyFilterToolbar';
 import MarkSoldModal from '../../../components/properties/MarkSoldModal';
 import AgentAssignmentActionModal from '../../../components/dashboard/AgentAssignmentActionModal';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '../../../components/ui/dropdown-menu';
 import propertyService, { formatPropertyDeveloperName } from '../../../services/propertyService';
 import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../utils/cn';
@@ -127,14 +134,14 @@ function PropertyThumbnail({ image, title }) {
 
 const AGENT_STATUS_STYLES = {
   DRAFT: { label: 'Draft', pill: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
-  PENDING_APPROVAL: { label: 'Pending Approval', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 animate-pulse' },
-  AWAITING_AGENT: { label: 'Pending Confirmation', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 animate-pulse' },
-  AGENT_DECLINED: { label: 'Declined', pill: 'bg-red-50 text-red-700 border-red-200', dot: 'bg-red-500' },
+  PENDING_APPROVAL: { label: 'Pending Approval', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 motion-safe:animate-pulse' },
+  AWAITING_AGENT: { label: 'Pending Confirmation', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500 motion-safe:animate-pulse' },
+  AGENT_DECLINED: { label: 'Declined', pill: 'bg-red-50 text-red-600 border-red-200', dot: 'bg-red-500' },
   PUBLISHED: { label: 'Published', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
-  RESERVED: { label: 'Reserved', pill: 'bg-indigo-50 text-indigo-700 border-indigo-200', dot: 'bg-indigo-500' },
-  UNPUBLISHED: { label: 'Off Market', pill: 'bg-orange-50 text-orange-700 border-orange-200', dot: 'bg-orange-500' },
-  CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-700 border-slate-300', dot: 'bg-slate-500' },
-  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-300', dot: 'bg-slate-400' },
+  RESERVED: { label: 'Reserved', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
+  UNPUBLISHED: { label: 'Off Market', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-accent' },
+  CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-500' },
+  ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
 };
 
 function getAgentDisplayStatus(p) {
@@ -673,94 +680,226 @@ export default function AgentProperties() {
     {
       id: 'actions',
       header: 'Actions',
-      className: 'text-right min-w-[140px]',
+      className: 'w-16 text-center',
       render: (row) => {
         const pending = isPendingConfirmation(row);
+        const stdUpper = String(row.standard_status || row.standardStatus || '').toUpperCase();
+        const isClosed = stdUpper === 'CLOSED';
+        const isReserved = stdUpper === 'ACTIVE UNDER CONTRACT';
+        const targetId = row.id || row.listingKey;
         return (
-          <div className="flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
-            {pending && (
+          <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-10 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-variant"
+                  title="More options"
+                  aria-label={`More options for ${row.title || 'property'}`}
+                >
+                  <MoreVertical className="w-5 h-5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52 p-1 rounded-xl border border-outline bg-surface shadow-lg text-sm z-30 font-sans">
+                <DropdownMenuItem
+                  onClick={() => navigate(`/agent/properties/${targetId}`)}
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-variant rounded-lg cursor-pointer transition-colors"
+                >
+                  <Eye className="w-4 h-4 text-primary" />
+                  <span>View Details</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => navigate(`/agent/properties/${targetId}/edit`)}
+                  className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-variant rounded-lg cursor-pointer transition-colors"
+                >
+                  <Edit3 className="w-4 h-4 text-primary" />
+                  <span>Edit Property</span>
+                </DropdownMenuItem>
+                {pending && (
+                  <>
+                    <DropdownMenuSeparator className="my-1 bg-outline" />
+                    <DropdownMenuItem
+                      onClick={(e) => openAssignmentModal(row, 'accept', e)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-primary hover:bg-teal-50 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <Check className="w-4 h-4 text-primary" />
+                      <span>Accept Assignment</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={(e) => openAssignmentModal(row, 'decline', e)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <XCircle className="w-4 h-4 text-red-600" />
+                      <span>Decline Assignment</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {!pending && !isClosed && (
+                  <>
+                    <DropdownMenuSeparator className="my-1 bg-outline" />
+                    {!isReserved && (
+                      <DropdownMenuItem
+                        onClick={(e) => handleReserveProperty(row, e)}
+                        className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-variant rounded-lg cursor-pointer transition-colors"
+                      >
+                        <AlertCircle className="w-4 h-4 text-amber-600" />
+                        <span>Mark as Reserved</span>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem
+                      onClick={() => setMarkSoldTarget(row)}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-primary hover:bg-teal-50 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-primary" />
+                      <span>Mark as Sold</span>
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        );
+      },
+    },
+  ], [pendingPropertyIds, openAssignmentModal, handleReserveProperty, navigate]);
+
+  const displayedColumns = useMemo(() => {
+    return columns.filter((col) => !col.id || visibleColumnKeys.includes(col.id));
+  }, [columns, visibleColumnKeys]);
+
+  const renderPropertyCard = (prop, { isMapMode = false } = {}) => {
+    const priceDisplay = formatPriceDisplay(prop);
+    const thumb = getThumbnailUrl(prop);
+    const pending = isPendingConfirmation(prop);
+    const displayStatus = getAgentDisplayStatus(prop);
+    const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+    const isArchivedCard = displayStatus === 'ARCHIVED';
+    const assigner = getAssignedByName(prop);
+    const beds = prop.bedrooms_total ?? prop.bedroomsTotal ?? prop.bedrooms ?? prop.beds ?? prop.specs?.bedroomsTotal ?? prop.specs?.beds ?? 0;
+    const baths = prop.bathrooms_total_integer ?? prop.bathroomsTotalInteger ?? prop.bathrooms ?? prop.baths ?? prop.specs?.bathroomsTotalInteger ?? prop.specs?.baths ?? 0;
+    const isSelected = isMapMode && selectedMapPropertyId === prop.id;
+    const isHovered = isMapMode && hoveredMapPropertyId === prop.id;
+    const targetId = prop.id || prop.listingKey;
+
+    return (
+      <Card
+        key={prop.id}
+        onClick={() => (isMapMode ? setSelectedMapPropertyId(prop.id) : navigate(`/agent/properties/${targetId}`))}
+        onMouseEnter={isMapMode ? () => setHoveredMapPropertyId(prop.id) : undefined}
+        onMouseLeave={isMapMode ? () => setHoveredMapPropertyId(null) : undefined}
+        className={cn(
+          '@container rounded-xl border bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between',
+          isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-outline',
+          isHovered && 'bg-teal-50/20',
+          isArchivedCard && 'opacity-75'
+        )}
+        data-testid={`${isMapMode ? 'map' : 'grid'}-property-card-${prop.id}`}
+      >
+        <div>
+          <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
+            {thumb ? (
+              <img
+                src={thumb}
+                alt={prop.title}
+                className={cn(
+                  'w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none',
+                  isArchivedCard && 'grayscale-[35%]'
+                )}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
+                <Building2 className="w-12 h-12" />
+              </div>
+            )}
+            <div className="absolute top-3 left-3 flex flex-col gap-1">
+              <span className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs', statusCfg.pill)}>
+                {isArchivedCard ? (
+                  <Archive className="w-3 h-3 shrink-0" />
+                ) : (
+                  <span className={cn('w-1.5 h-1.5 rounded-full', statusCfg.dot)} />
+                )}
+                {statusCfg.label}
+              </span>
+              {pendingPropertyIds.has(prop.id) && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-white shadow-2xs">
+                  <Clock className="w-3 h-3" />
+                  Edit Pending
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="p-4 space-y-2">
+            <div className="text-xs font-sans tabular-nums text-primary font-semibold">
+              {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
+            </div>
+            <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
+              {prop.title}
+            </h4>
+            <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
+              <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span>{prop.city || getLocationText(prop) || 'Metro Manila'}</span>
+            </p>
+            {assigner && (
+              <p className="text-xs text-primary font-medium flex items-center gap-1 truncate">
+                <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Assigned by {assigner}</span>
+              </p>
+            )}
+            <div className="text-base font-extrabold text-primary font-sans tabular-nums pt-1">
+              {priceDisplay}
+            </div>
+          </div>
+        </div>
+        <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+          <div className="flex items-center gap-2.5 text-xs tabular-nums">
+            <span>{beds} beds</span>
+            <span>&bull;</span>
+            <span>{baths} baths</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {pending ? (
               <>
                 <Button
                   type="button"
                   size="sm"
-                  onClick={(e) => openAssignmentModal(row, 'accept', e)}
-                  className="h-8 px-2.5 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1"
-                  title="Accept assignment and publish"
+                  onClick={(e) => openAssignmentModal(prop, 'accept', e)}
+                  className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Check className="size-3" />
                   <span>Accept</span>
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={(e) => openAssignmentModal(row, 'decline', e)}
-                  className="h-8 px-2.5 rounded-lg border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal gap-1"
-                  title="Decline assignment"
+                  onClick={(e) => openAssignmentModal(prop, 'decline', e)}
+                  className="rounded-full border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal"
                 >
-                  <XCircle className="w-3.5 h-3.5" />
-                  <span>Decline</span>
+                  Decline
                 </Button>
               </>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/agent/properties/${targetId}/edit`);
+                }}
+                className="rounded-full text-xs font-semibold gap-1.5 normal-case tracking-normal"
+                title="Edit listing in studio"
+              >
+                <Edit3 className="size-3" />
+                <span>Edit</span>
+              </Button>
             )}
-            <Link
-              to={`/agent/properties/${row.id || row.listingKey}/edit`}
-              onClick={(e) => e.stopPropagation()}
-              className={cn(
-                buttonVariants({ variant: 'default', size: 'sm' }),
-                'h-8 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1.5'
-              )}
-              title="Edit listing in studio"
-            >
-              <Edit3 className="w-3 h-3" />
-              <span>Edit</span>
-            </Link>
-            {!pending && String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'CLOSED' && (
-              <>
-                {String(row.standard_status || row.standardStatus || '').toUpperCase() !== 'ACTIVE UNDER CONTRACT' && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={(e) => handleReserveProperty(row, e)}
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold normal-case tracking-normal"
-                  >
-                    Reserve
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setMarkSoldTarget(row);
-                  }}
-                  className="h-8 px-2.5 rounded-lg border-primary/30 text-primary hover:bg-primary/10 text-xs font-semibold normal-case tracking-normal"
-                >
-                  Mark Sold
-                </Button>
-              </>
-            )}
-            <Link
-              to={`/agent/properties/${row.id || row.listingKey}`}
-              onClick={(e) => e.stopPropagation()}
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'sm' }),
-                'h-8 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal'
-              )}
-            >
-              View Details
-            </Link>
           </div>
-        );
-      },
-    },
-  ], [pendingPropertyIds, openAssignmentModal]);
-
-  const displayedColumns = useMemo(() => {
-    return columns.filter((col) => !col.id || visibleColumnKeys.includes(col.id));
-  }, [columns, visibleColumnKeys]);
+        </div>
+      </Card>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6 w-full min-w-0 max-w-full">
@@ -784,7 +923,7 @@ export default function AgentProperties() {
       )}
 
       {/* Action Button Cluster (View Switcher + Refresh) */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-2 w-full">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-end gap-2 sm:gap-2.5 w-full">
         <div className="inline-flex items-center p-1 bg-surface-variant rounded-lg border border-outline" role="group" aria-label="View switcher">
           <Button
             type="button"
@@ -793,7 +932,7 @@ export default function AgentProperties() {
             onClick={() => setViewMode('table')}
             aria-label="Table View"
             className={cn(
-              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5',
               viewMode === 'table' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
             )}
           >
@@ -807,7 +946,7 @@ export default function AgentProperties() {
             onClick={() => setViewMode('grid')}
             aria-label="Grid View"
             className={cn(
-              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5',
               viewMode === 'grid' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
             )}
           >
@@ -821,7 +960,7 @@ export default function AgentProperties() {
             onClick={() => setViewMode('map')}
             aria-label="Map View"
             className={cn(
-              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1',
+              'h-8 px-2.5 rounded-md text-xs font-semibold flex items-center gap-1.5',
               viewMode === 'map' ? 'bg-surface text-primary shadow-2xs font-bold hover:bg-surface' : 'text-on-surface-variant hover:text-on-surface'
             )}
           >
@@ -835,7 +974,7 @@ export default function AgentProperties() {
           variant="outline"
           onClick={() => fetchProperties(true)}
           disabled={isRefreshing}
-          className="h-9 sm:h-10 px-4 rounded-lg border-outline bg-surface hover:bg-surface-variant text-xs font-semibold text-on-surface shadow-2xs flex items-center gap-2"
+          className="h-9 sm:h-10 px-3 sm:px-4 rounded-lg border-outline bg-surface hover:bg-surface-variant text-xs font-semibold text-on-surface shadow-2xs flex items-center gap-2"
         >
           <RotateCw className={cn('w-3.5 h-3.5 text-on-surface-variant', isRefreshing && 'motion-safe:animate-spin')} />
           <span>Refresh</span>
@@ -845,7 +984,7 @@ export default function AgentProperties() {
           to="/agent/properties/create"
           className={cn(
             buttonVariants({ variant: 'default' }),
-            'h-9 sm:h-10 px-4 flex-1 sm:flex-none justify-center flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap normal-case'
+            'h-9 sm:h-10 px-3 sm:px-4 flex-1 sm:flex-none justify-center flex items-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap normal-case'
           )}
           aria-label="Add New Property"
         >
@@ -1050,121 +1189,14 @@ export default function AgentProperties() {
       ) : viewMode === 'map' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" data-lenis-prevent="true" data-testid="cadastral-split-view">
           {/* Left Listing Column */}
-          <div className="lg:col-span-5 flex flex-col gap-4 map-split-list overflow-y-auto pr-1 custom-scrollbar">
+          <div className="lg:col-span-5 space-y-3.5 map-split-list overflow-y-auto pr-1 custom-scrollbar">
             <div className="flex items-center justify-between text-xs text-on-surface-variant px-1 pb-1">
               <span className="font-semibold text-on-surface">Showing {filteredProperties.length} Properties</span>
               <span className="text-xs">Click card or pin to highlight</span>
             </div>
-            {filteredProperties.map((prop) => {
-              const isSelected = selectedMapPropertyId === prop.id;
-              const isHovered = hoveredMapPropertyId === prop.id;
-              const priceDisplay = formatPriceDisplay(prop);
-              const thumb = getThumbnailUrl(prop);
-              const pending = isPendingConfirmation(prop);
-              const displayStatus = getAgentDisplayStatus(prop);
-              const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
-              const beds = prop.bedrooms ?? prop.beds ?? prop.specs?.beds;
-              const baths = prop.bathrooms ?? prop.baths ?? prop.specs?.baths;
-
-              return (
-                <div
-                  key={prop.id}
-                  onClick={() => setSelectedMapPropertyId(prop.id)}
-                  onMouseEnter={() => setHoveredMapPropertyId(prop.id)}
-                  onMouseLeave={() => setHoveredMapPropertyId(null)}
-                  className={cn(
-                    '@container p-4 rounded-xl border bg-surface transition-all motion-reduce:transition-none cursor-pointer shadow-xs hover:shadow-md',
-                    isSelected ? 'border-primary ring-2 ring-primary/20' : 'border-outline hover:border-outline-variant',
-                    isHovered && 'bg-teal-50/20'
-                  )}
-                  data-testid={`map-property-card-${prop.id}`}
-                >
-                  <div className="flex flex-col @xs:flex-row gap-4">
-                    <div className="w-20 h-20 rounded-lg overflow-hidden bg-surface-variant shrink-0 border border-outline">
-                      {thumb ? (
-                        <img src={thumb} alt={prop.title} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
-                          <Building2 className="w-8 h-8" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 flex flex-col gap-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-sans tabular-nums text-primary font-semibold">
-                          {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
-                        </span>
-                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${statusCfg.pill}`}>
-                          {statusCfg.label}
-                        </span>
-                      </div>
-                      <h4 className="text-xs font-bold text-on-surface truncate leading-snug">
-                        {prop.title}
-                      </h4>
-                      <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-primary shrink-0" />
-                        <span>{prop.city || getLocationText(prop) || 'Metro Manila'}</span>
-                      </p>
-                      <div className="text-sm font-extrabold text-primary font-sans tabular-nums">
-                        {priceDisplay}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 pt-2 border-t border-outline flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-4 text-xs text-on-surface-variant tabular-nums">
-                      {beds != null && (
-                        <span className="flex items-center gap-1">
-                          <Bed className="w-3.5 h-3.5 text-on-surface-variant" />
-                          <span>{beds} beds</span>
-                        </span>
-                      )}
-                      {baths != null && (
-                        <span className="flex items-center gap-1">
-                          <Bath className="w-3.5 h-3.5 text-on-surface-variant" />
-                          <span>{baths} baths</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {pending && (
-                        <>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={(e) => openAssignmentModal(prop, 'accept', e)}
-                            className="h-7 px-2 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1"
-                          >
-                            <Check className="w-3 h-3" />
-                            <span>Accept</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => openAssignmentModal(prop, 'decline', e)}
-                            className="h-7 px-2 rounded-lg border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal"
-                          >
-                            Decline
-                          </Button>
-                        </>
-                      )}
-                      <Link
-                        to={`/agent/properties/${prop.id || prop.listingKey}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className={cn(
-                          buttonVariants({ variant: 'default', size: 'sm' }),
-                          'h-7 px-3 rounded-lg text-xs font-semibold normal-case tracking-normal gap-1'
-                        )}
-                      >
-                        <Eye className="w-3 h-3" />
-                        <span>View</span>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {filteredProperties.map((prop) => renderPropertyCard(prop, { isMapMode: true }))}
+            </div>
           </div>
 
           {/* Right Sticky Cadastral Map Viewport */}
@@ -1182,139 +1214,7 @@ export default function AgentProperties() {
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" data-testid="grid-view">
-          {filteredProperties.map((prop) => {
-            const priceDisplay = formatPriceDisplay(prop);
-            const thumb = getThumbnailUrl(prop);
-            const pending = isPendingConfirmation(prop);
-            const displayStatus = getAgentDisplayStatus(prop);
-            const statusCfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
-            const isArchivedCard = displayStatus === 'ARCHIVED';
-            const assigner = getAssignedByName(prop);
-            const beds = prop.bedrooms ?? prop.beds ?? prop.specs?.beds ?? 0;
-            const baths = prop.bathrooms ?? prop.baths ?? prop.specs?.baths ?? 0;
-
-            return (
-              <Card
-                key={prop.id}
-                onClick={() => navigate(`/agent/properties/${prop.id || prop.listingKey}`)}
-                className={`@container rounded-xl border border-outline bg-surface overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none cursor-pointer group flex flex-col justify-between ${isArchivedCard ? 'opacity-75' : ''}`}
-                data-testid={`grid-property-card-${prop.id}`}
-              >
-                <div>
-                  <div className="relative aspect-[16/10] w-full bg-surface-variant overflow-hidden">
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={prop.title}
-                        className={`w-full h-full object-cover motion-safe:group-hover:scale-105 transition-transform duration-300 motion-reduce:transition-none ${isArchivedCard ? 'grayscale-[35%]' : ''}`}
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-on-surface-variant">
-                        <Building2 className="w-12 h-12" />
-                      </div>
-                    )}
-                    <div className="absolute top-3 left-3 flex flex-col gap-1">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border shadow-2xs ${statusCfg.pill}`}>
-                        {isArchivedCard ? (
-                          <Archive className="w-3 h-3 shrink-0" />
-                        ) : (
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
-                        )}
-                        {statusCfg.label}
-                      </span>
-                      {pendingPropertyIds.has(prop.id) && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-white shadow-2xs">
-                          <Clock className="w-3 h-3" />
-                          Edit Pending
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="p-4 flex flex-col gap-2">
-                    <div className="text-xs font-sans tabular-nums text-primary font-semibold">
-                      {prop.listingKey || prop.listing_key || 'HSR-LISTING'}
-                    </div>
-                    <h4 className="text-sm font-bold text-on-surface truncate group-hover:text-primary transition-colors">
-                      {prop.title}
-                    </h4>
-                    <p className="text-xs text-on-surface-variant truncate flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
-                      <span>{prop.city || getLocationText(prop) || 'Metro Manila'}</span>
-                    </p>
-                    {assigner && (
-                      <p className="text-xs text-primary font-medium flex items-center gap-1 truncate">
-                        <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                        <span>Assigned by {assigner}</span>
-                      </p>
-                    )}
-                    <div className="text-base font-extrabold text-primary font-sans tabular-nums pt-1">
-                      {priceDisplay}
-                    </div>
-                  </div>
-                </div>
-                <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between gap-2 text-xs text-on-surface-variant">
-                  <div className="flex items-center gap-2 text-xs tabular-nums">
-                    <span>{beds} beds</span>
-                    <span>•</span>
-                    <span>{baths} baths</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {pending ? (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={(e) => openAssignmentModal(prop, 'accept', e)}
-                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
-                        >
-                          <Check className="size-3" />
-                          <span>Accept</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => openAssignmentModal(prop, 'decline', e)}
-                          className="rounded-full border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold normal-case tracking-normal"
-                        >
-                          Decline
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/agent/properties/${prop.id || prop.listingKey}/edit`);
-                          }}
-                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
-                          title="Edit listing in studio"
-                        >
-                          <Edit3 className="size-3" />
-                          <span>Edit</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/agent/properties/${prop.id || prop.listingKey}`);
-                          }}
-                          className="rounded-full text-xs font-semibold gap-1 normal-case tracking-normal"
-                        >
-                          <Eye className="size-3" />
-                          <span>View</span>
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
+          {filteredProperties.map((prop) => renderPropertyCard(prop))}
         </div>
       ) : (
         <DataTable

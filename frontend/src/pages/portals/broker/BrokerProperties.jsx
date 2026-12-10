@@ -1048,6 +1048,15 @@ export default function BrokerProperties() {
     showToast('Filters reset to default');
   };
 
+  const pendingProposalByPropertyId = useMemo(() => {
+    const map = {};
+    for (const p of proposals) {
+      const pid = p?.property_id || p?.propertyId;
+      if (pid && !map[pid]) map[pid] = p;
+    }
+    return map;
+  }, [proposals]);
+
   // High-Density 8-Column Data Table Structure Matching User Mockup
   const columns = [
     {
@@ -1061,17 +1070,40 @@ export default function BrokerProperties() {
         const listingCode = row.listing_id || row.listingId || (rawKey ? `ID: ${rawKey}` : (row.id ? `ID: ${row.id}` : 'Not provided'));
         const thumbnailImg = row.mainImage || (Array.isArray(row.images) && row.images.length > 0 ? row.images[0] : null) || row.thumbnail || row.image || (Array.isArray(row.property_images) && row.property_images[0] ? (row.property_images[0].imageUrl || row.property_images[0].image_url) : null);
         const isArchivedRow = getBrokerDisplayStatus(row) === 'ARCHIVED';
+        const pendingProposal = pendingProposalByPropertyId[row.id];
         return (
           <div className={`flex items-center gap-3.5 ${isArchivedRow ? 'opacity-75 [&_img]:grayscale-[35%]' : ''}`}>
             <PropertyThumbnail image={thumbnailImg} title={title} />
             <div className="min-w-0 flex-1">
-              <span
-                data-testid="datatable-developer-name"
-                className="font-semibold text-[#1E293B] block truncate text-sm hover:text-[#0F766E] transition-colors"
-                title={title}
-              >
-                {title}
-              </span>
+              {pendingProposal ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedProposal(pendingProposal);
+                  }}
+                  data-testid="datatable-pending-review-title"
+                  title="Click to review pending agent changes"
+                  className="h-auto max-w-full px-2 py-0.5 -mx-2 rounded-md border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 font-semibold text-sm inline-flex items-center gap-1.5 normal-case tracking-normal cursor-pointer"
+                >
+                  <span className="size-2 rounded-full bg-amber-500 motion-safe:animate-pulse shrink-0" />
+                  <span data-testid="datatable-developer-name" className="truncate">
+                    {title}
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-surface border border-amber-200 px-1.5 rounded-full shrink-0">
+                    Review
+                  </span>
+                </Button>
+              ) : (
+                <span
+                  data-testid="datatable-developer-name"
+                  className="font-semibold text-[#1E293B] block truncate text-sm hover:text-[#0F766E] transition-colors"
+                  title={title}
+                >
+                  {title}
+                </span>
+              )}
               <span
                 className="text-xs text-[#64748B] font-sans tabular-nums block mt-0.5 truncate"
                 title={listingCode}
@@ -1441,6 +1473,18 @@ export default function BrokerProperties() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52 p-1 rounded-xl border border-[#E2E8F0] bg-white shadow-lg text-sm z-30 font-sans">
+                {pendingProposalByPropertyId[row.id] && (
+                  <>
+                    <DropdownMenuItem
+                      onClick={() => setSelectedProposal(pendingProposalByPropertyId[row.id])}
+                      className="flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-amber-800 bg-amber-50/70 hover:bg-amber-100/70 rounded-lg cursor-pointer transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-amber-600" />
+                      <span>Review Agent Changes</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator className="my-1 bg-[#E2E8F0]" />
+                  </>
+                )}
                 <DropdownMenuItem
                   onClick={() => {
                     dismissActivityBadge(row);

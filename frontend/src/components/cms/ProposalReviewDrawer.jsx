@@ -1,6 +1,10 @@
-import React, { useState } from 'react';
-import { 
-  CheckCircle2, AlertTriangle, Clock, 
+import React, { useState, useMemo } from 'react';
+import {
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import {
   Drawer,
@@ -10,6 +14,98 @@ import {
   DrawerDescription,
   DrawerFooter,
 } from '@/components/ui/drawer';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Badge } from '@/components/ui/badge';
+
+const FIELD_LABELS = {
+  title: 'Listing Title',
+  price: 'Valuation Price',
+  address: 'Street Address',
+  city: 'City',
+  state_or_province: 'Province / State',
+  barangay: 'Barangay',
+  subdivision_name: 'Subdivision',
+  building_name: 'Building Name',
+  property_type: 'Property Type',
+  property_sub_type: 'Property Sub-Type',
+  transaction_type: 'Transaction Type',
+  property_condition: 'Property Condition',
+  standard_status: 'Publication Status',
+  bedrooms_total: 'Bedrooms',
+  bathrooms_total_integer: 'Bathrooms',
+  living_area: 'Floor Area',
+  lot_size_area: 'Lot Area',
+  parking_total: 'Parking Slots',
+  furnishing: 'Furnishing',
+  association_fee: 'HOA / Association Fee',
+  association_fee_frequency: 'HOA Frequency',
+  developer_name: 'Developer',
+  public_remarks: 'Public Remarks / Description',
+  description: 'Description',
+  features: 'Features & Amenities',
+};
+
+const ORIGINAL_KEY_FALLBACKS = {
+  bedrooms_total: ['bedrooms_total', 'bedroomsTotal', 'bedrooms', 'beds'],
+  bathrooms_total_integer: ['bathrooms_total_integer', 'bathroomsTotalInteger', 'bathrooms', 'baths'],
+  living_area: ['living_area', 'livingArea', 'sqft', 'sqm'],
+  lot_size_area: ['lot_size_area', 'lotSizeArea'],
+  parking_total: ['parking_total', 'parkingTotal', 'parking'],
+  public_remarks: ['public_remarks', 'publicRemarks', 'description'],
+  property_condition: ['property_condition', 'propertyCondition'],
+  standard_status: ['standard_status', 'standardStatus'],
+  association_fee: ['association_fee', 'associationFee'],
+  developer_name: ['developer_name', 'developerName'],
+  price: ['price', 'price_raw'],
+};
+
+function humanizeKey(key) {
+  if (FIELD_LABELS[key]) return FIELD_LABELS[key];
+  return String(key)
+    .replace(/_/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getOriginalValue(original, key) {
+  const candidates = ORIGINAL_KEY_FALLBACKS[key] || [key];
+  for (const k of candidates) {
+    if (original[k] !== undefined && original[k] !== null && original[k] !== '') {
+      return original[k];
+    }
+    if (original.specs && original.specs[k] !== undefined && original.specs[k] !== null) {
+      return original.specs[k];
+    }
+    if (original.location && original.location[k] !== undefined && original.location[k] !== null) {
+      return original.location[k];
+    }
+  }
+  return original[key];
+}
+
+function formatFieldValue(key, value) {
+  if (value === undefined || value === null || value === '') return '—';
+  if (key === 'price' || key === 'association_fee') {
+    const num = Number(String(value).replace(/[^0-9.]/g, ''));
+    if (!Number.isNaN(num)) return `₱${num.toLocaleString()}`;
+  }
+  if (key === 'living_area' || key === 'lot_size_area') {
+    const num = Number(value);
+    if (!Number.isNaN(num)) return `${num.toLocaleString()} m²`;
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.join(', ') : '—';
+  }
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return 'Updated';
+    }
+  }
+  return String(value);
+}
 
 export default function ProposalReviewDrawer({
   isOpen,
@@ -17,26 +113,49 @@ export default function ProposalReviewDrawer({
   proposal,
   onApprove,
   onReject,
-  isProcessing = false
+  isProcessing = false,
 }) {
   const [reviewNotes, setReviewNotes] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [showRejectPrompt, setShowRejectPrompt] = useState(false);
   const [validationError, setValidationError] = useState('');
 
+  const original = useMemo(() => proposal?.original_snapshot || {}, [proposal]);
+  const proposed = useMemo(() => proposal?.proposed_changes || {}, [proposal]);
+  const agent = proposal?.agent || {};
+
+  const changeItems = useMemo(() => {
+    const entries = Object.entries(proposed).filter(
+      ([key, val]) => val !== undefined && key !== 'custom_reso_attributes'
+    );
+    return entries.map(([key, nextVal]) => {
+      const prevVal = getOriginalValue(original, key);
+      const changed = JSON.stringify(prevVal ?? null) !== JSON.stringify(nextVal ?? null);
+      return {
+        key,
+        label: humanizeKey(key),
+        before: formatFieldValue(key, prevVal),
+        after: formatFieldValue(key, nextVal),
+        changed,
+        isLongText: key === 'public_remarks' || key === 'description' || String(nextVal || '').length > 90,
+      };
+    });
+  }, [original, proposed]);
+
   if (!proposal) return null;
 
-  const original = proposal.original_snapshot || {};
-  const proposed = proposal.proposed_changes || {};
-  const agent = proposal.agent || {};
+  const modifiedCount = changeItems.filter((c) => c.changed).length || changeItems.length;
+  const targetTitle = original.title || proposal.property?.title || 'Listing';
 
   const handleApprove = async () => {
     setValidationError('');
     try {
       await onApprove(proposal.id, reviewNotes);
+      setReviewNotes('');
+      setShowRejectPrompt(false);
       onClose();
     } catch (err) {
-      setValidationError(err.message || 'Failed to approve proposal.');
+      setValidationError(err?.message || 'Failed to approve proposal.');
     }
   };
 
@@ -48,268 +167,249 @@ export default function ProposalReviewDrawer({
     setValidationError('');
     try {
       await onReject(proposal.id, rejectionReason.trim());
+      setRejectionReason('');
+      setShowRejectPrompt(false);
       onClose();
     } catch (err) {
-      setValidationError(err.message || 'Failed to decline proposal.');
+      setValidationError(err?.message || 'Failed to decline proposal.');
     }
   };
-
-  // Helper to detect if a field was altered
-  const isChanged = (key) => proposed[key] !== undefined && proposed[key] !== original[key];
 
   return (
     <Drawer open={isOpen} onOpenChange={(open) => { if (!open && onClose) onClose(); }}>
       <DrawerContent
         side="right"
-        className="w-full sm:max-w-2xl p-0 flex flex-col h-full bg-white dark:bg-slate-900 border-l border-[#E2E8F0] dark:border-slate-800"
+        className="w-full sm:max-w-2xl p-0 flex flex-col h-full bg-surface border-l border-outline"
         data-testid="broker-drawer"
       >
         {/* Header */}
-        <DrawerHeader className="p-6 border-b border-[#E2E8F0] dark:border-slate-800 flex flex-col justify-start bg-[#F8FAFC] dark:bg-slate-800/50">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-900">
-              <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-              Pending Broker Review
-            </span>
-            <span className="text-xs font-mono text-[#64748B] dark:text-slate-400">
-              ID: {proposal.id ? proposal.id.slice(0, 8) : 'REQ'}
+        <DrawerHeader className="p-6 border-b border-outline flex flex-col justify-start bg-background">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="warning" className="gap-1.5">
+              <Clock className="size-3" />
+              <span>Pending Broker Review</span>
+            </Badge>
+            <Badge variant="outline" className="tabular-nums">
+              {modifiedCount} {modifiedCount === 1 ? 'change' : 'changes'}
+            </Badge>
+            <span className="text-xs text-on-surface-variant tabular-nums">
+              ID: {proposal.id ? String(proposal.id).slice(0, 8) : 'REQ'}
             </span>
           </div>
-          <DrawerTitle className="text-lg font-bold text-[#1E293B] dark:text-slate-100 mt-1">
-            Review Listing Proposal
+          <DrawerTitle className="text-lg font-bold text-on-surface mt-1.5">
+            Review Agent Changes
           </DrawerTitle>
-          <DrawerDescription className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
-            Target Property: <span className="font-semibold text-[#1E293B] dark:text-slate-200">{original.title || proposal.property?.title || 'Listing'}</span>
+          <DrawerDescription className="text-xs text-on-surface-variant mt-0.5">
+            Property: <span className="font-semibold text-on-surface">{targetTitle}</span>
           </DrawerDescription>
         </DrawerHeader>
 
         {/* Body Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar" data-lenis-prevent="true">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 custom-scrollbar" data-lenis-prevent="true">
           {validationError && (
-            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs font-medium flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0" />
               <span>{validationError}</span>
             </div>
           )}
 
-          {/* Proposing Agent Dossier Card */}
-          <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-800 shadow-2xs space-y-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
-              Submission Agent & Notes
+          {/* Proposing Agent Card */}
+          <div className="p-4 rounded-xl bg-surface border border-outline space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant block">
+              Submitted By
             </span>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-[#0F766E]/10 text-[#0F766E] dark:text-teal-400 flex items-center justify-center font-bold text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="size-8 rounded-full bg-tertiary-container text-primary flex items-center justify-center font-bold text-xs shrink-0">
                   {agent.full_name ? agent.full_name.slice(0, 2).toUpperCase() : 'AG'}
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-[#1E293B] dark:text-slate-100">{agent.full_name || 'Assigned Agent'}</p>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400">{agent.email || 'agent@hsr.com'}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-on-surface truncate">
+                    {agent.full_name || 'Assigned Agent'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant truncate">
+                    {agent.email || ''}
+                  </p>
                 </div>
               </div>
-              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                {new Date(proposal.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              <span className="text-xs text-on-surface-variant tabular-nums shrink-0">
+                {new Date(proposal.created_at || Date.now()).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
               </span>
             </div>
 
             {proposal.agent_notes && (
-              <div className="mt-2 pt-2 border-t border-[#E2E8F0] dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">Agent Rationale: </span>
-                {proposal.agent_notes}
+              <div className="mt-2 pt-2 border-t border-outline text-xs text-on-surface">
+                <span className="font-semibold">Agent Note: </span>
+                <span className="text-on-surface-variant">{proposal.agent_notes}</span>
               </div>
             )}
           </div>
 
-          {/* Side-by-Side Diff Comparison */}
-          <div className="space-y-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#1E293B] dark:text-slate-100 block">
-              Proposed Field Modifications
+          {/* Summary of Changes */}
+          <div className="space-y-2.5">
+            <span className="text-xs font-semibold uppercase tracking-wider text-on-surface block">
+              Summary of Changes
             </span>
 
-            {/* Title Comparison */}
-            <div className={`p-3 rounded-lg border text-xs transition-colors ${
-              isChanged('title') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Listing Title</span>
-                {isChanged('title') && (
-                  <span className="text-xs font-bold text-[#F68E61] bg-[#F68E61]/10 px-1.5 py-0.5 rounded">Modified</span>
-                )}
+            {changeItems.length === 0 ? (
+              <div className="p-4 rounded-xl border border-outline bg-background text-xs text-on-surface-variant">
+                No field changes were attached to this request.
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="text-slate-500 dark:text-slate-400">
-                  <span className="block text-xs text-slate-400 font-sans">Current Live:</span>
-                  <p className="font-medium mt-0.5">{original.title || '—'}</p>
-                </div>
-                <div className={isChanged('title') ? 'text-[#0F766E] dark:text-teal-400 font-semibold' : 'text-slate-700 dark:text-slate-200'}>
-                  <span className="block text-xs text-slate-400 font-sans">Proposed:</span>
-                  <p className="mt-0.5">{proposed.title || original.title || '—'}</p>
-                </div>
-              </div>
-            </div>
+            ) : (
+              <div className="space-y-2.5">
+                {changeItems.map((item) => (
+                  <div
+                    key={item.key}
+                    className={`p-3.5 rounded-xl border text-xs transition-colors ${
+                      item.changed
+                        ? 'bg-amber-50/40 border-amber-200'
+                        : 'bg-surface border-outline'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-semibold text-on-surface uppercase tracking-wider text-xs">
+                        {item.label}
+                      </span>
+                      {item.changed && (
+                        <Badge variant="terracotta" className="text-xs px-2 py-0">
+                          Modified
+                        </Badge>
+                      )}
+                    </div>
 
-            {/* Price Comparison */}
-            <div className={`p-3 rounded-lg border text-xs transition-colors ${
-              isChanged('price') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Valuation Price</span>
-                {isChanged('price') && (
-                  <span className="text-xs font-bold text-[#F68E61] bg-[#F68E61]/10 px-1.5 py-0.5 rounded">Modified</span>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-4 font-mono">
-                <div>
-                  <span className="block text-xs text-slate-400 font-sans">Current Live:</span>
-                  <p className="text-slate-600 dark:text-slate-400 font-medium mt-0.5">
-                    ₱{Number(original.price || original.price_raw || 0).toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <span className="block text-xs text-slate-400 font-sans">Proposed:</span>
-                  <p className={`font-bold mt-0.5 ${isChanged('price') ? 'text-[#0F766E] dark:text-teal-400' : 'text-slate-700 dark:text-slate-200'}`}>
-                    ₱{Number(proposed.price || original.price || 0).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Condition & Status Comparison */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className={`p-3 rounded-lg border text-xs ${
-                isChanged('property_condition') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
-              }`}>
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block mb-1">Condition</span>
-                <p className="text-slate-500 dark:text-slate-400 line-through text-xs">{original.property_condition || '—'}</p>
-                <p className="font-bold text-[#0F766E] dark:text-teal-400 mt-0.5">{proposed.property_condition || original.property_condition || '—'}</p>
-              </div>
-
-              <div className={`p-3 rounded-lg border text-xs ${
-                isChanged('standard_status') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
-              }`}>
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block mb-1">Publication Status</span>
-                <p className="text-slate-500 dark:text-slate-400 line-through text-xs">{original.standard_status || 'Active'}</p>
-                <p className="font-bold text-[#0F766E] dark:text-teal-400 mt-0.5">{proposed.standard_status || original.standard_status || 'Active'}</p>
-              </div>
-            </div>
-
-            {/* Specifications Comparison */}
-            <div className={`p-3 rounded-lg border text-xs ${
-              (isChanged('bedrooms_total') || isChanged('bathrooms_total_integer') || isChanged('living_area')) 
-                ? 'bg-[#F68E61]/5 border-[#F68E61]/30' 
-                : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
-            }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Specifications</span>
-              </div>
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Beds</span>
-                  <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
-                    {proposed.bedrooms_total ?? original.bedrooms ?? original.specs?.beds ?? 0}
-                  </span>
-                </div>
-                <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Baths</span>
-                  <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
-                    {proposed.bathrooms_total_integer ?? original.bathrooms ?? original.specs?.baths ?? 0}
-                  </span>
-                </div>
-                <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Area</span>
-                  <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
-                    {proposed.living_area ?? original.sqm ?? original.specs?.livingArea ?? '—'} m²
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Narrative Comparison */}
-            {isChanged('public_remarks') && (
-              <div className="p-3 rounded-lg border border-[#F68E61]/30 bg-[#F68E61]/5 text-xs space-y-2">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block">
-                  Updated Narrative / Public Remarks
-                </span>
-                <div className="p-2.5 bg-white dark:bg-slate-900 rounded border border-[#E2E8F0] dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-pre-line text-xs leading-relaxed">
-                  {proposed.public_remarks}
-                </div>
+                    {item.isLongText ? (
+                      <div className="space-y-2">
+                        <div className="p-2.5 rounded-lg bg-background border border-outline text-on-surface-variant whitespace-pre-line leading-relaxed">
+                          <span className="block text-xs font-semibold uppercase tracking-wider mb-1">
+                            Current Live
+                          </span>
+                          {item.before}
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-surface border border-primary/30 text-on-surface whitespace-pre-line leading-relaxed">
+                          <span className="block text-xs font-semibold uppercase tracking-wider text-primary mb-1">
+                            Proposed
+                          </span>
+                          {item.after}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                        <div className="min-w-0">
+                          <span className="block text-xs text-on-surface-variant">Current Live</span>
+                          <p className="font-medium text-on-surface-variant line-through truncate mt-0.5 tabular-nums">
+                            {item.before}
+                          </p>
+                        </div>
+                        <ArrowRight className="size-3.5 text-on-surface-variant shrink-0" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <span className="block text-xs text-primary font-medium">Proposed</span>
+                          <p className="font-semibold text-on-surface truncate mt-0.5 tabular-nums">
+                            {item.after}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
           {/* Broker Review Feedback Form */}
-          <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-slate-800/50 border border-[#CBD5E1] dark:border-slate-700 space-y-3">
-            <label className="text-xs font-semibold uppercase tracking-wider text-[#1E293B] dark:text-slate-100 block">
-              {showRejectPrompt ? 'Mandatory Rejection Remarks *' : 'Broker Review Notes (Optional)'}
+          <div className="p-4 rounded-xl bg-background border border-outline space-y-2.5">
+            <label
+              htmlFor="broker-proposal-review-input"
+              className="text-xs font-semibold uppercase tracking-wider text-on-surface block"
+            >
+              {showRejectPrompt ? 'Rejection Reason (Required)' : 'Broker Review Notes (Optional)'}
             </label>
 
             {showRejectPrompt ? (
-              <textarea
+              <Textarea
+                id="broker-proposal-review-input"
                 required
                 rows={3}
-                placeholder="Explain why this proposal is declined (e.g., Price increase must be supported by owner signed amendment)..."
+                placeholder="Explain why these changes are declined..."
                 value={rejectionReason}
-                onChange={e => setRejectionReason(e.target.value)}
-                className="w-full p-3 border border-red-300 dark:border-red-900 rounded-lg text-xs text-[#1E293B] dark:text-slate-100 outline-none focus:ring-1 focus:ring-red-500 bg-white dark:bg-slate-900"
+                onChange={(e) => setRejectionReason(e.target.value)}
+                className="bg-surface border-red-300 text-xs focus-visible:ring-red-500/20"
               />
             ) : (
-              <textarea
+              <Textarea
+                id="broker-proposal-review-input"
                 rows={2}
                 placeholder="Optional internal confirmation remarks..."
                 value={reviewNotes}
-                onChange={e => setReviewNotes(e.target.value)}
-                className="w-full p-3 border border-[#CBD5E1] dark:border-slate-700 rounded-lg text-xs text-[#1E293B] dark:text-slate-100 outline-none focus:border-[#0F766E] focus:ring-1 focus:ring-[#0F766E] bg-white dark:bg-slate-900"
+                onChange={(e) => setReviewNotes(e.target.value)}
+                className="bg-surface border-outline text-xs"
               />
             )}
           </div>
         </div>
 
         {/* Footer Decision Actions */}
-        <DrawerFooter className="p-5 border-t border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-row items-center justify-between gap-3 shrink-0">
+        <DrawerFooter className="p-5 border-t border-outline bg-surface flex flex-row items-center justify-between gap-3 shrink-0">
           {showRejectPrompt ? (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                disabled={isProcessing}
                 onClick={() => setShowRejectPrompt(false)}
-                className="h-10 px-4 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors"
+                className="min-h-11 px-4"
               >
                 Back to Review
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="destructive"
                 disabled={isProcessing}
                 onClick={handleReject}
-                className="h-10 px-5 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+                className="min-h-11 px-5 gap-1.5"
               >
+                {isProcessing && <Loader2 className="size-4 motion-safe:animate-spin" />}
                 <span>Confirm Rejection</span>
-              </button>
+              </Button>
             </>
           ) : (
             <>
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                disabled={isProcessing}
                 onClick={() => setShowRejectPrompt(true)}
-                className="h-10 px-4 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold transition-colors"
+                className="min-h-11 px-4 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
               >
-                Decline Proposal...
-              </button>
+                Decline Changes
+              </Button>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  disabled={isProcessing}
                   onClick={onClose}
-                  className="h-10 px-4 rounded-lg border border-[#CBD5E1] dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800 transition-colors"
+                  className="min-h-11 px-4"
                 >
                   Close
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   disabled={isProcessing}
                   onClick={handleApprove}
-                  className="h-10 px-5 bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+                  className="min-h-11 px-5 gap-1.5"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Approve & Publish to Live</span>
-                </button>
+                  {isProcessing ? (
+                    <Loader2 className="size-4 motion-safe:animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="size-4" />
+                  )}
+                  <span>Approve &amp; Publish</span>
+                </Button>
               </div>
             </>
           )}

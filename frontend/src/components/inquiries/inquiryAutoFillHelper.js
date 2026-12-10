@@ -53,10 +53,13 @@ export function normalizePropertyRecord(raw = {}) {
     (raw.UnitNumber && raw.City ? `${raw.UnitNumber} — ${raw.City}` : raw.UnitNumber) ||
     'Untitled Property';
   const price = formatPesoPrice(raw.price ?? raw.price_raw ?? raw.ListPrice);
+  const rawLocation = typeof raw.location === 'object' && raw.location !== null
+    ? [raw.location.address, raw.location.city, raw.location.stateOrProvince || raw.location.state].filter(Boolean).join(', ')
+    : raw.location;
   const location =
-    raw.location ||
+    rawLocation ||
     raw.address ||
-    [raw.City, raw.StateOrProvince].filter(Boolean).join(', ') ||
+    [raw.city || raw.City, raw.state_or_province || raw.StateOrProvince].filter(Boolean).join(', ') ||
     'Metro Manila';
   const image =
     raw.mainImage ||
@@ -64,19 +67,42 @@ export function normalizePropertyRecord(raw = {}) {
     raw.images?.[0] ||
     raw.Media?.[0]?.MediaURL ||
     '';
-  const bedrooms = raw.bedrooms ?? raw.beds ?? raw.BedroomsTotal ?? null;
-  const bathrooms = raw.bathrooms ?? raw.baths ?? raw.BathroomsTotalInteger ?? null;
+  const bedrooms =
+    raw.bedrooms ?? raw.bedrooms_total ?? raw.bedroomsTotal ?? raw.beds ?? raw.specs?.bedroomsTotal ?? raw.specs?.beds ?? raw.BedroomsTotal ?? null;
+  const bathrooms =
+    raw.bathrooms ?? raw.bathrooms_total_integer ?? raw.bathroomsTotalInteger ?? raw.baths ?? raw.specs?.bathroomsTotalInteger ?? raw.specs?.baths ?? raw.BathroomsTotalInteger ?? null;
+  const rawFloorArea =
+    raw.living_area ?? raw.livingArea ?? raw.floor_area ?? raw.sqft ?? raw.specs?.livingArea ?? raw.specs?.sqft ?? raw.LivingArea ?? null;
   const area =
-    raw.sqm ||
-    raw.area ||
-    (raw.floor_area ? `${raw.floor_area} sqm` : null) ||
-    (raw.LivingArea ? `${raw.LivingArea} ${raw.LivingAreaUnits || 'sqm'}` : null) ||
-    null;
-  const propertyType = raw.property_type || raw.propertyType || raw.PropertyType || 'Residential';
-  const status = raw.listing_status || raw.status || raw.StandardStatus || 'Available';
+    (typeof raw.sqm === 'string' && raw.sqm.trim() ? raw.sqm : null) ||
+    (typeof raw.area === 'string' && raw.area.trim() ? raw.area : null) ||
+    (rawFloorArea != null && Number(rawFloorArea) > 0 ? `${Number(rawFloorArea).toLocaleString()} sqm` : null);
+  const rawLotArea = raw.lot_size_area ?? raw.lotSizeArea ?? raw.specs?.lotSizeArea ?? null;
+  const lotArea =
+    raw.lotArea ||
+    (rawLotArea != null && Number(rawLotArea) > 0 ? `${Number(rawLotArea).toLocaleString()} sqm` : null);
+  const propertyType = raw.property_type || raw.propertyType || raw.specs?.propertyType || raw.PropertyType || 'Residential';
+  const status = raw.standard_status || raw.standardStatus || raw.listing_status || raw.status || raw.StandardStatus || 'Available';
+  const transactionType = raw.transaction_type || raw.transactionType || raw.specs?.transactionType || 'For Sale';
+  const listingCode = raw.listing_id || raw.listingId || raw.listing_key || raw.listingKey || null;
+  const parking = raw.parking_total ?? raw.parkingTotal ?? raw.parking ?? raw.specs?.parkingTotal ?? null;
+  const furnishing = raw.furnishing || raw.specs?.furnishing || null;
+  const propertyCondition = raw.property_condition || raw.propertyCondition || raw.specs?.propertyCondition || null;
+  const rawAssocFee = raw.association_fee ?? raw.associationFee ?? raw.pricing?.associationFee ?? null;
+  const associationFee = rawAssocFee != null && Number(rawAssocFee) > 0 ? formatPesoPrice(Number(rawAssocFee)) : null;
+  const associationFeeFrequency = raw.association_fee_frequency || raw.associationFeeFrequency || raw.pricing?.associationFeeFrequency || 'Monthly';
+  const developerName = raw.developer_name || raw.developerName || null;
+  const agentName = raw.agent_name || raw.agentName || raw.agent?.name || null;
+  const description = raw.public_remarks || raw.publicRemarks || raw.description || null;
+  const features = Array.isArray(raw.features) && raw.features.length > 0
+    ? raw.features
+    : Array.isArray(raw.amenities) && raw.amenities.length > 0
+      ? raw.amenities
+      : [];
 
   return {
     id,
+    listingCode,
     title,
     price,
     location,
@@ -84,8 +110,19 @@ export function normalizePropertyRecord(raw = {}) {
     bedrooms,
     bathrooms,
     area,
+    lotArea,
+    parking,
+    furnishing,
+    propertyCondition,
     propertyType,
+    transactionType,
     status,
+    associationFee,
+    associationFeeFrequency,
+    developerName,
+    agentName,
+    description,
+    features,
   };
 }
 

@@ -19,8 +19,10 @@ import {
   EyeOff,
   RotateCcw,
   Archive,
+  Clock,
 } from 'lucide-react';
 import DashboardModal from '../../../components/dashboard/DashboardModal';
+import ProposalReviewDrawer from '../../../components/cms/ProposalReviewDrawer';
 import {
   Drawer,
   DrawerContent,
@@ -193,6 +195,9 @@ export default function BrokerCreateListings() {
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [missingFieldsModal, setMissingFieldsModal] = useState(null);
+  const [pendingProposal, setPendingProposal] = useState(null);
+  const [reviewProposalOpen, setReviewProposalOpen] = useState(false);
+  const [isProcessingProposal, setIsProcessingProposal] = useState(false);
 
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
   const agentCanDirectEdit =
@@ -231,6 +236,59 @@ export default function BrokerCreateListings() {
   const latestPinRequestRef = useRef(0);
 
   // Unsaved changes guard
+  useEffect(() => {
+    if (!isEditing || isAgentPortal || !id) {
+      setPendingProposal(null);
+      return;
+    }
+    let active = true;
+    propertyService
+      .getEditRequests({ status: 'PENDING', propertyId: id })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : (res?.data?.requests || []);
+        const match = list.find((r) => String(r.property_id || r.propertyId) === String(id)) || list[0] || null;
+        setPendingProposal(match);
+      })
+      .catch(() => {
+        if (active) setPendingProposal(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isEditing, isAgentPortal, id]);
+
+  const handleApprovePendingProposal = async (requestId, reviewNotes) => {
+    setIsProcessingProposal(true);
+    try {
+      await propertyService.approveEditRequest(requestId, reviewNotes);
+      setPendingProposal(null);
+      setReviewProposalOpen(false);
+      toast({
+        title: 'Agent Changes Approved',
+        description: 'Proposed changes have been published to this listing.',
+      });
+      navigate(0);
+    } finally {
+      setIsProcessingProposal(false);
+    }
+  };
+
+  const handleRejectPendingProposal = async (requestId, rejectionReason) => {
+    setIsProcessingProposal(true);
+    try {
+      await propertyService.rejectEditRequest(requestId, rejectionReason);
+      setPendingProposal(null);
+      setReviewProposalOpen(false);
+      toast({
+        title: 'Agent Changes Declined',
+        description: 'The agent has been notified of your decision.',
+      });
+    } finally {
+      setIsProcessingProposal(false);
+    }
+  };
+
   useEffect(() => {
     const handleBeforeUnload = (e) => {
       if (isDirty) {
@@ -1366,11 +1424,15 @@ export default function BrokerCreateListings() {
       const effectiveStandardStatus = isDraft
         ? 'Draft'
         : user?.role === 'agent'
-          ? (agentCanPublishDirectly ? 'Active' : 'Pending Approval')
+          ? (agentCanDirectEdit
+            ? (loadedStandardStatus || formData.standard_status || 'Active')
+            : (agentCanPublishDirectly ? 'Active' : 'Pending Approval'))
           : (isConfirmedForPublish ? targetStandardStatus : 'Pending Confirmation');
       const effectiveIsPublished =
         !isDraft &&
-        (user?.role === 'agent' ? agentCanPublishDirectly : isConfirmedForPublish);
+        (user?.role === 'agent'
+          ? (agentCanDirectEdit ? Boolean(formData.is_published) : agentCanPublishDirectly)
+          : isConfirmedForPublish);
 
       const payload = toApiPayload({
         ...formData,
@@ -1616,6 +1678,49 @@ export default function BrokerCreateListings() {
               )}
             </div>
           </div>
+
+          {!isAgentPortal && pendingProposal && (() => {
+            const changeCount = Object.keys(pendingProposal.proposed_changes || {}).filter(
+              (k) => k !== 'custom_reso_attributes'
+            ).length;
+            const highlightedTitle =
+              formData.title ||
+              pendingProposal.original_snapshot?.title ||
+              pendingProposal.property?.title ||
+              'this property';
+            return (
+              <Alert
+                data-testid="pending-agent-changes-banner"
+                className="border-amber-200 bg-amber-50/80 text-amber-950 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <Clock className="size-4 text-amber-700 shrink-0" />
+                  <AlertDescription className="text-sm text-amber-900 flex flex-wrap items-center gap-1.5">
+                    <span>Pending agent edits ({changeCount} {changeCount === 1 ? 'change' : 'changes'}) for</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setReviewProposalOpen(true)}
+                      data-testid="edit-pending-review-title"
+                      className="h-auto px-2 py-0.5 rounded-md border border-amber-300 bg-surface hover:bg-amber-100 text-amber-950 font-semibold text-sm normal-case tracking-normal cursor-pointer"
+                    >
+                      {highlightedTitle}
+                    </Button>
+                  </AlertDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setReviewProposalOpen(true)}
+                  className="min-h-10 px-4 shrink-0 gap-1.5"
+                >
+                  <CheckCircle2 className="size-4" />
+                  <span>Review Changes</span>
+                </Button>
+              </Alert>
+            );
+          })()}
 
           {isArchivedListing && (
             <Alert
@@ -2152,6 +2257,14 @@ export default function BrokerCreateListings() {
             })()}
           </DialogContent>
         </Dialog>
+        <ProposalReviewDrawer
+          isOpen={reviewProposalOpen}
+          onClose={() => setReviewProposalOpen(false)}
+          proposal={pendingProposal}
+          onApprove={handleApprovePendingProposal}
+          onReject={handleRejectPendingProposal}
+          isProcessing={isProcessingProposal}
+        />
         <Toaster position="top-right" />
       </div>
     </MotionConfig>

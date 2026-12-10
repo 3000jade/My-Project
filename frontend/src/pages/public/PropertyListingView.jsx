@@ -50,7 +50,6 @@ import LocationPinMap from '../portals/broker/components/property-form/LocationP
 import { calculateAmortization, normalizeFinancingPlans, parseNumericAmount } from '../../lib/amortization';
 import { groupNearbyPlaceItems, syncNearbyPinsFromItems } from '../../lib/nearbyPlaces';
 import {
-  CommuteAnalysisCard,
   EnlargedMapModal,
   PropertyBrochureGallery,
   PropertyHeroDetailsCard,
@@ -1102,10 +1101,10 @@ export default function PropertyListingView() {
                     variant="ghost"
                     aria-current={isActive ? 'location' : undefined}
                     onClick={() => scrollToSection(item.id)}
-                    className={`min-h-11 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                    className={`min-h-11 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer border transition-colors ${
                       isActive
-                        ? 'bg-primary-container text-primary hover:bg-primary-container hover:text-primary'
-                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-variant'
+                        ? 'bg-tertiary-container text-on-tertiary-container border-primary/30 hover:bg-tertiary-container hover:text-on-tertiary-container'
+                        : 'border-transparent text-on-surface-variant hover:text-on-surface hover:bg-surface-variant'
                     }`}
                   >
                     {item.label}
@@ -1464,14 +1463,6 @@ export default function PropertyListingView() {
                           </div>
                         )}
                       </>
-                    )}
-
-                    {groupedNearbyPlaces.length === 0 && (
-                      <CommuteAnalysisCard
-                        latitude={propertyCoords.lat}
-                        longitude={propertyCoords.lng}
-                        propertyName={propertyTitle}
-                      />
                     )}
                   </CardContent>
                 </Card>

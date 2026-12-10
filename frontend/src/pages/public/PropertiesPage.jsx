@@ -93,6 +93,7 @@ export default function PropertiesPage() {
   const [serverPage, setServerPage] = useState(1);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [availableLocations, setAvailableLocations] = useState([]);
+  const [availableProperties, setAvailableProperties] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const hasLoadedOnceRef = useRef(false);
   const lastParamsRef = useRef(null);
@@ -172,6 +173,11 @@ export default function PropertiesPage() {
           setProperties(res.data);
           setServerPage(1);
           setTotalAvailable(Number(res.total ?? res.data.length));
+          if (!params.search) {
+            setAvailableProperties(res.data);
+          } else {
+            setAvailableProperties((prev) => (prev.length > 0 ? prev : res.data));
+          }
           const extracted = extractAvailableLocations(res.data);
           if (!params.district) {
             setAvailableLocations(extracted);
@@ -402,6 +408,7 @@ export default function PropertiesPage() {
               viewMode={viewMode}
               setViewMode={setViewMode}
               availableLocations={availableLocations}
+              availableProperties={availableProperties}
               onFlyToLocation={(loc) => setTargetDistrict(loc)}
             />
           </div>
