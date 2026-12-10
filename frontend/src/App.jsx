@@ -7,6 +7,7 @@ import { Button } from './components/ui/button';
 import { ReactLenis, useLenis } from 'lenis/react';
 import { AuthProvider } from './context/AuthContext';
 import { GoogleOAuthProvider } from '@react-oauth/google';
+import { Toaster } from './components/ui/sonner';
 
 const CHUNK_RELOAD_KEY = 'hs_chunk_reload_at';
 
@@ -100,6 +101,7 @@ const AgentRegisterPage = lazy(() => import('./pages/auth/AgentRegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
+const WelcomeCredentialsPage = lazy(() => import('./pages/auth/WelcomeCredentialsPage'));
 const AppointmentApprovalPage = lazy(() => import('./pages/public/AppointmentApprovalPage'));
 const UnauthorizedPage = lazy(() => import('./pages/public/UnauthorizedPage'));
 const UnderDevelopmentPage = lazy(() => import('./pages/public/UnderDevelopmentPage'));
@@ -134,7 +136,6 @@ const BrokerAgents = lazy(() => import('./pages/portals/broker/BrokerAgents'));
 const BrokerAgentDetail = lazy(() => import('./pages/portals/broker/BrokerAgentDetail'));
 const BrokerAgentEdit = lazy(() => import('./pages/portals/broker/BrokerAgentEdit'));
 const BrokerSales = lazy(() => import('./pages/portals/broker/BrokerSales'));
-const BrokerAudit = lazy(() => import('./pages/portals/broker/BrokerAudit'));
 const BrokerNotifications = lazy(() => import('./pages/portals/broker/BrokerNotifications'));
 const BrokerProfile = lazy(() => import('./pages/portals/broker/BrokerProfile'));
 const BrokerAppointments = lazy(() => import('./pages/portals/broker/BrokerAppointments'));
@@ -148,8 +149,10 @@ const ClientAppointments = lazy(() => import('./pages/portals/client/ClientAppoi
 
 // Super Admin Portal Pages
 const AdminUsersPage = lazy(() => import('./pages/portals/super-admin/AdminUsersPage'));
+const AdminBranchesPage = lazy(() => import('./pages/portals/super-admin/AdminBranchesPage'));
 const AdminCmsPage = lazy(() => import('./pages/portals/super-admin/AdminCmsPage'));
 const AdminDataManagementPage = lazy(() => import('./pages/portals/super-admin/AdminDataManagementPage'));
+const AdminAuditPage = lazy(() => import('./pages/portals/super-admin/AdminAuditPage'));
 
 // Sales Admin Portal Pages
 const SalesAdminDashboard = lazy(() => import('./pages/portals/sales-admin/SalesAdminDashboard'));
@@ -211,11 +214,14 @@ const ROUTE_TITLES = [
   ['/forgot-password', 'Forgot Password'],
   ['/reset-password', 'Reset Password'],
   ['/verify-email', 'Verify Email'],
+  ['/welcome-credentials', 'Portal Credentials'],
   ['/unauthorized', 'Unauthorized'],
   ['/under-development', 'Under Development'],
   ['/admin/users', 'Users'],
+  ['/admin/branches', 'Branch Management'],
   ['/admin/cms', 'Website CMS'],
   ['/admin/data-management', 'Data Management'],
+  ['/admin/audit', 'Audit Trail'],
   ['/sales-admin/dashboard', 'Overall Monitoring'],
   ['/sales-admin/transactions', 'Sales Transactions'],
   ['/sales-admin/notifications', 'Notifications'],
@@ -389,7 +395,7 @@ function AppRoutes() {
             <Route path="agents/:id" element={<BrokerAgentDetail />} />
             <Route path="agents/:id/edit" element={<BrokerAgentEdit />} />
             <Route path="sales" element={<BrokerSales />} />
-            <Route path="audit" element={<BrokerAudit />} />
+            <Route path="audit" element={<Navigate to="/admin/audit" replace />} />
             <Route path="notifications" element={<BrokerNotifications />} />
             <Route path="appointments" element={<BrokerAppointments />} />
             <Route path="profile" element={<BrokerProfile />} />
@@ -454,8 +460,10 @@ function AppRoutes() {
           >
             <Route index element={<Navigate to="/admin/users" replace />} />
             <Route path="users" element={<AdminUsersPage />} />
+            <Route path="branches" element={<AdminBranchesPage />} />
             <Route path="cms" element={<AdminCmsPage />} />
             <Route path="data-management" element={<AdminDataManagementPage />} />
+            <Route path="audit" element={<AdminAuditPage />} />
           </Route>
 
           {/* Sales Admin Routes (Protected for Sales Admin & Super Admin) */}
@@ -510,6 +518,7 @@ function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/welcome-credentials" element={<WelcomeCredentialsPage />} />
         <Route path="/appointments/approve/:token" element={<AppointmentApprovalPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
         <Route path="/under-development" element={<UnderDevelopmentPage />} />
@@ -568,6 +577,7 @@ export default function App() {
           <RouteErrorBoundary>
             <AppRoutes />
           </RouteErrorBoundary>
+          <Toaster />
         </AuthProvider>
         {import.meta.env.DEV && (
           <Suspense fallback={null}>

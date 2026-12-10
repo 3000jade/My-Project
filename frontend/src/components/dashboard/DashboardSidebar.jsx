@@ -112,8 +112,10 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Administration',
       items: [
         { to: '/admin/users', label: 'Users', icon: Shield },
+        { to: '/admin/branches', label: 'Branches', icon: Building2 },
         { to: '/admin/cms', label: 'Website CMS', icon: Globe },
         { to: '/admin/data-management', label: 'Data Management', icon: Database },
+        { to: '/admin/audit', label: 'Audit Trail', icon: ShieldCheck },
       ],
     },
     {
@@ -267,7 +269,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
               HUMAN SHELTER REALTY
             </span>
             <span className="inline-flex items-center gap-1 text-xs text-tertiary-container uppercase tracking-wider truncate font-semibold">
-              <span className="size-2 rounded-full bg-[#FF6B6B] shrink-0" aria-hidden="true" />
+              <span className="size-2 rounded-full bg-[#F68E61] shrink-0" aria-hidden="true" />
               <span className="truncate">{roleLabel}</span>
             </span>
           </div>
