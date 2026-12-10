@@ -21,6 +21,7 @@ import mapsRoutes from './maps.routes';
 import agentCredentialsRoutes from './agentCredentials.routes';
 import auditRoutes from './audit.routes';
 import cmsRoutes from './cms.routes';
+import branchRoutes from './branch.routes';
 import dataManagementRoutes from './dataManagement.routes';
 
 const router = Router();
@@ -31,6 +32,7 @@ router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
 router.use('/properties', propertyRoutes);
 router.use('/cms', cmsRoutes);
+router.use('/branches', branchRoutes);
 router.use('/data-management', dataManagementRoutes);
 router.use('/valuations', valuationRoutes);
 router.use('/inquiries', inquiryRoutes);
