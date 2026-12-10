@@ -118,6 +118,7 @@ const AgentDashboard = lazy(() => import('./pages/portals/agent/AgentDashboard')
 const AgentProperties = lazy(() => import('./pages/portals/agent/AgentProperties'));
 const AgentInquiries = lazy(() => import('./pages/portals/agent/AgentInquiries'));
 const PortalClientsPage = lazy(() => import('./pages/portals/PortalClientsPage'));
+const PortalTransactionsPage = lazy(() => import('./pages/portals/PortalTransactionsPage'));
 
 function InquiryMessagesRedirect({ basePath }) {
   const { id } = useParams();
@@ -131,7 +132,6 @@ const BrokerDashboard = lazy(() => import('./pages/portals/broker/BrokerDashboar
 const BrokerProperties = lazy(() => import('./pages/portals/broker/BrokerProperties'));
 const BrokerCreateListings = lazy(() => import('./pages/portals/broker/BrokerCreateListings'));
 const BrokerInquiries = lazy(() => import('./pages/portals/broker/BrokerInquiries'));
-const BrokerInquiryDetail = lazy(() => import('./pages/portals/broker/BrokerInquiryDetail'));
 const BrokerAgents = lazy(() => import('./pages/portals/broker/BrokerAgents'));
 const BrokerAgentDetail = lazy(() => import('./pages/portals/broker/BrokerAgentDetail'));
 const BrokerAgentEdit = lazy(() => import('./pages/portals/broker/BrokerAgentEdit'));
@@ -247,6 +247,7 @@ function getPageTitle(pathname) {
   if (/\/agents\/[^/]+/.test(clean)) return 'Agent Details | Human Shelter';
   if (/\/agents$/.test(clean)) return 'Agents | Human Shelter';
   if (/\/sales$/.test(clean)) return 'Sales | Human Shelter';
+  if (/\/transactions$/.test(clean)) return 'Transactions | Human Shelter';
   if (/\/audit$/.test(clean)) return 'Audit | Human Shelter';
   if (/\/notifications$/.test(clean)) return 'Notifications | Human Shelter';
   if (/\/profile$/.test(clean)) return 'Profile | Human Shelter';
@@ -327,6 +328,7 @@ function AppRoutes() {
               }
             />
             <Route path="appointments" element={<AgentAppointments />} />
+            <Route path="transactions" element={<PortalTransactionsPage role="agent" />} />
             <Route path="profile" element={<AgentProfile />} />
           </Route>
 
@@ -378,7 +380,7 @@ function AppRoutes() {
               path="inquiries/:id"
               element={
                 <ProtectedRoute allowedRoles={['broker']} strictRole>
-                  <BrokerInquiryDetail />
+                  <BrokerInquiries scope="broker" />
                 </ProtectedRoute>
               }
             />
@@ -398,6 +400,7 @@ function AppRoutes() {
             <Route path="audit" element={<Navigate to="/admin/audit" replace />} />
             <Route path="notifications" element={<BrokerNotifications />} />
             <Route path="appointments" element={<BrokerAppointments />} />
+            <Route path="transactions" element={<PortalTransactionsPage role="broker" />} />
             <Route path="profile" element={<BrokerProfile />} />
           </Route>
           {/* Fullscreen Location Pinpoint Map Studio (Protected for Broker & Admin) */}
@@ -446,6 +449,7 @@ function AppRoutes() {
               }
             />
             <Route path="appointments" element={<ClientAppointments />} />
+            <Route path="transactions" element={<PortalTransactionsPage role="client" />} />
             <Route path="profile" element={<ClientProfile />} />
           </Route>
 

@@ -89,6 +89,7 @@ export function normalizeInquiry(raw = {}) {
     messages: Array.isArray(raw.messages) && raw.messages.length > 0 ? raw.messages : defaultMessages,
     internal_notes: Array.isArray(raw.internalNotes) ? raw.internalNotes : (Array.isArray(raw.internal_notes) ? raw.internal_notes : []),
     assignment_history: Array.isArray(raw.assignmentHistory) ? raw.assignmentHistory : (Array.isArray(raw.assignment_history) ? raw.assignment_history : []),
+    reservationKyc: raw.reservationKyc || raw.reservation_kyc || null,
   };
 }
 

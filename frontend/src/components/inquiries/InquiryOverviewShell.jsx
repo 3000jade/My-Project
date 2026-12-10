@@ -79,6 +79,7 @@ export default function InquiryOverviewShell({
   onJoinBroker,
   joiningBroker = false,
   onSelectInquiry,
+  onInquiryUpdated,
 }) {
   const [quickViewItem, setQuickViewItem] = useState(null);
   const viewMode = defaultViewMode;
@@ -121,12 +122,24 @@ export default function InquiryOverviewShell({
               <span className="hidden sm:inline">Quick View</span>
             </Button>
           )}
-          <Button asChild size="sm" className="min-h-11 sm:min-h-9">
-            <Link to={`${basePath}/${row.id}`}>
+          {onOpenItem ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onOpenItem(row)}
+              className="min-h-11 sm:min-h-9"
+            >
               <span>Open</span>
               <ArrowRight data-icon="inline-end" />
-            </Link>
-          </Button>
+            </Button>
+          ) : (
+            <Button asChild size="sm" className="min-h-11 sm:min-h-9">
+              <Link to={`${basePath}/${row.id}`}>
+                <span>Open</span>
+                <ArrowRight data-icon="inline-end" />
+              </Link>
+            </Button>
+          )}
         </div>
       ),
     },
@@ -241,6 +254,7 @@ export default function InquiryOverviewShell({
             invitingBroker={invitingBroker}
             onJoinBroker={onJoinBroker}
             joiningBroker={joiningBroker}
+            onInquiryUpdated={onInquiryUpdated}
           />
         ) : items.length === 0 ? (
           <Card className="bg-surface border border-outline shadow-xs">
@@ -319,12 +333,20 @@ export default function InquiryOverviewShell({
               >
                 Close
               </Button>
-              <Button asChild className="h-11">
-                <Link to={`${basePath}/${quickViewItem.id}`}>
-                  <span>Open Full Inquiry</span>
+              {onOpenItem && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const target = quickViewItem;
+                    setQuickViewItem(null);
+                    onOpenItem(target);
+                  }}
+                  className="h-11"
+                >
+                  <span>Open in Inbox</span>
                   <ArrowRight data-icon="inline-end" />
-                </Link>
-              </Button>
+                </Button>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>

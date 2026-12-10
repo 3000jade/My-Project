@@ -88,6 +88,7 @@ export interface InquiryItem {
   status: 'new' | 'assigned' | 'contacted' | 'scheduled' | 'reserved' | 'closed' | 'reopened' | 'resolved';
   closureReason?: string;
   closure_reason?: string;
+  reservationKyc?: Record<string, any> | null;
   closedAt?: string;
   closed_at?: string;
   agentId?: string;
@@ -831,7 +832,7 @@ export class InquiryService {
           logger.warn('[InquiryService] Supabase listInquiries failed, using local fallback:', error.message);
         } else if (data) {
           const inquiryIds = data.map((r: any) => r.id).filter(Boolean);
-          const [agentInfoMap, dbMessagesRes] = await Promise.all([
+          const [agentInfoMap, dbMessagesRes, dbKycRes] = await Promise.all([
             this.resolveAgentInfoMap(
               data.map((r: any) => r.assigned_agent_id).filter(Boolean)
             ),
@@ -842,6 +843,12 @@ export class InquiryService {
                   .in('inquiry_id', inquiryIds)
                   .order('created_at', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
+            inquiryIds.length > 0
+              ? supabaseAdmin
+                  .from('inquiry_reservation_kyc')
+                  .select('*')
+                  .in('inquiry_id', inquiryIds)
+              : Promise.resolve({ data: [], error: null }),
           ]);
 
           if (dbMessagesRes?.error) {
@@ -849,6 +856,15 @@ export class InquiryService {
               '[InquiryService] Supabase inquiry_messages batch fetch failed:',
               dbMessagesRes.error.message
             );
+          }
+
+          const kycByInquiryId = new Map<string, any>();
+          if (!dbKycRes?.error && Array.isArray(dbKycRes?.data)) {
+            for (const kycRow of dbKycRes.data as any[]) {
+              if (kycRow?.inquiry_id) {
+                kycByInquiryId.set(String(kycRow.inquiry_id), this.mapKycRowToDto(kycRow));
+              }
+            }
           }
 
           const messagesByInquiryId = new Map<string, InquiryMessage[]>();
@@ -945,6 +961,11 @@ export class InquiryService {
               assignmentHistory: localMatch?.assignmentHistory || [],
               followUpTasks: localMatch?.followUpTasks || [],
               chatSessions: localMatch?.chatSessions || [],
+              reservationKyc:
+                kycByInquiryId.get(String(row.id)) ||
+                this.localReservationKycStore.get(String(row.id)) ||
+                localMatch?.reservationKyc ||
+                null,
               createdAt: row.created_at,
               created_at: row.created_at,
             };

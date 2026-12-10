@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Building2, Clock } from 'lucide-react';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
 import InquiryOverviewShell from '../../../components/inquiries/InquiryOverviewShell';
@@ -14,10 +14,12 @@ import { agentService } from '../../../services/agentService';
 export default function BrokerInquiries({ scope = 'overview' }) {
   const navigate = useNavigate();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { toast } = useToast();
   const isOverviewScope = scope === 'overview';
   const isTeamScope = scope === 'team';
+  const initialSelectedId = id || searchParams.get('inquiry') || null;
 
   const [inquiries, setInquiries] = useState([]);
   const [agents, setAgents] = useState([]);
@@ -269,6 +271,13 @@ export default function BrokerInquiries({ scope = 'overview' }) {
     loadInquiries();
   }, [loadInquiries]);
 
+  const handleInquiryUpdated = useCallback((updated) => {
+    if (!updated?.id) return;
+    setInquiries((prev) =>
+      prev.map((inq) => (String(inq.id) === String(updated.id) ? { ...inq, ...updated } : inq))
+    );
+  }, []);
+
   const scopedInquiries = inquiries.filter((inq) => {
     if (isOverviewScope) return true;
     const hasAgent = Boolean(inq.agent_id);
@@ -280,7 +289,6 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   const activeCount = scopedInquiries.filter((i) => i.business_status !== 'inactive').length;
   const inactiveCount = scopedInquiries.filter((i) => i.business_status === 'inactive').length;
   const unassignedCount = scopedInquiries.filter((i) => i.operational_status === 'unassigned' || !i.agent_id).length;
-  const overdueCount = scopedInquiries.filter((i) => i.operational_status === 'overdue').length;
 
   const filtered = scopedInquiries.filter((inq) => {
     const clientName = inq.client_name || '';
@@ -299,7 +307,6 @@ export default function BrokerInquiries({ scope = 'overview' }) {
     if (activeTab === 'ACTIVE') matchesTab = inq.business_status !== 'inactive';
     else if (activeTab === 'INACTIVE') matchesTab = inq.business_status === 'inactive';
     else if (activeTab === 'UNASSIGNED') matchesTab = inq.operational_status === 'unassigned' || !inq.agent_id;
-    else if (activeTab === 'OVERDUE') matchesTab = inq.operational_status === 'overdue';
 
     return matchesSearch && matchesStatus && matchesAgent && matchesTab;
   });
@@ -387,7 +394,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
             : 'Handle direct and unassigned client inquiries in a live split-view inbox.'
       }
       defaultViewMode={isOverviewScope ? 'table' : 'split'}
-      initialSelectedId={id || null}
+      initialSelectedId={initialSelectedId}
       onRefresh={loadInquiries}
       loading={loading}
       error={error ? `Failed to load firm inquiries: ${error}` : null}
@@ -396,7 +403,6 @@ export default function BrokerInquiries({ scope = 'overview' }) {
         { value: 'ALL', label: `All (${totalCount})` },
         { value: 'ACTIVE', label: `Active (${activeCount})` },
         ...(!isTeamScope ? [{ value: 'UNASSIGNED', label: `Unassigned (${unassignedCount})` }] : []),
-        { value: 'OVERDUE', label: `Overdue SLA (${overdueCount})` },
         { value: 'INACTIVE', label: `Inactive (${inactiveCount})` },
       ]}
       activeTab={activeTab}
@@ -454,16 +460,20 @@ export default function BrokerInquiries({ scope = 'overview' }) {
       onTypingChange={handleTypingChange}
       onJoinBroker={handleJoinBroker}
       joiningBroker={joiningBroker}
-      onOpenItem={(row) => navigate(`/broker/inquiries/${row.id}`)}
+      onInquiryUpdated={handleInquiryUpdated}
+      onOpenItem={(row) => {
+        const hasOtherAgent = Boolean(row.agent_id) && (!user?.id || String(row.agent_id) !== String(user.id));
+        const targetRoute = hasOtherAgent ? '/broker/inquiries/team' : '/broker/inquiries/my';
+        navigate(`${targetRoute}?inquiry=${encodeURIComponent(row.id)}`);
+      }}
       renderQuickView={(inq) => (
         <InquiryConversationPanel
           inquiry={inq}
           viewerRole="broker"
-          propertyLinkTo={`/broker/properties/${inq.property_id}/edit`}
+          propertyLinkTo={inq.property_id ? `/broker/properties/${inq.property_id}/edit` : null}
           propertyLinkLabel="Edit property"
           onConnectSession={handleConnectSession}
           connectingSession={connectingSession}
-          readOnlyNotice="Open the full inquiry page to reassign consultant, view AI summary, or inspect audit logs."
         />
       )}
     />

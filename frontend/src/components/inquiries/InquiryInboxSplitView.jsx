@@ -7,11 +7,8 @@ import {
   Calendar,
   Check,
   Inbox,
-  Mail,
   PanelRightOpen,
-  Phone,
   Sparkles,
-  User,
   X,
 } from 'lucide-react';
 import { inquiryService } from '@/services/inquiryService';
@@ -168,6 +165,7 @@ export default function InquiryInboxSplitView({
   invitingBroker = false,
   onJoinBroker,
   joiningBroker = false,
+  onInquiryUpdated,
 }) {
   const [selectedId, setSelectedId] = useState(initialSelectedId || items[0]?.id || null);
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(initialSelectedId));
@@ -339,15 +337,8 @@ export default function InquiryInboxSplitView({
               onSendReply ? (text, attachments) => onSendReply(inq.id, text, attachments) : undefined
             }
             sendingReply={sendingReply}
+            onInquiryUpdated={onInquiryUpdated}
           />
-          {viewerRole === 'broker' && (
-            <Button asChild variant="outline" className="w-full min-h-11">
-              <Link to={`${basePath}/${inq.id}`}>
-                <span>Open Full Workspace</span>
-                <ArrowRight data-icon="inline-end" />
-              </Link>
-            </Button>
-          )}
         </div>
       );
     }
@@ -501,23 +492,6 @@ export default function InquiryInboxSplitView({
           loading={timelineLoading}
         />
 
-        <div className="flex flex-col gap-2 rounded-lg border border-outline bg-background p-3 text-xs">
-          <div className="flex items-center gap-2 text-on-surface-variant">
-            <Mail className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{inq.client_email || 'No email provided'}</span>
-          </div>
-          <div className="flex items-center gap-2 text-on-surface-variant tabular-nums">
-            <Phone className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{inq.client_phone || 'No phone provided'}</span>
-          </div>
-          {inq.agent_name && (
-            <div className="flex items-center gap-2 text-on-surface-variant">
-              <User className="size-3.5 shrink-0 text-primary" />
-              <span className="truncate">Assigned: {inq.agent_name}</span>
-            </div>
-          )}
-        </div>
-
         {/* Property Snapshot */}
         <div className="rounded-lg border border-outline bg-surface p-3 flex flex-col gap-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
@@ -569,15 +543,6 @@ export default function InquiryInboxSplitView({
               {inq.latest_ai_summary?.summary || inq.ai_summary}
             </p>
           </div>
-        )}
-
-        {viewerRole === 'broker' && (
-          <Button asChild className="w-full h-11">
-            <Link to={`${basePath}/${inq.id}`}>
-              <span>Open Full Inquiry Workspace</span>
-              <ArrowRight data-icon="inline-end" />
-            </Link>
-          </Button>
         )}
       </div>
     );
@@ -732,27 +697,20 @@ export default function InquiryInboxSplitView({
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1 min-w-0">
-                        <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
-                        {item.property_price && (
-                          <span className="text-xs font-semibold text-on-surface tabular-nums shrink-0">
-                            {item.property_price}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${lifecycleBadge.pillClass}`}
-                      >
+                    <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
+
+                    <div className="flex items-center gap-2 text-xs text-on-surface-variant min-w-0">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-on-surface-variant shrink-0">
                         <span className={`size-1.5 rounded-full ${lifecycleBadge.dotClass}`} />
-                        {lifecycleBadge.label}
+                        <span>{lifecycleBadge.label}</span>
                       </span>
+                      {viewerRole === 'broker' && item.agent_name && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{item.agent_name}</span>
+                        </>
+                      )}
                     </div>
-                    {viewerRole === 'broker' && item.agent_name && (
-                      <p className="text-xs text-on-surface-variant truncate">
-                        Agent: <span className="font-medium text-on-surface">{item.agent_name}</span>
-                      </p>
-                    )}
                     <p
                       className={`text-xs line-clamp-1 ${isUnread ? 'text-on-surface font-medium' : 'text-on-surface-variant'
                         }`}

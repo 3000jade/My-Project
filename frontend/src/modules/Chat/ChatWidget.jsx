@@ -6,7 +6,6 @@ import {
   ArrowDown,
   Bot,
   GitCompareArrows,
-  Loader2,
   MapPin,
   Maximize2,
   MessageCircle,
@@ -22,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Trace, TraceLine, TraceIcon, TraceTitle } from '@/components/ui/trace';
+import { Spinner } from '@/components/ui/spinner';
 import { chatService } from '../../services/chatService';
 import { propertyService } from '../../services/propertyService';
 import ChatMessageText from './ChatMessageText';
@@ -1155,7 +1154,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                       messages.map((msg, idx) => {
                         const hasVisibleAiContent =
                           Boolean(msg.text && msg.text.trim()) ||
-                          (msg.isStreaming && Boolean(activeStatus)) ||
+                          Boolean(msg.isStreaming) ||
                           (Array.isArray(msg.cards) && msg.cards.length > 0) ||
                           Boolean(msg.comparison) ||
                           Boolean(msg.nearby) ||
@@ -1282,22 +1281,14 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                                     </Badge>
                                   </div>
                                 )}
-                                {msg.isStreaming && activeStatus && (
+                                {msg.isStreaming && (activeStatus || !msg.text?.trim()) && (
                                   <div
                                     role="status"
                                     aria-live="polite"
-                                    className="px-4 py-2 rounded-xl rounded-tl-sm bg-white border border-[#E2E8F0] shadow-xs"
+                                    className="inline-flex items-center gap-2 py-1 text-xs text-on-surface-variant"
                                   >
-                                    <Trace>
-                                      <TraceLine status="running">
-                                        <TraceIcon>
-                                          <Loader2 className="motion-safe:animate-spin text-[#0F766E]" />
-                                        </TraceIcon>
-                                        <TraceTitle className="text-xs text-[#64748B]">
-                                          {activeStatus}
-                                        </TraceTitle>
-                                      </TraceLine>
-                                    </Trace>
+                                    <Spinner className="size-3.5 text-primary shrink-0" />
+                                    <span>{activeStatus || 'Thinking...'}</span>
                                   </div>
                                 )}
 

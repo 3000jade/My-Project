@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2, CheckCircle2, Plus, RotateCw, MapPin, Maximize2, Bed, Bath, MoreVertical,
   Search, X, SlidersHorizontal, AlertCircle,
-  List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3, Archive
+  List, LayoutGrid, Map as MapIcon, Clock, Check, XCircle, Inbox, UserCheck, Eye, Edit3, Archive, ChevronDown
 } from 'lucide-react';
 import { GooglePropertyMap } from '../../../components/ui/map';
 import DataTable from '../../../components/dashboard/DataTable';
@@ -17,11 +17,11 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '../../../components/ui/dropdown-menu';
-import propertyService, { formatPropertyDeveloperName } from '../../../services/propertyService';
+import propertyService, { formatPropertyDeveloperName, normalizeProperty } from '../../../services/propertyService';
 import { useAuth } from '../../../context/AuthContext';
 import { cn } from '../../../utils/cn';
 import { Button, buttonVariants } from '../../../components/ui/button';
-import { Card, Alert, AlertTitle, AlertDescription, useToast, Toaster } from '../../../components/ui';
+import { Badge, Card, Alert, AlertTitle, AlertDescription, Spinner, useToast, Toaster } from '../../../components/ui';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from '../../../components/ui/empty';
 import { TableSkeleton, CardGridSkeleton } from '../../../components/dashboard/skeletons';
 import useResponsiveColumns from '../../../hooks/useResponsiveColumns';
@@ -144,6 +144,21 @@ const AGENT_STATUS_STYLES = {
   ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
 };
 
+const AGENT_QUICK_STATUS_OPTIONS = [
+  { key: 'RESERVED', label: 'Reserved', dot: 'bg-indigo-500', requiresDirectEdit: false },
+  { key: 'CLOSED', label: 'Closed / Sold', dot: 'bg-slate-500', requiresDirectEdit: false },
+  { key: 'DRAFT', label: 'Draft', dot: 'bg-blue-500', requiresDirectEdit: true, payload: { status: 'pending', standard_status: 'Draft', standardStatus: 'Draft', is_published: false } },
+  { key: 'UNPUBLISHED', label: 'Off Market', dot: 'bg-orange-500', requiresDirectEdit: true, payload: { status: 'pending', standard_status: 'Hold', standardStatus: 'Hold', is_published: false } },
+  { key: 'ARCHIVED', label: 'Archive', dot: 'bg-slate-400', requiresDirectEdit: true, payload: { status: 'pending', standard_status: 'Archived', standardStatus: 'Archived', is_published: false } },
+];
+
+function hasDirectEditPermission(row) {
+  return (
+    row?.custom_reso_attributes?.agentPermissions?.canEditListing === true ||
+    row?.customResoAttributes?.agentPermissions?.canEditListing === true
+  );
+}
+
 function getAgentDisplayStatus(p) {
   if (isPendingConfirmation(p)) return 'AWAITING_AGENT';
   const asg = String(p.assignment_status || p.assignmentStatus || '').toUpperCase();
@@ -233,6 +248,7 @@ export default function AgentProperties() {
   const [modalMode, setModalMode] = useState('accept');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [markSoldTarget, setMarkSoldTarget] = useState(null);
+  const [statusUpdatingId, setStatusUpdatingId] = useState(null);
 
   const handleReserveProperty = useCallback(async (prop, e) => {
     if (e) e.stopPropagation();
@@ -280,6 +296,51 @@ export default function AgentProperties() {
       });
     }
   }, [toast]);
+
+  const handleQuickStatusChange = useCallback(async (row, optionKey) => {
+    const currentStatus = getAgentDisplayStatus(row);
+    if (optionKey === currentStatus) return;
+
+    if (optionKey === 'CLOSED') {
+      setMarkSoldTarget(row);
+      return;
+    }
+
+    const targetId = row.id || row.listingKey;
+    if (optionKey === 'RESERVED') {
+      setStatusUpdatingId(targetId);
+      try {
+        await handleReserveProperty(row);
+      } finally {
+        setStatusUpdatingId(null);
+      }
+      return;
+    }
+
+    const option = AGENT_QUICK_STATUS_OPTIONS.find((opt) => opt.key === optionKey);
+    if (!option?.payload || !hasDirectEditPermission(row)) return;
+
+    setStatusUpdatingId(targetId);
+    try {
+      const res = await propertyService.updateProperty(targetId, option.payload);
+      const updatedProp = res?.property || res?.data || res;
+      const normalized = normalizeProperty({
+        ...row,
+        ...(typeof updatedProp === 'object' ? updatedProp : {}),
+        status: option.payload.status,
+        standard_status: option.payload.standardStatus,
+        standardStatus: option.payload.standardStatus,
+        is_published: false,
+        isPublished: false,
+      });
+      setProperties((prev) => prev.map((p) => ((p.id || p.listingKey) === targetId ? normalized : p)));
+      showToast(`Listing "${row.title}" status updated to ${option.label}.`);
+    } catch (err) {
+      showToast(err?.message || 'Failed to update listing status.', 'destructive');
+    } finally {
+      setStatusUpdatingId(null);
+    }
+  }, [handleReserveProperty, showToast]);
 
   // Sync filters, sort, and view mode to URL
   useEffect(() => {
@@ -646,15 +707,92 @@ export default function AgentProperties() {
       render: (row) => {
         const displayStatus = getAgentDisplayStatus(row);
         const cfg = AGENT_STATUS_STYLES[displayStatus] || AGENT_STATUS_STYLES.PUBLISHED;
+        const rowId = row.id || row.listingKey;
+        const isUpdating = statusUpdatingId === rowId;
+        const canDirectEdit = hasDirectEditPermission(row);
+        const isLockedStatus =
+          displayStatus === 'AWAITING_AGENT' ||
+          displayStatus === 'AGENT_DECLINED' ||
+          displayStatus === 'CLOSED';
+
+        if (isLockedStatus) {
+          return (
+            <Badge
+              variant="outline"
+              className={cn(
+                'normal-case tracking-normal gap-1.5 px-2.5 py-1 text-xs font-semibold border',
+                cfg.pill
+              )}
+            >
+              {displayStatus === 'ARCHIVED' ? (
+                <Archive className="size-3.5 shrink-0" />
+              ) : (
+                <span className={cn('size-2 rounded-full shrink-0', cfg.dot)} />
+              )}
+              <span>{cfg.label}</span>
+            </Badge>
+          );
+        }
+
+        const allowedOptions = AGENT_QUICK_STATUS_OPTIONS.filter(
+          (opt) => !opt.requiresDirectEdit || canDirectEdit
+        );
+
         return (
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${cfg.pill}`}>
-            {displayStatus === 'ARCHIVED' ? (
-              <Archive className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />
-            )}
-            {cfg.label}
-          </span>
+          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={isUpdating}
+                    data-testid={`agent-status-dropdown-trigger-${rowId}`}
+                    aria-label={`Change status from ${cfg.label}`}
+                    className="h-auto p-0 rounded-full hover:bg-transparent focus-visible:ring-2 focus-visible:ring-primary/20"
+                  />
+                }
+              >
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    'normal-case tracking-normal gap-1.5 px-2.5 py-1 text-xs font-semibold border transition-opacity hover:opacity-90 cursor-pointer',
+                    cfg.pill
+                  )}
+                >
+                  {isUpdating ? (
+                    <Spinner className="size-3.5" />
+                  ) : displayStatus === 'ARCHIVED' ? (
+                    <Archive className="size-3.5 shrink-0" />
+                  ) : (
+                    <span className={cn('size-2 rounded-full shrink-0', cfg.dot)} />
+                  )}
+                  <span>{cfg.label}</span>
+                  <ChevronDown className="size-3.5 opacity-75 shrink-0" />
+                </Badge>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48 p-1.5 rounded-xl border-outline shadow-xl">
+                {allowedOptions.map((opt) => {
+                  const isCurrent = displayStatus === opt.key;
+                  return (
+                    <DropdownMenuItem
+                      key={opt.key}
+                      disabled={isCurrent || isUpdating}
+                      onClick={() => handleQuickStatusChange(row, opt.key)}
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 text-xs font-medium rounded-lg cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <span className={cn('size-2 rounded-full shrink-0', opt.dot)} />
+                        <span>{opt.label}</span>
+                      </span>
+                      {isCurrent && <Check className="size-3.5 text-primary shrink-0" />}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         );
       },
     },
@@ -763,7 +901,7 @@ export default function AgentProperties() {
         );
       },
     },
-  ], [pendingPropertyIds, openAssignmentModal, handleReserveProperty, navigate]);
+  ], [pendingPropertyIds, openAssignmentModal, handleReserveProperty, handleQuickStatusChange, statusUpdatingId, navigate]);
 
   const displayedColumns = useMemo(() => {
     return columns.filter((col) => !col.id || visibleColumnKeys.includes(col.id));

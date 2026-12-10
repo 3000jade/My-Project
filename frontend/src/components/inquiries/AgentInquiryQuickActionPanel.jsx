@@ -49,6 +49,7 @@ export default function AgentInquiryQuickActionPanel({
   onSendReply,
   sendingReply = false,
   onPipelineChange,
+  onInquiryUpdated,
 }) {
   const [activeAction, setActiveAction] = useState('details');
   const [activeFormModal, setActiveFormModal] = useState(null);
@@ -444,6 +445,7 @@ export default function AgentInquiryQuickActionPanel({
         onSendReply={onSendReply}
         sendingReply={sendingReply}
         onPipelineChange={onPipelineChange}
+        onInquiryUpdated={onInquiryUpdated}
       />
     </div>
   );

@@ -177,6 +177,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         },
         { to: '/broker/clients', label: 'Clients', icon: Users },
         { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
+        { to: '/broker/transactions', label: 'Transactions', icon: ClipboardCheck },
         { to: '/broker/agents', label: 'Agents', icon: Users },
         { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
       ],
@@ -189,12 +190,14 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
     { to: '/agent/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
     { to: '/agent/clients', label: 'Clients', icon: Users },
     { to: '/agent/appointments', label: 'Appointments', icon: Calendar },
+    { to: '/agent/transactions', label: 'Transactions', icon: ClipboardCheck },
   ];
 
   const clientLinks = [
     { to: '/client/saved-properties', label: 'Saved Properties', icon: Bookmark },
     { to: '/client/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
     { to: '/client/appointments', label: 'Appointments', icon: Calendar },
+    { to: '/client/transactions', label: 'Transactions', icon: ClipboardCheck },
     { to: '/properties', label: 'Explore Listings', icon: Compass },
   ];
 

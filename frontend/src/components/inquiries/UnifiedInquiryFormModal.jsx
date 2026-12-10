@@ -303,6 +303,11 @@ function AssignedAgentSummaryCard({ agent }) {
           <div className="flex items-center gap-1.5 font-semibold text-on-surface min-w-0">
             <UserCheck className="size-3.5 text-primary shrink-0" />
             <span className="truncate">{agent.name}</span>
+            {agent.roleLabel && (
+              <Badge variant="outline" className="text-xs normal-case tracking-normal shrink-0">
+                {agent.roleLabel}
+              </Badge>
+            )}
           </div>
           {agent.prcLicense && (
             <Badge variant="outline" className="text-xs gap-1 tabular-nums shrink-0">
@@ -413,6 +418,7 @@ export default function UnifiedInquiryFormModal({
   sendingReply = false,
   submittingExternal = false,
   onPipelineChange,
+  onInquiryUpdated,
 }) {
   const { user: currentUser } = useAuth();
   const { toast } = useToast();
@@ -430,6 +436,8 @@ export default function UnifiedInquiryFormModal({
   const [formError, setFormError] = useState('');
   const [reservationRequested, setReservationRequested] = useState(false);
   const [propertyPickerOpen, setPropertyPickerOpen] = useState(false);
+  const [selfAssignedHandler, setSelfAssignedHandler] = useState(null);
+  const [assigningSelf, setAssigningSelf] = useState(false);
 
   const showError = (message) => {
     setFormError(message);
@@ -445,20 +453,83 @@ export default function UnifiedInquiryFormModal({
     toast({ title, description });
   };
 
+  const effectiveHandlerId =
+    selfAssignedHandler?.id || inquiry?.agent_id || inquiry?.assigned_agent_id || '';
+  const hasAssignedHandler = Boolean(effectiveHandlerId);
+
   const assignedAgent = useMemo(() => {
-    const name =
-      inquiry?.agent_name ||
+    if (!hasAssignedHandler) return null;
+    const isSelf = currentUser?.id && String(effectiveHandlerId) === String(currentUser.id);
+    const userDisplayName =
+      currentUser?.fullName ||
       currentUser?.full_name ||
+      currentUser?.profile?.full_name ||
+      currentUser?.user_metadata?.full_name ||
       currentUser?.name ||
+      (currentUser?.email ? currentUser.email.split('@')[0] : '') ||
       '';
-    const email = inquiry?.agent_email || currentUser?.email || '';
-    const phone = inquiry?.agent_phone || currentUser?.phone || '';
+    const name =
+      selfAssignedHandler?.name ||
+      inquiry?.agent_name ||
+      (isSelf ? userDisplayName || (currentUser?.role === 'broker' ? 'Principal Broker' : 'Assigned Agent') : 'Assigned Specialist');
+    const roleLabel =
+      selfAssignedHandler?.roleLabel ||
+      (isSelf && currentUser?.role === 'broker' ? 'Managing Broker' : 'Licensed Agent');
+    const email = selfAssignedHandler?.email || inquiry?.agent_email || (isSelf ? currentUser?.email || '' : '');
+    const phone =
+      selfAssignedHandler?.phone ||
+      inquiry?.agent_phone ||
+      (isSelf ? currentUser?.phone || currentUser?.contact_number || '' : '');
     const prcLicense =
-      inquiry?.agent_prc_license_no || currentUser?.prc_license_no || '';
+      selfAssignedHandler?.prcLicense ||
+      inquiry?.agent_prc_license_no ||
+      (isSelf ? currentUser?.prc_license_no || currentUser?.prcLicenseNo || '' : '');
     const avatar =
-      inquiry?.agent_avatar || currentUser?.avatar_url || currentUser?.avatar || '';
-    return { name, email, phone, prcLicense, avatar };
-  }, [inquiry, currentUser]);
+      selfAssignedHandler?.avatar ||
+      inquiry?.agent_avatar ||
+      (isSelf ? currentUser?.avatar_url || currentUser?.avatar || '' : '');
+    return { id: effectiveHandlerId, name, roleLabel, email, phone, prcLicense, avatar };
+  }, [hasAssignedHandler, effectiveHandlerId, selfAssignedHandler, inquiry, currentUser]);
+
+  const handleAssignToMe = async () => {
+    if (!inquiry?.id || !currentUser?.id || assigningSelf) return;
+    setAssigningSelf(true);
+    setFormError('');
+    try {
+      const updated = await inquiryService.assignAgent(inquiry.id, currentUser.id);
+      const displayName =
+        updated?.agent_name ||
+        currentUser?.fullName ||
+        currentUser?.full_name ||
+        currentUser?.profile?.full_name ||
+        currentUser?.name ||
+        (currentUser?.email ? currentUser.email.split('@')[0] : '') ||
+        (currentUser?.role === 'broker' ? 'Principal Broker' : 'Assigned Agent');
+      const roleLabel = currentUser?.role === 'broker' ? 'Managing Broker' : 'Licensed Agent';
+      setSelfAssignedHandler({
+        id: currentUser.id,
+        name: displayName,
+        roleLabel,
+        email: currentUser.email || '',
+        phone: currentUser.phone || currentUser.contact_number || '',
+        prcLicense: currentUser.prc_license_no || currentUser.prcLicenseNo || '',
+        avatar: currentUser.avatar_url || currentUser.avatar || '',
+      });
+      onInquiryUpdated?.(
+        updated || {
+          id: inquiry.id,
+          agent_id: currentUser.id,
+          agent_name: displayName,
+          operational_status: 'assigned',
+        }
+      );
+      showSuccess('Assigned', `${displayName} is now assigned to this inquiry.`);
+    } catch (err) {
+      showError(err?.response?.data?.error || err?.message || 'Unable to assign inquiry.');
+    } finally {
+      setAssigningSelf(false);
+    }
+  };
 
   const selectedPropertyCard = useMemo(() => {
     const byId = properties.find(
@@ -498,6 +569,7 @@ export default function UnifiedInquiryFormModal({
     setFormError('');
     setReservationRequested(false);
     setHasScheduleConflict(false);
+    setSelfAssignedHandler(null);
   }, [inquiry?.id, open, formType, formCard]);
 
   useEffect(() => {
@@ -663,7 +735,7 @@ export default function UnifiedInquiryFormModal({
     }
   };
 
-  const persistForm = async () => {
+  const persistForm = async ({ forSend = false } = {}) => {
     if (formType === 'general') {
       if (!formState.fullName.trim()) {
         showError('Please enter the client full name before saving.');
@@ -715,7 +787,7 @@ export default function UnifiedInquiryFormModal({
               formState.targetReference || property?.title || inquiry.property_title || 'Selected Property',
             location:
               formState.location || property?.location || inquiry.property_location || 'Metro Manila',
-            agent_id: inquiry.agent_id || undefined,
+            agent_id: effectiveHandlerId || undefined,
             appointment_date: formState.scheduleDate,
             appointment_time: formState.scheduleTime || '10:00 AM',
             duration_minutes: computeDurationMinutes(
@@ -760,25 +832,33 @@ export default function UnifiedInquiryFormModal({
       ...createEmptyReservationKyc(inquiry),
       ...(formState.reservationKyc || {}),
     };
-    if (!kyc.legalFirstName.trim() || !kyc.legalLastName.trim()) {
-      showError('Legal First Name and Legal Last Name are required.');
-      return false;
-    }
-    if (!kyc.dateOfBirth || !kyc.placeOfBirth.trim()) {
-      showError('Date of Birth and Place of Birth are required.');
-      return false;
-    }
-    if (kyc.civilStatus === 'Married' && !kyc.spouseFullName.trim()) {
-      showError("Spouse's Full Legal Name is required when Civil Status is Married.");
-      return false;
-    }
-    if (!kyc.tin.trim() || !kyc.govIdNumber1.trim() || !kyc.permanentAddress.trim()) {
-      showError('TIN, Government ID Number 1, and Permanent Address are required.');
-      return false;
+    const hasCompleteKyc =
+      Boolean(kyc.legalFirstName.trim() && kyc.legalLastName.trim()) &&
+      Boolean(kyc.dateOfBirth && kyc.placeOfBirth.trim()) &&
+      !(kyc.civilStatus === 'Married' && !kyc.spouseFullName.trim()) &&
+      Boolean(kyc.tin.trim() && kyc.govIdNumber1.trim() && kyc.permanentAddress.trim());
+
+    if (!forSend) {
+      if (!kyc.legalFirstName.trim() || !kyc.legalLastName.trim()) {
+        showError('Legal First Name and Legal Last Name are required.');
+        return false;
+      }
+      if (!kyc.dateOfBirth || !kyc.placeOfBirth.trim()) {
+        showError('Date of Birth and Place of Birth are required.');
+        return false;
+      }
+      if (kyc.civilStatus === 'Married' && !kyc.spouseFullName.trim()) {
+        showError("Spouse's Full Legal Name is required when Civil Status is Married.");
+        return false;
+      }
+      if (!kyc.tin.trim() || !kyc.govIdNumber1.trim() || !kyc.permanentAddress.trim()) {
+        showError('TIN, Government ID Number 1, and Permanent Address are required.');
+        return false;
+      }
     }
 
     let persisted = kyc;
-    if (inquiryService.saveReservationKyc) {
+    if (hasCompleteKyc && inquiryService.saveReservationKyc) {
       try {
         persisted = await inquiryService.saveReservationKyc(inquiry.id, kyc);
       } catch (apiErr) {
@@ -798,6 +878,10 @@ export default function UnifiedInquiryFormModal({
     };
     setFormState(nextFormState);
     saveInquiryFormDraft(inquiry.id, nextFormState);
+
+    if (!hasCompleteKyc && forSend) {
+      return true;
+    }
 
     submitClientInquiryRecord(inquiry, nextFormState, property);
 
@@ -858,9 +942,13 @@ export default function UnifiedInquiryFormModal({
 
   const handleSendToClient = async () => {
     if (isBusy) return;
+    if (!hasAssignedHandler) {
+      showError('Assign an agent or broker before sending this form to chat.');
+      return;
+    }
     setSavingMode('send');
     try {
-      const ok = await persistForm();
+      const ok = await persistForm({ forSend: true });
       if (!ok) return;
       if (onSendReply) {
         const summary = buildChatSummary(
@@ -897,6 +985,8 @@ export default function UnifiedInquiryFormModal({
             scheduleTime: formState.scheduleTime,
             scheduleEndTime: formState.scheduleEndTime,
             scheduleNotes: formState.scheduleNotes,
+            assignedAgentId: effectiveHandlerId,
+            assignedAgentName: assignedAgent?.name || '',
             reservationKyc: formType === 'reservation' ? formState.reservationKyc : undefined,
           },
         };
@@ -978,7 +1068,40 @@ export default function UnifiedInquiryFormModal({
         </DialogHeader>
 
         <div data-lenis-prevent="true" className="p-6 overflow-y-auto flex-1 flex flex-col gap-4">
-          <AssignedAgentSummaryCard agent={assignedAgent} />
+          {hasAssignedHandler ? (
+            <AssignedAgentSummaryCard agent={assignedAgent} />
+          ) : (
+            <div
+              data-testid="unassigned-handler-warning"
+              className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+            >
+              <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                <AlertCircle className="size-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-amber-950">No agent or broker assigned</p>
+                  <p className="text-amber-800 mt-0.5">
+                    Assign a specialist to this inquiry before sending the form to client chat.
+                  </p>
+                </div>
+              </div>
+              {isAgentMode && currentUser?.id && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleAssignToMe}
+                  disabled={assigningSelf}
+                  className="min-h-10 px-3.5 shrink-0 gap-1.5"
+                >
+                  {assigningSelf ? (
+                    <Loader2 className="size-3.5 motion-safe:animate-spin" />
+                  ) : (
+                    <UserCheck className="size-3.5" />
+                  )}
+                  <span>{assigningSelf ? 'Assigning...' : 'Assign to Me'}</span>
+                </Button>
+              )}
+            </div>
+          )}
 
           {formError && (
             <Alert variant="destructive">
@@ -1283,7 +1406,7 @@ export default function UnifiedInquiryFormModal({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                   <AgentScheduleCalendarPicker
-                    agentId={inquiry?.agent_id || inquiry?.assigned_agent_id || ''}
+                    agentId={effectiveHandlerId}
                     agentName={assignedAgent?.name || ''}
                     selectedDate={formState.scheduleDate}
                     onSelectDate={(ymd) =>
@@ -1447,7 +1570,8 @@ export default function UnifiedInquiryFormModal({
                 type="button"
                 variant="default"
                 onClick={handleSendToClient}
-                disabled={isBusy}
+                disabled={isBusy || !hasAssignedHandler}
+                title={!hasAssignedHandler ? 'Assign an agent or broker first' : undefined}
                 className="min-h-11"
               >
                 {savingMode === 'send' ? (
