@@ -263,7 +263,7 @@ export default function ChatLiveAgentCarousel({
           variant="ghost"
           disabled={isLoading || agents.length === 0}
           onClick={onBestMatch}
-          className="w-full min-h-11 bg-[#FF8559] hover:bg-[#F07144] hover:text-white text-white font-semibold"
+          className="w-full min-h-11 bg-[#F68E61] hover:bg-[#E5794A] hover:text-white text-white font-semibold"
         >
           <Sparkles data-icon="inline-start" className="size-4" aria-hidden="true" />
           Best Match

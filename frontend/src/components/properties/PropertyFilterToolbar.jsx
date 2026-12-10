@@ -226,7 +226,7 @@ export default function PropertyFilterToolbar({
                 {unifiedFilterCount > 0 && (
                   <Badge
                     variant="coral"
-                    className="bg-[#FF8559] text-white border-none px-1.5 py-0 min-w-5 h-5 justify-center tabular-nums"
+                    className="bg-[#F68E61] text-white border-none px-1.5 py-0 min-w-5 h-5 justify-center tabular-nums"
                   >
                     {unifiedFilterCount}
                   </Badge>
@@ -297,7 +297,7 @@ export default function PropertyFilterToolbar({
                         <span className="truncate">{tab.label}</span>
                         <span
                           className={cn(
-                            "px-1.5 py-0.5 rounded-full text-[11px] tabular-nums shrink-0",
+                            "px-1.5 py-0.5 rounded-full text-xs tabular-nums shrink-0",
                             isSelected
                               ? "bg-[#0F766E] text-white font-semibold"
                               : tab.isAlert && tab.count > 0

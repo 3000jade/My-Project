@@ -55,7 +55,7 @@ export default function FeaturesAmenitiesSection() {
         
         {/* Header */}
         <div className="mb-12">
-          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
+          <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
             SPECIFICATIONS & COMFORT
           </span>
           <h2 className="text-3xl md:text-4xl font-semibold text-[#0f1722] tracking-tight font-sans mt-1">
@@ -73,7 +73,7 @@ export default function FeaturesAmenitiesSection() {
               <div>
                 <div className="flex items-center gap-3 border-b border-[#e5e5df] pb-4 mb-4">
                   <div className="w-9 h-9 rounded-[4px] bg-[#1b4d4b]/10 text-[#1b4d4b] flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[20px]">{cat.icon}</span>
+                    <span className="material-symbols-outlined text-xl">{cat.icon}</span>
                   </div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#0f1722] font-sans">
                     {cat.category}
@@ -83,7 +83,7 @@ export default function FeaturesAmenitiesSection() {
                 <ul className="space-y-3">
                   {cat.items.map((item, itemIdx) => (
                     <li key={itemIdx} className="flex items-start gap-2.5 text-xs text-gray-700 font-sans leading-relaxed">
-                      <span className="material-symbols-outlined text-[16px] text-[#e28468] flex-shrink-0 mt-0.5">
+                      <span className="material-symbols-outlined text-base text-[#e28468] flex-shrink-0 mt-0.5">
                         check_circle
                       </span>
                       {item}

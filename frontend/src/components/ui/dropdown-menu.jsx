@@ -126,7 +126,7 @@ DropdownMenuSeparator.displayName = DropdownMenuPrimitive.Separator.displayName;
 export const DropdownMenuShortcut = ({ className, ...props }) => {
   return (
     <span
-      className={cn("ml-auto text-[10px] tracking-widest text-[#64748B]", className)}
+      className={cn("ml-auto text-xs tracking-widest text-[#64748B]", className)}
       {...props}
     />
   );

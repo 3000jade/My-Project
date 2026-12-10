@@ -26,7 +26,7 @@ export default function HeroVisualAnchor({ onExplore, onRequestValuation }) {
         transition={{ duration: 1, delay: 0.2, ease: [0.16, 1, 0.3, 1] }} 
         className="relative z-10 w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-24 text-center flex flex-col items-center justify-center mt-12"
       >
-        <div className="inline-flex items-center px-5 py-2 rounded-full text-[11px] font-bold font-sans bg-white/10 text-white backdrop-blur-md uppercase tracking-[0.2em] mb-8 border border-white/20 shadow-lg gap-3">
+        <div className="inline-flex items-center px-5 py-2 rounded-full text-xs font-bold font-sans bg-white/10 text-white backdrop-blur-md uppercase tracking-[0.2em] mb-8 border border-white/20 shadow-lg gap-3">
           <span className="w-2 h-2 rounded-full bg-[#FB8E5D] animate-pulse"></span>
           [ IN PROGRESS • ARCHITECTURAL PREVIEW ]
         </div>
@@ -40,10 +40,10 @@ export default function HeroVisualAnchor({ onExplore, onRequestValuation }) {
         </p>
         
         <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 justify-center w-full sm:w-auto">
-           <Button onClick={onExplore} variant="primary" className="h-[54px] px-8 bg-[#174849] hover:bg-[#103536] text-white shadow-[0_10px_30px_rgba(23,72,73,0.3)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-[12px] flex items-center justify-center">
+           <Button onClick={onExplore} variant="primary" className="h-[54px] px-8 bg-[#174849] hover:bg-[#103536] text-white shadow-[0_10px_30px_rgba(23,72,73,0.3)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-xs flex items-center justify-center">
               Explore Verified Inventory
            </Button>
-           <Button onClick={onRequestValuation} variant="outline" className="h-[54px] px-8 bg-transparent hover:bg-white/10 text-white shadow-none hover:-translate-y-1 transition-all border-2 border-white/50 font-bold tracking-widest text-[12px] backdrop-blur-sm flex items-center justify-center">
+           <Button onClick={onRequestValuation} variant="outline" className="h-[54px] px-8 bg-transparent hover:bg-white/10 text-white shadow-none hover:-translate-y-1 transition-all border-2 border-white/50 font-bold tracking-widest text-xs backdrop-blur-sm flex items-center justify-center">
               Request Instant Home Valuation
            </Button>
         </div>

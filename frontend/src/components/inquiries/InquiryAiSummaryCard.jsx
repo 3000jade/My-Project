@@ -25,7 +25,7 @@ function CitationValue({ citation }) {
         {value || 'Not provided'}
       </span>
       {count > 0 && (
-        <Badge variant="outline" className="text-[10px] px-1.5 py-0 normal-case tracking-normal">
+        <Badge variant="outline" className="text-xs px-1.5 py-0 normal-case tracking-normal">
           {count} {count === 1 ? 'citation' : 'citations'}
         </Badge>
       )}
@@ -105,7 +105,7 @@ export default function InquiryAiSummaryCard({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             {/* 1. Client Identity */}
             <div className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 1. Client Identity
               </span>
               <div className="flex flex-col gap-1">
@@ -136,7 +136,7 @@ export default function InquiryAiSummaryCard({
 
             {/* 2. Property Requirements */}
             <div className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 2. Property Requirements
               </span>
               <div className="flex flex-col gap-1">
@@ -163,7 +163,7 @@ export default function InquiryAiSummaryCard({
 
             {/* 3. Intent & Timeline */}
             <div className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 3. Intent &amp; Timeline
               </span>
               <div className="flex flex-col gap-1">
@@ -184,7 +184,7 @@ export default function InquiryAiSummaryCard({
 
             {/* 4. Questions & Concerns */}
             <div className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 4. Questions &amp; Concerns
               </span>
               <div className="flex flex-col gap-1.5">
@@ -211,7 +211,7 @@ export default function InquiryAiSummaryCard({
 
             {/* 5. Agreed Next Steps */}
             <div className="p-4 rounded-lg bg-teal-50/70 border border-teal-200 flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 5. Agreed Next Steps
               </span>
               <div className="flex flex-col gap-1">
@@ -240,7 +240,7 @@ export default function InquiryAiSummaryCard({
 
             {/* 6. Status Snapshot */}
             <div className="p-4 rounded-lg bg-surface-variant/60 border border-outline flex flex-col gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                 6. Inquiry Status Snapshot
               </span>
               <div className="flex flex-col gap-1">

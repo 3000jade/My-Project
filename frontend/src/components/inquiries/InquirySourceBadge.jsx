@@ -8,7 +8,7 @@ export default function InquirySourceBadge({ source, consentAccepted = false }) 
   return (
     <div className="inline-flex items-center gap-1.5 flex-wrap">
       <span
-        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border ${
           isLiveChat
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : isAiChatbot
@@ -29,7 +29,7 @@ export default function InquirySourceBadge({ source, consentAccepted = false }) 
       {consentAccepted && (
         <span
           title="RA 10173 Data Privacy consent verified"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"
         >
           <ShieldCheck className="w-3 h-3" />
           <span>Consent Verified</span>

@@ -1,5 +1,8 @@
-import React from 'react';
-import { Award, Building2, ShieldCheck, AlertCircle } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import { Award, Building2, ShieldCheck, AlertCircle, FileText, ExternalLink, Clock } from 'lucide-react';
+import apiClient from '../../services/apiClient';
+import { Spinner } from '../ui';
 import {
   Sheet,
   SheetContent,
@@ -16,12 +19,72 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
  * AgentCredentialDrawer
  * Slide-out sheet for inspecting Agent PRC and DHSUD accreditation at medium scale.
  */
-export default function AgentCredentialDrawer({ isOpen, onClose, agent }) {
+export default function AgentCredentialDrawer({ isOpen, onClose, agent, onVerificationUpdated }) {
+  const [documents, setDocuments] = useState([]);
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState('');
+  const [localStatus, setLocalStatus] = useState('');
+
+  useEffect(() => {
+    if (!isOpen || !agent?.id) {
+      setDocuments([]);
+      setStatusError('');
+      setLocalStatus('');
+      return;
+    }
+
+    setLocalStatus(String(agent.verification_status || '').toUpperCase());
+
+    let active = true;
+    setDocsLoading(true);
+    apiClient
+      .get(`/agent-credentials/agent/${agent.id}`)
+      .then((res) => {
+        if (!active) return;
+        const docs = res?.data?.documents || res?.documents || [];
+        setDocuments(Array.isArray(docs) ? docs : []);
+      })
+      .catch(() => {
+        if (active) setDocuments([]);
+      })
+      .finally(() => {
+        if (active) setDocsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, agent?.id, agent?.verification_status]);
+
   if (!agent) return null;
 
   const hasPrc = Boolean(agent.prc_license_no);
   const hasDhsud = Boolean(agent.dhsud_accreditation_no);
   const displayName = agent.fullName || agent.full_name || 'Agent';
+  const currentVerification = localStatus || String(agent.verification_status || 'PENDING').toUpperCase();
+  const isVerified = currentVerification === 'VERIFIED';
+
+  const handleSetVerification = async (nextStatus) => {
+    if (updatingStatus || nextStatus === currentVerification) return;
+    try {
+      setUpdatingStatus(true);
+      setStatusError('');
+      await apiClient.patch(`/admin/users/${agent.id}/status`, {
+        status: nextStatus,
+        reason: nextStatus === 'VERIFIED' ? 'PRC ID verified by administrator' : 'PRC verification marked pending by administrator',
+      });
+      setLocalStatus(nextStatus);
+      if (onVerificationUpdated) {
+        onVerificationUpdated(agent.id, nextStatus);
+      }
+    } catch (err) {
+      setStatusError(err?.message || 'Failed to update PRC verification status.');
+      toast.error(err?.message || 'Failed to update PRC verification status.');
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose?.(); }}>
@@ -138,6 +201,100 @@ export default function AgentCredentialDrawer({ isOpen, onClose, agent }) {
                     No DHSUD accreditation documents currently attached.
                   </p>
                 )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-outline bg-surface shadow-xs">
+              <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold text-on-surface flex items-center gap-2">
+                  <FileText className="size-4 text-primary" />
+                  <span>Uploaded PRC ID &amp; Verification</span>
+                </CardTitle>
+                <Badge
+                  variant="outline"
+                  className={
+                    isVerified
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }
+                >
+                  {isVerified ? 'Verified' : 'Pending'}
+                </Badge>
+              </CardHeader>
+              <CardContent className="pt-0 flex flex-col gap-4">
+                {statusError && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{statusError}</AlertDescription>
+                  </Alert>
+                )}
+
+                {docsLoading ? (
+                  <p className="text-xs text-on-surface-variant">Loading uploaded documents...</p>
+                ) : documents.length > 0 ? (
+                  <div className="flex flex-col gap-2">
+                    {documents.map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-outline bg-background px-3 py-2"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="size-4 text-primary shrink-0" />
+                          <span className="text-xs font-medium text-on-surface truncate">
+                            {doc.name || doc.file_name || 'PRC Document'}
+                          </span>
+                        </div>
+                        {doc.viewUrl && (
+                          <a
+                            href={doc.viewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0"
+                          >
+                            <span>View</span>
+                            <ExternalLink className="size-3" />
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-on-surface-variant">
+                    No PRC ID document uploaded yet.
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2 pt-2 border-t border-outline">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={isVerified ? 'default' : 'outline'}
+                    disabled={updatingStatus || isVerified}
+                    onClick={() => handleSetVerification('VERIFIED')}
+                    className="flex-1"
+                  >
+                    {updatingStatus && !isVerified ? (
+                      <Spinner size="sm" className="motion-safe:animate-spin" />
+                    ) : (
+                      <ShieldCheck data-icon="inline-start" />
+                    )}
+                    Mark Verified
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={!isVerified ? 'secondary' : 'outline'}
+                    disabled={updatingStatus || !isVerified}
+                    onClick={() => handleSetVerification('PENDING')}
+                    className="flex-1"
+                  >
+                    {updatingStatus && isVerified ? (
+                      <Spinner size="sm" className="motion-safe:animate-spin" />
+                    ) : (
+                      <Clock data-icon="inline-start" />
+                    )}
+                    Mark Pending
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>

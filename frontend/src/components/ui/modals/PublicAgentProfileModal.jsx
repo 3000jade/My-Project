@@ -78,7 +78,7 @@ export default function PublicAgentProfileModal({
                 >
                   {agent.name}
                 </h2>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <ShieldCheck className="w-3 h-3 text-emerald-600" />
                   Verified Advisor
                 </span>
@@ -117,7 +117,7 @@ export default function PublicAgentProfileModal({
               </div>
               <div>
                 <p className="text-xs font-bold text-[#1E293B]">PRC Verified</p>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-xs text-[#64748B]">
                   {agent.prc_verified !== false ? 'Active Real Estate License' : 'Broker Supervised'}
                 </p>
               </div>
@@ -129,7 +129,7 @@ export default function PublicAgentProfileModal({
               </div>
               <div>
                 <p className="text-xs font-bold text-[#1E293B]">DHSUD Accredited</p>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-xs text-[#64748B]">
                   {agent.dhsud_verified !== false ? 'Compliant Registration' : 'Active Standing'}
                 </p>
               </div>
@@ -142,13 +142,13 @@ export default function PublicAgentProfileModal({
               <p className="text-base font-bold font-mono text-[#0F766E]">
                 {agent.assigned_properties_count ?? 1}
               </p>
-              <p className="text-[11px] text-[#64748B]">Active Listings</p>
+              <p className="text-xs text-[#64748B]">Active Listings</p>
             </div>
             <div className="p-3 rounded-lg border border-[#E2E8F0] bg-white">
               <p className="text-base font-bold font-mono text-[#1E293B]">
                 {agent.recorded_sales_count ?? 0}
               </p>
-              <p className="text-[11px] text-[#64748B]">Closed Deals</p>
+              <p className="text-xs text-[#64748B]">Closed Deals</p>
             </div>
           </div>
 
@@ -170,7 +170,7 @@ export default function PublicAgentProfileModal({
                 Consultation Status
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
                   isAvailable
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -219,7 +219,7 @@ export default function PublicAgentProfileModal({
                 onClose();
                 onSendInquiry();
               }}
-              className="w-full sm:w-auto h-10 px-5 bg-[#FF8559] hover:bg-[#fa5252] text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer"
+              className="w-full sm:w-auto h-10 px-5 bg-[#F68E61] hover:bg-[#fa5252] text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-2xs cursor-pointer"
             >
               <MessageSquare className="w-4 h-4" />
               <span>Send Inquiry</span>

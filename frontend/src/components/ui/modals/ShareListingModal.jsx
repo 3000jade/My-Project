@@ -191,7 +191,7 @@ export default function ShareListingModal({ open, onOpenChange, listing }) {
           <div className="min-w-0">
             <p className="text-xs font-bold font-mono text-[#0F766E] truncate">{price}</p>
             <p className="text-sm font-semibold text-[#1E293B] truncate">{title}</p>
-            <p className="text-[11px] text-[#64748B] truncate">{address}</p>
+            <p className="text-xs text-[#64748B] truncate">{address}</p>
           </div>
         </div>
 
@@ -333,7 +333,7 @@ export default function ShareListingModal({ open, onOpenChange, listing }) {
                   size="sm"
                   onClick={() => handlePlaceholderClick(ch)}
                   title={`${ch.label} — Coming Soon`}
-                  className="h-11 px-2.5 text-[11px] text-[#64748B] border border-[#E2E8F0]"
+                  className="h-11 px-2.5 text-xs text-[#64748B] border border-[#E2E8F0]"
                 >
                   {ch.label}
                 </Button>
@@ -341,7 +341,7 @@ export default function ShareListingModal({ open, onOpenChange, listing }) {
             </div>
           </div>
           {comingSoonChannel && (
-            <p className="text-[11px] text-[#64748B] text-right">
+            <p className="text-xs text-[#64748B] text-right">
               {comingSoonChannel} sharing — Coming Soon
             </p>
           )}

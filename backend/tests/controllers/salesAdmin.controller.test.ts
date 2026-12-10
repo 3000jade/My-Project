@@ -140,3 +140,4 @@ describe('Sales Admin Portal HTTP Integration (FR-10.1 – FR-10.5)', () => {
     expect(reports.body.data.reportType).toBe('monthly_summary');
   });
 });
+

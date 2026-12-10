@@ -24,7 +24,8 @@ const SEGMENT_COLOR_CLASS = {
   emerald: 'bg-emerald-500',
   amber: 'bg-amber-500',
   slate: 'bg-slate-400',
-  coral: 'bg-[#FF8559]',
+  coral: 'bg-[#F68E61]',
+  terracotta: 'bg-[#F68E61]',
 };
 
 const ICON_TONE_CLASS = {
@@ -320,12 +321,12 @@ export default function KpiCard({
               <Icon className="size-4" />
             </div>
           )}
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <CardTitle className="text-sm font-semibold text-on-surface truncate">
+          <div className="flex flex-col gap-1 min-w-0">
+            <CardTitle className="text-sm font-semibold text-on-surface leading-snug">
               {title}
             </CardTitle>
             {description && (
-              <CardDescription className="text-xs text-on-surface-variant truncate">
+              <CardDescription className="text-xs font-medium text-slate-600 leading-snug">
                 {description}
               </CardDescription>
             )}
@@ -348,7 +349,7 @@ export default function KpiCard({
       <CardContent className={cn('flex flex-col gap-2 pt-0', compact ? 'px-4 pb-4' : 'px-4 pb-4')}>
         <div className="flex items-end justify-between gap-3">
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className={cn('leading-none font-bold tracking-tight text-on-surface tabular-nums font-sans', compact ? 'text-2xl' : 'text-3xl')}>
+            <span className="text-3xl leading-none font-bold tracking-tight text-on-surface tabular-nums font-sans">
               {value}
             </span>
             {variant === 'trend' && trend && (

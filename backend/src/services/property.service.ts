@@ -476,6 +476,7 @@ export class PropertyService {
       }
     }
     if (isValidUuid(brokerId)) {
+      clauses.push(`broker_id.eq.${brokerId}`);
       clauses.push(`assigned_by.eq.${brokerId}`);
       clauses.push(`list_agent_key.eq.${brokerId}`);
     }
@@ -513,7 +514,8 @@ export class PropertyService {
     if (standardStatus === 'Draft' && creatorId !== brokerId) {
       return false;
     }
-    if (creatorId === brokerId || assignedBy === brokerId || listAgentKey === brokerId) {
+    const propBrokerId = property.brokerId || property.broker_id || null;
+    if (propBrokerId === brokerId || creatorId === brokerId || assignedBy === brokerId || listAgentKey === brokerId) {
       return true;
     }
     if (creatorId && supervisedAgentIds.includes(creatorId)) {
@@ -577,6 +579,35 @@ export class PropertyService {
     delete sanitized.seller_direct_email;
 
     return sanitized;
+  }
+
+  /**
+   * Returns true when a listing is assigned to the acting user themselves
+   * or to a broker/admin profile (which does not require separate agent confirmation).
+   */
+  private static async isSelfOrBrokerAssignee(
+    assigneeId?: string | null,
+    actorUserId?: string,
+    _actorRole?: string
+  ): Promise<boolean> {
+    if (!assigneeId || String(assigneeId).trim() === '') return false;
+    if (actorUserId && String(assigneeId) === String(actorUserId)) return true;
+    if (isSupabaseConfigured && isValidUuid(assigneeId)) {
+      try {
+        const { data } = await supabaseAdmin
+          .from('profiles')
+          .select('role')
+          .eq('id', assigneeId)
+          .maybeSingle();
+        const role = String(data?.role || '').toLowerCase();
+        if (['broker', 'admin', 'super_admin'].includes(role)) {
+          return true;
+        }
+      } catch {
+        // Fall through to default agent confirmation behavior
+      }
+    }
+    return false;
   }
 
   /**
@@ -835,13 +866,7 @@ export class PropertyService {
               dbQuery = dbQuery.is('list_agent_key', null);
             }
           }
-          const targetBrokerId = (query as any).brokerId || (userRole === 'broker' ? userId : undefined);
-          if (targetBrokerId && isValidUuid(targetBrokerId)) {
-            dbQuery = dbQuery.eq('broker_id', targetBrokerId);
-            if (userRole === 'broker' && userId && isValidUuid(userId)) {
-              dbQuery = dbQuery.or(`standard_status.neq.Draft,created_by.eq.${userId}`);
-            }
-          } else if (userRole === 'broker' && userId) {
+          if (userRole === 'broker' && userId) {
             const brokerSupervisedIds = await this.getSupervisedAgentIds(userId);
             const brokerScope = this.buildBrokerScopeFilter(userId, brokerSupervisedIds);
             if (brokerScope) {
@@ -850,6 +875,8 @@ export class PropertyService {
             if (isValidUuid(userId)) {
               dbQuery = dbQuery.or(`standard_status.neq.Draft,created_by.eq.${userId}`);
             }
+          } else if (userRole !== 'agent' && (query as any).brokerId && isValidUuid((query as any).brokerId)) {
+            dbQuery = dbQuery.eq('broker_id', (query as any).brokerId);
           }
           if (query.unassigned) {
             dbQuery = dbQuery.is('list_agent_key', null);
@@ -1437,7 +1464,8 @@ export class PropertyService {
     const hasAgent = Boolean(effectiveAgentId && String(effectiveAgentId).trim() !== '');
 
     const isBrokerOrAdmin = userRole && ['broker', 'admin'].includes(userRole);
-    const initialAssignmentStatus = userRole === 'agent'
+    const isSelfOrBroker = hasAgent && (await this.isSelfOrBrokerAssignee(effectiveAgentId, userId, userRole));
+    const initialAssignmentStatus = userRole === 'agent' || isSelfOrBroker
       ? 'ACCEPTED'
       : hasAgent
         ? (data.assignmentStatus || 'PENDING_CONFIRMATION')
@@ -2003,13 +2031,14 @@ export class PropertyService {
     verb: 'modify' | 'delete'
   ): Promise<void> {
     if (userRole === 'admin' || !userId) return;
+    const existingOwner = existing.createdBy || (existing as any).customResoAttributes?.created_by;
+    const existingAssigner = existing.assignedBy || existing.assigned_by || (existing as any).customResoAttributes?.assigned_by;
     if (userRole === 'broker') {
-      if (existing.brokerId && existing.brokerId === userId) return;
+      if (existing.brokerId === userId || existingOwner === userId || existingAssigner === userId) return;
       if (existing.brokerId && existing.brokerId !== userId) {
         throw new Error(`Forbidden: You do not have permission to ${verb} this property listing.`);
       }
     }
-    const existingOwner = existing.createdBy || (existing as any).customResoAttributes?.created_by;
     if (!existingOwner || existingOwner === userId) return;
 
     if (userRole === 'broker') {
@@ -2233,11 +2262,14 @@ export class PropertyService {
         ? data.listAgentKey
         : (data.list_agent_key !== undefined ? data.list_agent_key : existing.listAgentKey);
     const agentChanged = String(nextAgentKey || '') !== String(existing.listAgentKey || '');
+    const isSelfOrBroker = Boolean(nextAgentKey) && (await this.isSelfOrBrokerAssignee(nextAgentKey, userId, userRole));
     const effectiveAssignmentStatus = !nextAgentKey
       ? 'UNASSIGNED'
-      : (agentChanged
-        ? 'PENDING_CONFIRMATION'
-        : (data.assignmentStatus || data.assignment_status || existing.assignmentStatus || 'PENDING_CONFIRMATION'));
+      : isSelfOrBroker
+        ? 'ACCEPTED'
+        : (agentChanged
+          ? 'PENDING_CONFIRMATION'
+          : (data.assignmentStatus || data.assignment_status || existing.assignmentStatus || 'PENDING_CONFIRMATION'));
     const isAgentConfirmed = Boolean(nextAgentKey) && effectiveAssignmentStatus === 'ACCEPTED';
     const requestedPublished = data.isPublished !== undefined
       ? Boolean(data.isPublished)
@@ -2325,6 +2357,7 @@ export class PropertyService {
             status: updated.status,
             list_agent_key: isValidUuid(nextAgentKey) ? nextAgentKey : null,
             assignment_status: effectiveAssignmentStatus,
+            ...(isSelfOrBroker ? { agent_confirmed_at: existing.agentConfirmedAt || nowIso } : {}),
             ...(agentChanged ? { assigned_by: nextAgentKey ? resolvedAssigner : null, assigned_at: nextAgentKey ? nowIso : null } : {}),
             custom_reso_attributes: updated.customResoAttributes,
             public_remarks: nextPublicRemarks,
@@ -3446,23 +3479,38 @@ export class PropertyService {
 
     const now = new Date().toISOString();
     const resolvedAssigner = isValidUuid(requestingUserId) ? requestingUserId : null;
+    const isSelfOrBroker = await this.isSelfOrBrokerAssignee(newAgentId, requestingUserId, userRole);
+    const nextAssignmentStatus: 'ACCEPTED' | 'PENDING_CONFIRMATION' = isSelfOrBroker ? 'ACCEPTED' : 'PENDING_CONFIRMATION';
+    const wasPendingOrDeclined =
+      prop.standardStatus === 'Pending Confirmation' || prop.standardStatus === 'Action Required';
+    const nextStandardStatus: StandardStatus = isSelfOrBroker
+      ? (wasPendingOrDeclined ? 'Active' : (prop.standardStatus || 'Active'))
+      : 'Pending Confirmation';
+    const nextIsPublished = isSelfOrBroker
+      ? (wasPendingOrDeclined ? true : Boolean(prop.isPublished ?? (nextStandardStatus === 'Active')))
+      : false;
+    const nextLegacyStatus: 'available' | 'pending' | 'sold' = isSelfOrBroker
+      ? (wasPendingOrDeclined ? 'available' : (prop.status || 'available'))
+      : 'pending';
+    const nextConfirmedAt = isSelfOrBroker ? now : null;
+
     const updatedCustomAttrs = {
       ...(prop.customResoAttributes || {}),
-      assignment_status: 'PENDING_CONFIRMATION',
+      assignment_status: nextAssignmentStatus,
       assignment_declined_reason: null,
       assigned_at: now,
-      agent_confirmed_at: null,
-      is_published: false,
+      agent_confirmed_at: nextConfirmedAt,
+      is_published: nextIsPublished,
     };
     const updatedFields = {
       list_agent_key: newAgentId,
       assigned_by: resolvedAssigner,
-      assignment_status: 'PENDING_CONFIRMATION' as const,
-      standard_status: 'Pending Confirmation' as const,
-      status: 'pending' as const,
+      assignment_status: nextAssignmentStatus,
+      standard_status: nextStandardStatus,
+      status: nextLegacyStatus,
       assignment_declined_reason: null,
       assigned_at: now,
-      agent_confirmed_at: null,
+      agent_confirmed_at: nextConfirmedAt,
       custom_reso_attributes: updatedCustomAttrs,
       updated_at: now,
     };
@@ -3484,35 +3532,39 @@ export class PropertyService {
     }
 
 
-    // Notify new agent via in-app notification & email
-    try {
-      const agent = await AgentService.getAgentById(newAgentId);
-      const agentEmail = agent?.email || 'agent@pt.com';
-      const agentName = agent?.name || 'Agent';
+    // Notify new agent via in-app notification & email (skip when assigning to self)
+    if (String(newAgentId) !== String(requestingUserId || '')) {
+      try {
+        const agent = await AgentService.getAgentById(newAgentId);
+        const agentEmail = agent?.email || 'agent@pt.com';
+        const agentName = agent?.name || 'Agent';
 
-      const brokerProfile = requestingUserId ? await ProfileService.getProfile(requestingUserId, 'broker') : null;
-      const brokerName = brokerProfile?.name || 'Principal Broker';
+        const brokerProfile = requestingUserId ? await ProfileService.getProfile(requestingUserId, 'broker') : null;
+        const brokerName = brokerProfile?.name || 'Principal Broker';
 
-      await NotificationService.createNotification({
-        title: `New Property Assigned: ${prop.title}`,
-        message: `${brokerName} has reassigned "${prop.title}" to you. Please review and confirm the assignment to make it live.`,
-        type: 'property',
-        role: 'agent',
-        user_id: newAgentId,
-        related_record: prop.id,
-      });
+        await NotificationService.createNotification({
+          title: `New Property Assigned: ${prop.title}`,
+          message: isSelfOrBroker
+            ? `${brokerName} has assigned "${prop.title}" to you.`
+            : `${brokerName} has reassigned "${prop.title}" to you. Please review and confirm the assignment to make it live.`,
+          type: 'property',
+          role: isSelfOrBroker ? 'broker' : 'agent',
+          user_id: newAgentId,
+          related_record: prop.id,
+        });
 
-      await GmailService.sendPropertyAssignmentEmail({
-        agentEmail,
-        agentName,
-        propertyTitle: prop.title,
-        propertyPrice: prop.price,
-        propertyAddress: prop.location?.address,
-        propertyId: prop.id,
-        brokerName,
-      });
-    } catch (notifErr: any) {
-      logger.warn(`[PropertyService] Reassignment notification to agent failed: ${notifErr.message}`);
+        await GmailService.sendPropertyAssignmentEmail({
+          agentEmail,
+          agentName,
+          propertyTitle: prop.title,
+          propertyPrice: prop.price,
+          propertyAddress: prop.location?.address,
+          propertyId: prop.id,
+          brokerName,
+        });
+      } catch (notifErr: any) {
+        logger.warn(`[PropertyService] Reassignment notification to agent failed: ${notifErr.message}`);
+      }
     }
 
     const propIdx = localPropertiesState.findIndex((p) => p.id === propertyId);
@@ -3523,13 +3575,13 @@ export class PropertyService {
         agentId: newAgentId,
         assignedBy: requestingUserId || localPropertiesState[propIdx].assignedBy || null,
         assigned_by: requestingUserId || localPropertiesState[propIdx].assigned_by || null,
-        assignmentStatus: 'PENDING_CONFIRMATION',
-        standardStatus: 'Pending Confirmation',
-        isPublished: false,
-        status: 'pending',
+        assignmentStatus: nextAssignmentStatus,
+        standardStatus: nextStandardStatus,
+        isPublished: nextIsPublished,
+        status: nextLegacyStatus,
         assignmentDeclinedReason: null,
         assignedAt: now,
-        agentConfirmedAt: null,
+        agentConfirmedAt: nextConfirmedAt,
         updatedAt: now,
       };
       return { ...localPropertiesState[propIdx] };
@@ -3541,13 +3593,13 @@ export class PropertyService {
       agentId: newAgentId,
       assignedBy: requestingUserId || prop.assignedBy || null,
       assigned_by: requestingUserId || prop.assigned_by || null,
-      assignmentStatus: 'PENDING_CONFIRMATION',
-      standardStatus: 'Pending Confirmation',
-      isPublished: false,
-      status: 'pending',
+      assignmentStatus: nextAssignmentStatus,
+      standardStatus: nextStandardStatus,
+      isPublished: nextIsPublished,
+      status: nextLegacyStatus,
       assignmentDeclinedReason: null,
       assignedAt: now,
-      agentConfirmedAt: null,
+      agentConfirmedAt: nextConfirmedAt,
       updatedAt: now,
     };
   }

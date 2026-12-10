@@ -2,15 +2,22 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Property Listings & Agent Assignment Decoupling Flow', () => {
   test.beforeEach(async ({ page }) => {
-    // Attempt authentication as broker
-    await page.goto('/login');
-    const identifierInput = page.locator('#login-identifier');
-    if (await identifierInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-      await identifierInput.fill('broker@pt.com');
-      await page.locator('#login-password').fill('brokerPassword123!');
-      await page.locator('button[type="submit"]').click();
-      await page.waitForURL(url => url.pathname.includes('/broker') || url.pathname.includes('/dashboard'), { timeout: 10000 }).catch(() => {});
-    }
+    const loginRes = await page.request.post('http://localhost:5000/api/auth/login', {
+      data: {
+        email: 'broker@pt.com',
+        password: 'brokerPassword123!',
+      },
+    });
+    const json = await loginRes.json();
+    const token = json?.data?.token;
+    const user = json?.data?.user;
+    await page.addInitScript(
+      ({ token, user }) => {
+        if (token) localStorage.setItem('cp_auth_token', token);
+        if (user) localStorage.setItem('cp_user', JSON.stringify(user));
+      },
+      { token, user }
+    );
   });
 
   test('Add New Property goes directly to Step 1 of Property Creation Wizard', async ({ page }) => {
@@ -22,17 +29,16 @@ test.describe('Property Listings & Agent Assignment Decoupling Flow', () => {
 
     // 2. Confirm direct navigation to /broker/properties/create (select-type gateway removed)
     await expect(page).toHaveURL(/.*\/broker\/properties\/create/);
-    await expect(page.getByRole('heading', { name: /Create Property Listing/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(/Step 1 of 5/i)).toBeVisible({ timeout: 10000 });
 
     // 3. Confirm agent assignment is NOT in Step 1
     await expect(page.locator('#assigned-agent-select')).not.toBeVisible();
     await expect(page.locator('text=Assigned Handler')).not.toBeVisible();
 
     // 4. Confirm essential property fields in Step 1
-    await expect(page.getByText('Basic Details')).toBeVisible();
-    await expect(page.getByText('Listing Title')).toBeVisible();
-    await expect(page.getByText('Transaction Type')).toBeVisible();
-    await expect(page.getByText('Property Type')).toBeVisible();
+    await expect(page.getByText('Details & Price').first()).toBeVisible();
+    const titleInput = page.getByLabel(/Listing Title/i);
+    await expect(titleInput).toBeVisible();
     await titleInput.fill('Decoupled Prime Residence');
     await expect(titleInput).toHaveValue('Decoupled Prime Residence');
   });

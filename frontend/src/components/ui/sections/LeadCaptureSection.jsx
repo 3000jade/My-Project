@@ -44,7 +44,7 @@ export default function LeadCaptureSection() {
 
             {/* Left Narrative */}
             <div className="lg:col-span-5 space-y-6">
-              <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#0F766E] font-sans">
+              <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#0F766E] font-sans">
                 SUBTITLE
               </span>
               <h2 className="text-3xl md:text-4xl font-semibold text-[#1E293B] tracking-tight font-sans">
@@ -57,19 +57,19 @@ export default function LeadCaptureSection() {
               <div className="space-y-4 pt-2 font-sans text-xs">
                 <div className="flex items-center gap-3 text-[#1E293B]">
                   <div className="w-8 h-8 rounded-full bg-[#0F766E]/10 text-[#0F766E] flex items-center justify-center flex-shrink-0">
-                    <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                    <span className="material-symbols-outlined text-lg">verified_user</span>
                   </div>
                   <span className="font-semibold">Highlight 1</span>
                 </div>
                 <div className="flex items-center gap-3 text-[#1E293B]">
                   <div className="w-8 h-8 rounded-full bg-[#0F766E]/10 text-[#0F766E] flex items-center justify-center flex-shrink-0">
-                    <span className="material-symbols-outlined text-[18px]">key</span>
+                    <span className="material-symbols-outlined text-lg">key</span>
                   </div>
                   <span className="font-semibold">Highlight 2</span>
                 </div>
                 <div className="flex items-center gap-3 text-[#1E293B]">
                   <div className="w-8 h-8 rounded-full bg-[#0F766E]/10 text-[#0F766E] flex items-center justify-center flex-shrink-0">
-                    <span className="material-symbols-outlined text-[18px]">support_agent</span>
+                    <span className="material-symbols-outlined text-lg">support_agent</span>
                   </div>
                   <span className="font-semibold">Highlight 3</span>
                 </div>
@@ -101,7 +101,7 @@ export default function LeadCaptureSection() {
                           : 'bg-[#FBFBF9] text-[#141717] border-[#D8DFDF]'
                         }`}
                     >
-                      <span className="material-symbols-outlined text-[18px]">person_pin_circle</span>
+                      <span className="material-symbols-outlined text-lg">person_pin_circle</span>
                       In-Person Tour
                     </button>
                     <button
@@ -112,7 +112,7 @@ export default function LeadCaptureSection() {
                           : 'bg-[#FBFBF9] text-[#141717] border-[#D8DFDF]'
                         }`}
                     >
-                      <span className="material-symbols-outlined text-[18px]">videocam</span>
+                      <span className="material-symbols-outlined text-lg">videocam</span>
                       Virtual Live Tour
                     </button>
                   </div>
@@ -120,7 +120,7 @@ export default function LeadCaptureSection() {
                   {/* Date & Time Selection */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">PREFERRED DATE</label>
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">PREFERRED DATE</label>
                       <input
                         type="date"
                         value={selectedDate}
@@ -129,7 +129,7 @@ export default function LeadCaptureSection() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">TIME SLOT</label>
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">TIME SLOT</label>
                       <select
                         value={selectedTime}
                         onChange={(e) => setSelectedTime(e.target.value)}
@@ -146,7 +146,7 @@ export default function LeadCaptureSection() {
                   {/* Personal Contact Inputs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">FULL NAME *</label>
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">FULL NAME *</label>
                       <input
                         type="text"
                         required
@@ -157,7 +157,7 @@ export default function LeadCaptureSection() {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">EMAIL ADDRESS *</label>
+                      <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">EMAIL ADDRESS *</label>
                       <input
                         type="email"
                         required
@@ -170,7 +170,7 @@ export default function LeadCaptureSection() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">PHONE NUMBER</label>
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">PHONE NUMBER</label>
                     <PhoneNumberInput
                       value={phone}
                       onChange={setPhone}
@@ -181,7 +181,7 @@ export default function LeadCaptureSection() {
                   </div>
 
                   <div>
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">CONFIDENTIAL NOTES / REQUESTS</label>
+                    <label className="text-xs font-bold uppercase tracking-wider text-[#5C6768] block mb-1.5 font-sans">CONFIDENTIAL NOTES / REQUESTS</label>
                     <textarea
                       rows="3"
                       placeholder="Specify any special architectural questions or scheduling needs..."
@@ -194,9 +194,9 @@ export default function LeadCaptureSection() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full h-[54px] bg-[#FF8559] hover:bg-[#F07144] text-white font-sans font-bold text-xs tracking-wider uppercase rounded-lg transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+                    className="w-full h-[54px] bg-[#F68E61] hover:bg-[#E5794A] text-white font-sans font-bold text-xs tracking-wider uppercase rounded-lg transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                   >
-                    <span className={`material-symbols-outlined text-[18px] ${isSubmitting ? 'animate-spin' : ''}`}>
+                    <span className={`material-symbols-outlined text-lg ${isSubmitting ? 'animate-spin' : ''}`}>
                       {isSubmitting ? 'sync' : 'send'}
                     </span>
                     <span>{isSubmitting ? 'Transmitting Request...' : 'Confirm Showing Request'}</span>

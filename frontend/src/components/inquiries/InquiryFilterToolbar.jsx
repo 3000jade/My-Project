@@ -79,12 +79,12 @@ export default function InquiryFilterToolbar({
   const hasAnyFilter = activeCount > 0 || Boolean(searchValue?.trim());
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2">
       <div
         className={
           layout === 'inline'
-            ? 'flex flex-col md:flex-row md:items-center gap-2.5'
-            : 'flex flex-col gap-2.5'
+            ? 'flex flex-col md:flex-row md:items-center gap-2'
+            : 'flex flex-col gap-2'
         }
       >
         {/* Search Input with "/" Shortcut */}
@@ -134,7 +134,7 @@ export default function InquiryFilterToolbar({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-10 rounded-xl gap-1.5 normal-case tracking-normal font-medium"
+                      className="h-10 rounded-xl gap-2 normal-case tracking-normal font-medium"
                     />
                   }
                 >
@@ -169,7 +169,7 @@ export default function InquiryFilterToolbar({
                     </div>
 
                     {filters.map((filter, idx) => (
-                      <div key={idx} className="flex flex-col gap-1.5">
+                      <div key={idx} className="flex flex-col gap-2">
                         <Label className="text-xs font-semibold text-on-surface-variant">
                           {filter.label || filter.placeholder || `Filter ${idx + 1}`}
                         </Label>
@@ -219,7 +219,7 @@ export default function InquiryFilterToolbar({
 
       {/* Active Filter Chips + Reset */}
       {hasAnyFilter && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {activeFilters.map((filter, idx) => {
             const matched = filter.options.find((o) => o.value === filter.value);
             return (
@@ -234,7 +234,7 @@ export default function InquiryFilterToolbar({
                   size="icon"
                   onClick={() => filter.onChange('ALL')}
                   aria-label={`Remove ${filter.label || 'filter'}`}
-                  className="size-6 rounded-full p-0 hover:bg-surface-variant"
+                  className="size-7 rounded-full p-0 hover:bg-surface-variant"
                 >
                   <X className="size-3" />
                 </Button>
@@ -247,7 +247,7 @@ export default function InquiryFilterToolbar({
               variant="ghost"
               size="sm"
               onClick={onResetFilters}
-              className="h-7 px-2 text-xs gap-1 normal-case tracking-normal text-on-surface-variant"
+              className="min-h-9 px-3 text-xs gap-1 normal-case tracking-normal text-on-surface-variant"
             >
               <RotateCcw className="size-3" />
               <span>Reset</span>

@@ -100,12 +100,12 @@ export default function AboutPage() {
               >
                 <div className="flex items-center gap-4 mb-8">
                   <span className="h-px w-12 bg-[#E07A5F]"></span>
-                  <span className="font-sans text-[#E07A5F] font-bold text-[12px] tracking-[0.2em] uppercase">Established 1989 • 37 Years of Trusted Homeownership in the Philippines</span>
+                  <span className="font-sans text-[#E07A5F] font-bold text-xs tracking-[0.2em] uppercase">Established 1989 • 37 Years of Trusted Homeownership in the Philippines</span>
                 </div>
                 <h1 className="font-display text-5xl lg:text-7xl text-[#0F766E] mb-8 leading-[1.1] font-extrabold tracking-tight">
                   {cmsAbout?.title || (
                     <>
-                      Selling Homes, <span className="text-[#E76F51] italic font-serif block">Building Dreams.</span>
+                      Selling Homes, <span className="text-[#F68E61] italic font-sans block">Building Dreams.</span>
                     </>
                   )}
                 </h1>
@@ -131,7 +131,7 @@ export default function AboutPage() {
               viewport={{ once: true, margin: "-100px" }}
               variants={revealVariants}
             >
-              <span className="font-sans text-[#E07A5F] font-bold text-[12px] tracking-[0.3em] uppercase mb-3 block">
+              <span className="font-sans text-[#E07A5F] font-bold text-xs tracking-[0.3em] uppercase mb-3 block">
                 Our People
               </span>
               <h2 className="font-display text-primary text-4xl lg:text-5xl mb-4 font-bold">
@@ -211,7 +211,7 @@ export default function AboutPage() {
                                 <span className="w-16 h-16 rounded-full bg-[#0F766E]/10 border border-[#0F766E]/20 flex items-center justify-center font-display font-bold text-xl">
                                   {initials}
                                 </span>
-                                <span className="text-[11px] font-sans text-[#64748B]">
+                                <span className="text-xs font-sans text-[#64748B]">
                                   Photo coming soon
                                 </span>
                               </div>

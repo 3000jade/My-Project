@@ -47,7 +47,7 @@ export default function TestimonialCarousel() {
   return (
     <section className="w-full bg-[#F9F9F8] py-32 overflow-hidden border-y border-gray-100">
       <div className="max-w-[1440px] mx-auto px-6 md:px-12 lg:px-24 mb-16 text-center">
-        <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-[10px] font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Client Success</span>
+        <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-xs font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Client Success</span>
         <h2 className="text-4xl md:text-5xl font-display font-extrabold text-[#174849] tracking-tight">The Executive Standard</h2>
       </div>
 
@@ -67,8 +67,8 @@ export default function TestimonialCarousel() {
                   </p>
                   
                   <div className="flex flex-col items-center">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-white bg-[#174849] px-3 py-1 rounded-full mb-4 flex items-center gap-1.5 shadow-sm">
-                      <span className="material-symbols-outlined text-[12px] text-[#FB8E5D]">verified</span>
+                    <span className="text-xs font-bold uppercase tracking-widest text-white bg-[#174849] px-3 py-1 rounded-full mb-4 flex items-center gap-1.5 shadow-sm">
+                      <span className="material-symbols-outlined text-xs text-[#FB8E5D]">verified</span>
                       {testimonial.verified}
                     </span>
                     <h4 className="text-lg font-bold font-sans text-[#174849]">{testimonial.name}</h4>

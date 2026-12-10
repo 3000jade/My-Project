@@ -242,7 +242,7 @@ export default function BrokerFullViewMap() {
               <h1 className="text-sm font-bold text-[#1E293B] truncate">
                 {paramTitle}
               </h1>
-              <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-teal-50 text-[#0F766E] border border-teal-200">
+              <span className="hidden lg:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-teal-50 text-[#0F766E] border border-teal-200">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#0F766E]"></span>
                 Google Maps Pinpoint Studio
               </span>
@@ -251,7 +251,7 @@ export default function BrokerFullViewMap() {
               <MapPin className="size-3.5 text-[#0F766E] shrink-0" />
               <span>{address || 'Position the pin or search an address below'}</span>
               {isReverseGeocoding && (
-                <span className="text-[10px] text-[#0F766E] font-medium animate-pulse ml-1">
+                <span className="text-xs text-[#0F766E] font-medium animate-pulse ml-1">
                   Resolving address...
                 </span>
               )}
@@ -330,7 +330,7 @@ export default function BrokerFullViewMap() {
                   <div className="min-w-0">
                     <p className="font-semibold truncate">{item.mainText || item.description}</p>
                     {item.secondaryText && (
-                      <p className="text-[11px] text-slate-400 truncate mt-0.5">{item.secondaryText}</p>
+                      <p className="text-xs text-slate-400 truncate mt-0.5">{item.secondaryText}</p>
                     )}
                   </div>
                 </div>
@@ -422,14 +422,14 @@ export default function BrokerFullViewMap() {
         {/* Floating Bottom Left: Coordinate Inspector & Copy */}
         <div className="absolute bottom-4 left-4 z-20 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-md p-3 max-w-sm">
           <div className="flex items-center justify-between gap-3 mb-2">
-            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1">
+            <span className="text-xs font-bold text-slate-700 flex items-center gap-1">
               <MapPin className="size-3.5 text-[#0F766E]" />
               <span>Pinpoint Coordinates</span>
             </span>
             <button
               type="button"
               onClick={handleCopyCoordinates}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-[#0F766E] border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-[#0F766E] border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Copy className="size-3" />
               <span>{copied ? 'Copied!' : 'Copy'}</span>
@@ -437,7 +437,7 @@ export default function BrokerFullViewMap() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] font-medium text-slate-400 block mb-0.5">Latitude</label>
+              <label className="text-xs font-medium text-slate-400 block mb-0.5">Latitude</label>
               <input
                 type="number"
                 step="any"
@@ -447,7 +447,7 @@ export default function BrokerFullViewMap() {
               />
             </div>
             <div>
-              <label className="text-[10px] font-medium text-slate-400 block mb-0.5">Longitude</label>
+              <label className="text-xs font-medium text-slate-400 block mb-0.5">Longitude</label>
               <input
                 type="number"
                 step="any"
@@ -457,7 +457,7 @@ export default function BrokerFullViewMap() {
               />
             </div>
           </div>
-          <p className="text-[10px] text-slate-400 mt-2 italic">
+          <p className="text-xs text-slate-400 mt-2 italic">
             Official Google Maps pinpoint render. Adjust coordinates or search an address to reposition.
           </p>
         </div>

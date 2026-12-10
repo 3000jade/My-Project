@@ -247,7 +247,7 @@ export default function ChatHandoffForm({
         variant="ghost"
         loading={isSubmitting}
         disabled={!consentAccepted || isSubmitting}
-        className="w-full min-h-11 bg-[#FF8559] text-white hover:bg-[#F07144] hover:text-white font-semibold"
+        className="w-full min-h-11 bg-[#F68E61] text-white hover:bg-[#E5794A] hover:text-white font-semibold"
       >
         <Send data-icon="inline-start" />
         {isSubmitting

@@ -37,7 +37,7 @@ export default function LocationNeighborhoodSection() {
             {/* Map Pin Anchor */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
               <div className="px-4 py-2.5 bg-[#0D4446] text-white font-sans text-xs font-semibold rounded-[6px] shadow-2xl border border-white/20 flex items-center gap-2.5 backdrop-blur-md">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#E76F51] animate-ping" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#F68E61] animate-ping" />
                 <span>5th Ave &amp; 26th St, Bonifacio Global City, Metro Manila</span>
               </div>
               <div className="w-0.5 h-6 bg-[#0D4446]" />
@@ -51,22 +51,22 @@ export default function LocationNeighborhoodSection() {
             <div className="grid grid-cols-3 gap-3 md:gap-4">
               <div className="bg-[#FBFBF9] rounded-[8px] border border-[#D8DFDF] p-4 text-center">
                 <span className="text-xl sm:text-2xl font-extrabold text-[#0D4446] font-sans">94 / 100</span>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Walk Score</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Walk Score</p>
               </div>
               <div className="bg-[#FBFBF9] rounded-[8px] border border-[#D8DFDF] p-4 text-center">
                 <span className="text-xl sm:text-2xl font-extrabold text-[#0D4446] font-sans">92 / 100</span>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Transit Index</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Transit Index</p>
               </div>
               <div className="bg-[#FBFBF9] rounded-[8px] border border-[#D8DFDF] p-4 text-center">
                 <span className="text-xl sm:text-2xl font-extrabold text-[#0D4446] font-sans">9.9 / 10</span>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Security Score</p>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#5C6768] font-sans mt-1">Security Score</p>
               </div>
             </div>
 
             {/* Nearby Highlights (Rounded 5px) */}
             <div className="bg-[#FBFBF9] rounded-[8px] border border-[#D8DFDF] p-6 space-y-4">
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#141717] font-sans border-b border-[#D8DFDF] pb-3 flex items-center gap-2">
-                <span className="material-symbols-outlined text-[18px] text-[#0D4446]">
+                <span className="material-symbols-outlined text-lg text-[#0D4446]">
                   near_me
                 </span>
                 <span>Points of Interest Nearby</span>
@@ -75,28 +75,28 @@ export default function LocationNeighborhoodSection() {
               <ul className="space-y-3.5 font-sans text-xs text-[#5C6768]">
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[#E76F51] text-[18px]">shopping_bag</span>
+                    <span className="material-symbols-outlined text-[#F68E61] text-lg">shopping_bag</span>
                     <span>Bonifacio High Street &amp; Central Square</span>
                   </span>
                   <span className="font-semibold text-[#5C6768]">0.4 km • 3 mins</span>
                 </li>
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[#E76F51] text-[18px]">sports_golf</span>
+                    <span className="material-symbols-outlined text-[#F68E61] text-lg">sports_golf</span>
                     <span>Manila Polo Club &amp; Manila Golf</span>
                   </span>
                   <span className="font-semibold text-[#5C6768]">1.2 km • 5 mins</span>
                 </li>
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[#E76F51] text-[18px]">school</span>
+                    <span className="material-symbols-outlined text-[#F68E61] text-lg">school</span>
                     <span>British School Manila &amp; ISM Campus</span>
                   </span>
                   <span className="font-semibold text-[#5C6768]">1.8 km • 6 mins</span>
                 </li>
                 <li className="flex justify-between items-center">
                   <span className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[#E76F51] text-[18px]">flight</span>
+                    <span className="material-symbols-outlined text-[#F68E61] text-lg">flight</span>
                     <span>Ninoy Aquino Intl. Airport (NAIA T3)</span>
                   </span>
                   <span className="font-semibold text-[#5C6768]">7.5 km • 18 mins</span>

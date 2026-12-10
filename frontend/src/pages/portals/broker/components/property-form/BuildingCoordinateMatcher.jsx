@@ -79,7 +79,7 @@ export default function BuildingCoordinateMatcher({
             barangay: match.barangay,
           });
         }}
-        className="px-2.5 py-1 rounded bg-[#0F766E] hover:bg-teal-800 text-white font-semibold text-[11px] whitespace-nowrap cursor-pointer transition-colors shadow-xs"
+        className="px-2.5 py-1 rounded bg-[#0F766E] hover:bg-teal-800 text-white font-semibold text-xs whitespace-nowrap cursor-pointer transition-colors shadow-xs"
       >
         Snap to Building Pin
       </button>

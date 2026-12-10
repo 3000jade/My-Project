@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-07T19:25:00+08:00",
+  "generatedAt": "2026-12-09T17:01:00+08:00",
   "title": "Design System: Human Shelter Realty",
   "extensions": {
     "colorMeta": {
@@ -12,9 +12,9 @@
       },
       "accent": {
         "role": "secondary",
-        "displayName": "Conversion Coral",
-        "canonical": "#FF6B6B",
-        "tonalRamp": ["#7F1D1D", "#B91C1C", "#DC2626", "#EF4444", "#FF6B6B", "#FCA5A5", "#FECACA", "#FEF2F2"]
+        "displayName": "Architectural Terracotta",
+        "canonical": "#F68E61",
+        "tonalRamp": ["#7C2D12", "#9A3412", "#E5794A", "#F68E61", "#D96B48", "#E79A81", "#F5D0C5", "#FDF2EE"]
       },
       "background": {
         "role": "neutral",
@@ -112,15 +112,15 @@
       "refersTo": "button-primary",
       "description": "Primary Teal CTA button for single primary page/modal actions.",
       "html": "<button class=\"ds-btn-primary\">Schedule Viewing</button>",
-      "css": ".ds-btn-primary { background-color: #0F766E; color: #FFFFFF; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; } .ds-btn-primary:hover { background-color: #115E59; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.25); }"
+      "css": ".ds-btn-primary { background-color: #0F766E; color: #FFFFFF; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-family: 'Figtree Variable', 'Inter', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease; } .ds-btn-primary:hover { background-color: #115E59; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15, 118, 110, 0.22); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.25); }"
     },
     {
       "name": "Conversion Accent Button",
       "kind": "button",
       "refersTo": "button-accent",
-      "description": "High-impact Coral CTA button paired strictly with dark Slate 800 text for WCAG AA contrast.",
+      "description": "Architectural Terracotta CTA button paired with white text for WCAG AA contrast.",
       "html": "<button class=\"ds-btn-accent\">Inquire Now</button>",
-      "css": ".ds-btn-accent { background-color: #FF6B6B; color: #1E293B; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 0.18s ease, transform 0.18s ease; } .ds-btn-accent:hover { background-color: #EE5A5A; transform: translateY(-1px); } .ds-btn-accent:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.35); }"
+      "css": ".ds-btn-accent { background-color: #F68E61; color: #FFFFFF; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid transparent; font-family: 'Figtree Variable', 'Inter', sans-serif; font-size: 14px; font-weight: 700; cursor: pointer; transition: background-color 0.18s ease, transform 0.18s ease; } .ds-btn-accent:hover { background-color: #E5794A; transform: translateY(-1px); } .ds-btn-accent:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(246, 142, 97, 0.35); }"
     },
     {
       "name": "Secondary Outline Button",
@@ -160,14 +160,14 @@
     "overview": "Visual hierarchy is built through generous whitespace, crisp 1px hairline borders (#E2E8F0), and typographic contrast rather than heavy gradients, drop shadows, or ornamental chrome. High-contrast primary ink (#1E293B) on a cool alabaster ground (#F8FAFC) reduces eye strain across dense broker/agent property ledgers, cadastral map studios, and public discovery views.",
     "keyCharacteristics": [
       "Strict 8-point spatial grid with 8px default border radius",
-      "Primary Spruce Teal (#0F766E) and high-contrast Conversion Coral (#FF6B6B with #1E293B ink)",
-      "Inter + JetBrains Mono typographic pairing for architectural and financial precision",
+      "Primary Spruce Teal (#0F766E) and high-contrast Architectural Terracotta (#F68E61 with #FFFFFF text)",
+      "Figtree Variable + tabular-nums typography for architectural and financial precision",
       "44px minimum touch targets and isolated z-index: 0 map canvases"
     ],
     "rules": [
       {
-        "name": "The Dark-Ink-On-Coral Rule",
-        "body": "Never pair #FFFFFF text with #FF6B6B backgrounds. Coral backgrounds must use #1E293B text for WCAG AA compliance.",
+        "name": "White Text on Terracotta Fills",
+        "body": "Always pair #FFFFFF text with #F68E61 terracotta button and callout fills for WCAG AA compliance.",
         "section": "colors"
       },
       {

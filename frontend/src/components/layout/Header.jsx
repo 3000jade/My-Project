@@ -89,13 +89,13 @@ export default function Header() {
 
     if (!isSolidTheme) {
       return isActive
-        ? 'text-[#E76F51] font-extrabold scale-105'
-        : 'text-white hover:text-[#E76F51] font-bold transition-all';
+        ? 'text-[#F68E61] font-extrabold scale-105'
+        : 'text-white hover:text-[#F68E61] font-bold transition-all';
     }
 
     return isActive
-      ? 'text-[#E76F51] font-bold active scale-105 transition-transform'
-      : 'text-gray-700 hover:text-[#E76F51] font-semibold transition-colors';
+      ? 'text-[#F68E61] font-bold active scale-105 transition-transform'
+      : 'text-gray-700 hover:text-[#F68E61] font-semibold transition-colors';
   };
 
   const displayName = user?.fullName || user?.name || user?.email?.split('@')[0] || 'User';
@@ -131,7 +131,7 @@ export default function Header() {
           {NAV_LINKS.map((item) => (
             <Link
               key={item.to}
-              className={`text-[11px] uppercase tracking-widest font-sans nav-link transition-all duration-500 ${getLinkColor(item.to)}`}
+              className={`text-xs uppercase tracking-widest font-sans nav-link transition-all duration-500 ${getLinkColor(item.to)}`}
               to={item.to}
             >
               {item.label}
@@ -157,7 +157,7 @@ export default function Header() {
                   <span className="text-[13px] font-semibold font-inter text-[#141717] leading-none line-clamp-1">
                     {displayName}
                   </span>
-                  <span className="text-[10px] font-mono tracking-wider font-semibold text-[#0D4446] leading-tight">
+                  <span className="text-xs font-mono tracking-wider font-semibold text-[#0D4446] leading-tight">
                     {roleLabel}
                   </span>
                 </div>
@@ -176,7 +176,7 @@ export default function Header() {
                   >
                     <div className="px-3.5 py-2 border-b border-[#E5EBEB]">
                       <p className="text-[13px] font-semibold text-[#141717] truncate">{displayName}</p>
-                      <p className="text-[11px] text-[#5C6768] truncate">{user.email}</p>
+                      <p className="text-xs text-[#5C6768] truncate">{user.email}</p>
                     </div>
 
                     <Link
@@ -224,7 +224,7 @@ export default function Header() {
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-[#E76F51] hover:bg-[#E76F51]/10 transition-colors text-left"
+                      className="flex items-center gap-2.5 px-3.5 py-2 text-[13px] text-[#F68E61] hover:bg-[#F68E61]/10 transition-colors text-left"
                     >
                       <IconLogout size={16} />
                       <span>Sign Out</span>
@@ -237,7 +237,7 @@ export default function Header() {
             <>
               <Link
                 to="/login"
-                className={`hidden sm:inline-flex btn-shine premium-btn shine-sm h-[40px] px-5 min-w-[84px] rounded-full text-[12px] font-bold uppercase tracking-wider font-sans items-center justify-center whitespace-nowrap shrink-0 transition-all ${isSolidTheme
+                className={`hidden sm:inline-flex btn-shine premium-btn shine-sm h-[40px] px-5 min-w-[84px] rounded-full text-xs font-bold uppercase tracking-wider font-sans items-center justify-center whitespace-nowrap shrink-0 transition-all ${isSolidTheme
                   ? 'bg-black/5 hover:bg-black/10 text-[#0D4446] border border-black/10'
                   : 'bg-white/85 hover:bg-white text-[#0D4446] border border-white/80 shadow-[0_2px_8px_rgba(13,68,70,0.08)] backdrop-blur-md'
                   }`}
@@ -246,7 +246,7 @@ export default function Header() {
               </Link>
               <Link
                 to="/register"
-                className="hidden sm:inline-flex btn-shine premium-btn shine-sm h-[40px] px-6 min-w-[104px] rounded-full text-[12px] font-bold uppercase tracking-wider font-sans items-center justify-center whitespace-nowrap shrink-0 bg-[#E76F51] hover:bg-[#d65c3e] text-white shadow-[0_4px_16px_rgba(231,111,81,0.35)] transition-all cursor-pointer"
+                className="hidden sm:inline-flex btn-shine premium-btn shine-sm h-[40px] px-6 min-w-[104px] rounded-full text-xs font-bold uppercase tracking-wider font-sans items-center justify-center whitespace-nowrap shrink-0 bg-[#F68E61] hover:bg-[#d65c3e] text-white shadow-[0_4px_16px_rgba(231,111,81,0.35)] transition-all cursor-pointer"
               >
                 Register
               </Link>

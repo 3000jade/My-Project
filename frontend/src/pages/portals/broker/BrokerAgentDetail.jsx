@@ -318,21 +318,21 @@ export default function BrokerAgentDetail() {
     const lic = (licenseStr || '').toUpperCase();
     if (lic === 'VALID') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
           Valid
         </span>
       );
     }
     if (lic === 'EXPIRED') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
           Expired
         </span>
       );
     }
     if (lic === 'UNKNOWN' || lic === 'FOR_REVIEW' || lic === 'FOR REVIEW') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
           Validity unknown
         </span>
       );
@@ -983,7 +983,7 @@ export default function BrokerAgentDetail() {
                     <Phone className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">Phone</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">Phone</span>
                     <span className="font-medium text-[#1E293B]">{agent.phone || 'Not provided'}</span>
                   </div>
                 </div>
@@ -993,7 +993,7 @@ export default function BrokerAgentDetail() {
                     <Mail className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">Email</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">Email</span>
                     <span className="font-medium text-[#1E293B]">{agent.email || 'Not provided'}</span>
                   </div>
                 </div>
@@ -1003,7 +1003,7 @@ export default function BrokerAgentDetail() {
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">Location</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">Location</span>
                     <span className="font-medium text-[#1E293B]">{agent.location || 'Not provided'}</span>
                   </div>
                 </div>
@@ -1013,7 +1013,7 @@ export default function BrokerAgentDetail() {
                     <Calendar className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">Profile Created</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">Profile Created</span>
                     <span className="font-medium text-[#1E293B]">
                       {agent.created_at
                         ? new Intl.DateTimeFormat('en-US', {
@@ -1061,7 +1061,7 @@ export default function BrokerAgentDetail() {
               <div className="space-y-3 text-xs">
                 <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">PRC License No.</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">PRC License No.</span>
                     <span className="font-sans tabular-nums font-bold text-[#1E293B]">{agent.prc_license_no || 'Not provided'}</span>
                   </div>
                   {renderLicenseBadge(agent.license_status)}
@@ -1069,11 +1069,11 @@ export default function BrokerAgentDetail() {
 
                 <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">DHSUD Accreditation</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">DHSUD Accreditation</span>
                     <span className="font-sans tabular-nums font-bold text-[#1E293B]">{agent.dhsud_accreditation_no || 'Not provided'}</span>
                   </div>
                   {agent.dhsud_accreditation_no ? (
-                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Accredited
                     </span>
                   ) : (
@@ -1083,7 +1083,7 @@ export default function BrokerAgentDetail() {
 
                 <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0] flex items-center justify-between">
                   <div>
-                    <span className="text-[10px] text-[#64748B] uppercase font-semibold block">License Expiry Date</span>
+                    <span className="text-xs text-[#64748B] uppercase font-semibold block">License Expiry Date</span>
                     <span className="font-semibold text-[#1E293B]">
                       {agent.prc_validity ? agent.prc_validity.split('T')[0] : 'Not provided'}
                     </span>
@@ -1099,7 +1099,7 @@ export default function BrokerAgentDetail() {
             {/* Verification Documents (Google Drive) Plinth */}
             <Card>
               <CardHeader className="pb-3">
-                <span className="font-bold text-[#1E293B] uppercase tracking-wider text-[11px] block">
+                <span className="font-bold text-[#1E293B] uppercase tracking-wider text-xs block">
                   Verification Documents (Google Drive)
                 </span>
               </CardHeader>
@@ -1203,10 +1203,10 @@ export default function BrokerAgentDetail() {
                     </svg>
                     <div className="absolute text-center">
                       <p className="text-xl font-bold font-sans tabular-nums text-[#1E293B]">{agent.completeness?.percent ?? 100}%</p>
-                      <p className="text-[10px] text-[#64748B] uppercase font-semibold">Complete</p>
+                      <p className="text-xs text-[#64748B] uppercase font-semibold">Complete</p>
                     </div>
                   </div>
-                  <p className="text-[11px] text-[#64748B] text-center mt-3">
+                  <p className="text-xs text-[#64748B] text-center mt-3">
                     {(agent.completeness?.missingFields?.length || 0) === 0
                       ? 'All required onboarding fields verified'
                       : `Missing ${agent.completeness.missingFields.length} required onboarding item(s)`}
@@ -1227,7 +1227,7 @@ export default function BrokerAgentDetail() {
                       </div>
                       <div className="flex items-center gap-2">
                         <span className={cn(
-                          "px-2 py-0.5 rounded text-[10px] font-semibold",
+                          "px-2 py-0.5 rounded text-xs font-semibold",
                           item.completed ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                         )}>
                           {item.completed ? 'Complete' : 'Missing'}
@@ -1564,7 +1564,7 @@ export default function BrokerAgentDetail() {
                       <td className="py-3.5 px-4 text-[#64748B]">{prop.location || prop.city || '—'}</td>
                       <td className="py-3.5 px-4">
                         <span className={cn(
-                          "px-2 py-0.5 rounded text-[11px] font-semibold",
+                          "px-2 py-0.5 rounded text-xs font-semibold",
                           (prop.status || '').toUpperCase() === 'ACTIVE' || (prop.status || '').toUpperCase() === 'AVAILABLE' ? "bg-emerald-50 text-emerald-700 border border-emerald-200" :
                           (prop.status || '').toUpperCase() === 'UNDER_CONTRACT' || (prop.status || '').toUpperCase() === 'UNDER CONTRACT' ? "bg-sky-50 text-sky-700 border border-sky-200" :
                           (prop.status || '').toUpperCase() === 'NEEDS_APPROVAL' ? "bg-amber-50 text-amber-700 border border-amber-200" :
@@ -1633,13 +1633,13 @@ export default function BrokerAgentDetail() {
                     <tr key={inq.id} className="hover:bg-slate-50">
                       <td className="py-3 px-3">
                         <div className="font-semibold text-[#1E293B]">{inq.name}</div>
-                        <div className="text-[11px] text-[#64748B]">{inq.email}</div>
+                        <div className="text-xs text-[#64748B]">{inq.email}</div>
                       </td>
                       <td className="py-3 px-3 text-[#334155]">
                         {inq.propertyTitle || inq.property_title || 'General Inquiry'}
                       </td>
                       <td className="py-3 px-3">
-                        <Badge variant="outline" className="uppercase text-[10px]">
+                        <Badge variant="outline" className="uppercase text-xs">
                           {inq.status || 'new'}
                         </Badge>
                       </td>
@@ -1685,7 +1685,7 @@ export default function BrokerAgentDetail() {
               <h2 className="text-sm font-semibold text-on-surface">Agent Activity & Audit Log</h2>
               <p className="text-xs text-on-surface-variant">Chronological record of credential, assignment, and communication events</p>
             </div>
-            <Badge variant="outline" className="text-[11px]">Live</Badge>
+            <Badge variant="outline" className="text-xs">Live</Badge>
           </CardHeader>
           <CardContent className="p-6">
             {auditEvents && auditEvents.length > 0 ? (
@@ -1702,7 +1702,7 @@ export default function BrokerAgentDetail() {
                       <div className="flex items-start gap-3 min-w-0">
                         <span className={cn('size-2.5 rounded-full mt-1.5 shrink-0', dotColor)} />
                         <div className="min-w-0 space-y-1">
-                          <span className="inline-block px-2 py-0.5 rounded bg-surface-variant text-[10px] font-semibold text-on-surface tracking-wide">
+                          <span className="inline-block px-2 py-0.5 rounded bg-surface-variant text-xs font-semibold text-on-surface tracking-wide">
                             {eventLabel}
                           </span>
                           <p className="text-xs text-on-surface-variant">
@@ -1710,7 +1710,7 @@ export default function BrokerAgentDetail() {
                           </p>
                         </div>
                       </div>
-                      <span className="text-[11px] text-on-surface-variant shrink-0 tabular-nums mt-0.5">
+                      <span className="text-xs text-on-surface-variant shrink-0 tabular-nums mt-0.5">
                         {ev.created_at ? new Date(ev.created_at).toLocaleString() : 'Recent'}
                       </span>
                     </div>
@@ -1757,25 +1757,25 @@ export default function BrokerAgentDetail() {
           {responsibilityPreview && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-center">
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Active Listings</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Active Listings</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.activeListingsCount ?? responsibilityPreview.counts?.listings ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Open Inquiries</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Open Inquiries</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.openInquiriesCount ?? responsibilityPreview.counts?.inquiries ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Upcoming Viewings</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Upcoming Viewings</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.upcomingViewingsCount ?? responsibilityPreview.counts?.appointments ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-emerald-700 uppercase font-bold block">Closed Deals Kept</span>
+                <span className="text-xs text-emerald-700 uppercase font-bold block">Closed Deals Kept</span>
                 <strong className="text-sm text-emerald-700">
                   {responsibilityPreview.closedDealsPreservedCount ?? agent.recorded_sales_count ?? 0}
                 </strong>
@@ -1784,7 +1784,7 @@ export default function BrokerAgentDetail() {
           )}
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Destination Agent or Queue *
             </label>
             <select
@@ -1802,7 +1802,7 @@ export default function BrokerAgentDetail() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Reason for Transfer *
             </label>
             <input
@@ -1851,25 +1851,25 @@ export default function BrokerAgentDetail() {
           {responsibilityPreview && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-center">
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Active Listings</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Active Listings</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.activeListingsCount ?? responsibilityPreview.counts?.listings ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Open Inquiries</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Open Inquiries</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.openInquiriesCount ?? responsibilityPreview.counts?.inquiries ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-[#64748B] uppercase font-bold block">Upcoming Viewings</span>
+                <span className="text-xs text-[#64748B] uppercase font-bold block">Upcoming Viewings</span>
                 <strong className="text-sm text-[#1E293B]">
                   {responsibilityPreview.upcomingViewingsCount ?? responsibilityPreview.counts?.appointments ?? 0}
                 </strong>
               </div>
               <div>
-                <span className="text-[10px] text-emerald-700 uppercase font-bold block">Closed Deals Kept</span>
+                <span className="text-xs text-emerald-700 uppercase font-bold block">Closed Deals Kept</span>
                 <strong className="text-sm text-emerald-700">
                   {responsibilityPreview.closedDealsPreservedCount ?? agent.recorded_sales_count ?? 0}
                 </strong>
@@ -1878,7 +1878,7 @@ export default function BrokerAgentDetail() {
           )}
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Reassign Active Work To *
             </label>
             <select
@@ -1896,7 +1896,7 @@ export default function BrokerAgentDetail() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Reason for Departure *
             </label>
             <input
@@ -1946,7 +1946,7 @@ export default function BrokerAgentDetail() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Reason for Suspension *
             </label>
             <select
@@ -1963,7 +1963,7 @@ export default function BrokerAgentDetail() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-[#1E293B] uppercase tracking-wider mb-1">
               Additional Notes (Optional)
             </label>
             <textarea
@@ -2106,11 +2106,11 @@ export default function BrokerAgentDetail() {
                         />
                         <div className="min-w-0">
                           <h4 className="text-xs font-bold text-[#1E293B] truncate">{prop.title}</h4>
-                          <p className="text-[11px] text-[#64748B] truncate mt-0.5 flex items-center gap-1">
+                          <p className="text-xs text-[#64748B] truncate mt-0.5 flex items-center gap-1">
                             <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                             <span>{prop.city || prop.location || 'Metro Manila'}</span>
                           </p>
-                          <span className="text-[11px] font-semibold text-[#0F766E] mt-0.5 block">
+                          <span className="text-xs font-semibold text-[#0F766E] mt-0.5 block">
                             {prop.formattedPrice || (prop.price ? `₱${Number(prop.price).toLocaleString()}` : 'Price on Inquiry')}
                           </span>
                         </div>

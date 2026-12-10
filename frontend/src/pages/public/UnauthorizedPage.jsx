@@ -34,7 +34,7 @@ export default function UnauthorizedPage() {
           <span className="material-symbols-outlined text-[32px]">shield_lock</span>
         </div>
 
-        <span className="text-[11px] font-bold font-sans uppercase tracking-widest text-red-500 mb-2 block">
+        <span className="text-xs font-bold font-sans uppercase tracking-widest text-red-500 mb-2 block">
           Access Restricted • HTTP 403
         </span>
 
@@ -57,7 +57,7 @@ export default function UnauthorizedPage() {
           </Button>
         </div>
 
-        <p className="text-[11px] font-sans text-gray-400 mt-8">
+        <p className="text-xs font-sans text-gray-400 mt-8">
           CP_kerby Security Protocol & RBAC Audit Engine
         </p>
       </div>

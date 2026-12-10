@@ -47,6 +47,8 @@ export default function ListingPreviewCard({
     property_type: resolvedType,
     property_condition: formData.propertyStatus || '',
     standard_status: formData.propertyStatus || 'Active',
+    address: formData.address || '',
+    barangay: formData.barangay || '',
     city: formData.city || formData.location || '',
     state_or_province: formData.province || formData.state_or_province || '',
     bedrooms_total: hideRooms ? null : formData.bedrooms_total ?? null,

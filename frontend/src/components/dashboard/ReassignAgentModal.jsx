@@ -66,9 +66,9 @@ export default function ReassignAgentModal({
     setError(null);
 
     try {
-      await propertyService.reassignAgent(property.id, selectedAgentId);
+      const updated = await propertyService.reassignAgent(property.id, selectedAgentId);
       if (onSuccess) {
-        onSuccess(property.id, selectedAgentId);
+        onSuccess(property.id, selectedAgentId, updated);
       }
       onClose();
     } catch (err) {
@@ -163,7 +163,7 @@ export default function ReassignAgentModal({
               No other active licensed agents found in the brokerage roster.
             </p>
           )}
-          <p className="text-[11px] text-[#64748B]">
+          <p className="text-xs text-[#64748B]">
             The new agent will receive this listing in their portal under "Pending Confirmation" and must review it before the listing goes live.
           </p>
         </div>

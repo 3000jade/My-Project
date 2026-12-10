@@ -169,11 +169,11 @@ export default function AgentInquiryQuickActionPanel({
 
   return (
     <div
-      className="flex flex-col gap-3 flex-1 min-h-0"
+      className="flex flex-col gap-4 flex-1 min-h-0"
       data-testid="agent-inquiry-quick-action-panel"
     >
       {/* Full Client Details at Top */}
-      <div className="pb-3 border-b border-outline flex flex-col gap-2.5">
+      <div className="pb-4 border-b border-outline flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <Avatar size="lg">
             <AvatarFallback className="bg-teal-100 text-primary font-semibold">
@@ -184,7 +184,7 @@ export default function AgentInquiryQuickActionPanel({
             <p className="font-semibold text-on-surface text-sm truncate">
               {submittedRecord?.fullName || inquiry.client_name || 'Client Inquiry'}
             </p>
-            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
               <StatusBadge status={inquiry.status || 'NEW'} />
               <span className="text-xs text-on-surface-variant tabular-nums">
                 {inquiry.reference_code || inquiry.id}
@@ -193,7 +193,7 @@ export default function AgentInquiryQuickActionPanel({
           </div>
         </div>
 
-        <div className="flex flex-col gap-1.5 pt-2 border-t border-outline text-xs text-on-surface-variant">
+        <div className="flex flex-col gap-2 pt-2 border-t border-outline text-xs text-on-surface-variant">
           <div className="flex items-center gap-2">
             <Mail className="size-3.5 shrink-0 text-primary" />
             <span className="truncate">
@@ -248,34 +248,58 @@ export default function AgentInquiryQuickActionPanel({
       </div>
 
       {/* Quick Action Tabs */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         <Tabs value={activeAction} onValueChange={setActiveAction} className="w-full">
-          <TabsList className="grid w-full grid-cols-4 h-auto p-1 rounded-xl bg-background border border-outline">
-            <TabsTrigger value="details" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
-              Details
+          <TabsList className="grid w-full grid-cols-2 gap-1 h-auto p-1 rounded-xl bg-surface-variant border border-outline">
+            <TabsTrigger
+              value="details"
+              className="min-h-11 w-full justify-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
+            >
+              <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
+              <span>Details</span>
             </TabsTrigger>
-            <TabsTrigger value="form" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
-              Forms
+            <TabsTrigger
+              value="form"
+              className="min-h-11 w-full justify-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
+            >
+              <FileText className="size-4 shrink-0" aria-hidden="true" />
+              <span>Forms</span>
             </TabsTrigger>
-            <TabsTrigger value="schedule" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
-              Schedule
+            <TabsTrigger
+              value="schedule"
+              className="min-h-11 w-full justify-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
+            >
+              <CalendarPlus className="size-4 shrink-0" aria-hidden="true" />
+              <span>Schedule</span>
             </TabsTrigger>
-            <TabsTrigger value="suggest" className="min-h-9 px-1.5 rounded-lg text-xs font-semibold">
-              Suggest{selectedCount > 0 ? ` (${selectedCount})` : ''}
+            <TabsTrigger
+              value="suggest"
+              className="min-h-11 w-full justify-center gap-2 px-2 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
+            >
+              <Building2 className="size-4 shrink-0" aria-hidden="true" />
+              <span>Suggest</span>
+              {selectedCount > 0 && (
+                <span
+                  data-testid="suggest-tab-count"
+                  className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-teal-100 text-primary text-xs font-bold tabular-nums"
+                >
+                  {selectedCount}
+                </span>
+              )}
             </TabsTrigger>
           </TabsList>
         </Tabs>
 
-        <div className="border-t border-outline pt-3 flex flex-col gap-3 flex-1 min-h-0">
+        <div className="border-t border-outline pt-4 flex flex-col gap-4 flex-1 min-h-0">
           {activeAction === 'details' && (
-            <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider text-on-surface-variant">
+            <div className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-4 text-xs">
+              <span className="inline-flex items-center gap-2 font-semibold uppercase tracking-wider text-on-surface-variant">
                 <ClipboardList className="size-3.5 text-primary shrink-0" />
                 <span>Inquiry Details</span>
               </span>
 
               <div className="grid grid-cols-2 gap-2 pt-2 border-t border-outline">
-                <div className="flex items-start gap-1.5 min-w-0">
+                <div className="flex items-start gap-2 min-w-0">
                   <Wallet className="size-3.5 text-primary shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <span className="text-on-surface-variant block">Budget</span>
@@ -286,7 +310,7 @@ export default function AgentInquiryQuickActionPanel({
                     </span>
                   </div>
                 </div>
-                <div className="flex items-start gap-1.5 min-w-0">
+                <div className="flex items-start gap-2 min-w-0">
                   <CreditCard className="size-3.5 text-primary shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <span className="text-on-surface-variant block">Financing</span>
@@ -295,7 +319,7 @@ export default function AgentInquiryQuickActionPanel({
                     </span>
                   </div>
                 </div>
-                <div className="col-span-2 flex items-start gap-1.5 min-w-0">
+                <div className="col-span-2 flex items-start gap-2 min-w-0">
                   <Clock className="size-3.5 text-primary shrink-0 mt-0.5" />
                   <div className="min-w-0">
                     <span className="text-on-surface-variant block">Target Timeline</span>
@@ -306,7 +330,7 @@ export default function AgentInquiryQuickActionPanel({
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-outline">
+              <div className="pt-4 border-t border-outline">
                 <QuickActionListingTab
                   inquiry={inquiry}
                   property={activeProperty}
@@ -373,9 +397,9 @@ export default function AgentInquiryQuickActionPanel({
           )}
 
           {activeAction === 'suggest' && (
-            <div className="rounded-xl border border-outline bg-background p-3 flex flex-col gap-3">
+            <div className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
                   <Building2 className="size-3.5 text-primary shrink-0" />
                   <span>Property Suggestions</span>
                 </div>

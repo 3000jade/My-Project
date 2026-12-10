@@ -22,7 +22,7 @@ export function Accordion({
         <div className="space-y-0.5">
           <h4 className="text-xs font-semibold text-[#0F172A]">{title}</h4>
           {description && (
-            <p className="text-[11px] text-slate-500 font-normal">{description}</p>
+            <p className="text-xs text-slate-500 font-normal">{description}</p>
           )}
         </div>
         <div className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 group-hover:text-slate-600">

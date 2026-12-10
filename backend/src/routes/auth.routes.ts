@@ -40,5 +40,6 @@ router.post('/revoke-all', requireAuth, AuthController.revokeAllSessions);
 router.get('/sessions', requireAuth, AuthController.listSessions);
 router.delete('/sessions/:sessionId', requireAuth, AuthController.revokeSession);
 router.get('/me', requireAuth, AuthController.getMe);
+router.get('/welcome-credentials/:token', authRateLimiter, AuthController.getWelcomeCredentials);
 
 export default router;

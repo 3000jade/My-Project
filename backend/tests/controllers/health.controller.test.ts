@@ -49,3 +49,4 @@ describe('GET /api/health (FR-13.3)', () => {
     expect(body.data.status).toBe('DEGRADED');
   });
 });
+

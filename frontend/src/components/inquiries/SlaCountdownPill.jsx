@@ -11,7 +11,7 @@ export default function SlaCountdownPill({
 }) {
   if (businessStatus === 'inactive') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-[#64748B] border border-[#E2E8F0]">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-slate-100 text-[#64748B] border border-[#E2E8F0]">
         <CheckCircle2 className="w-3 h-3" />
         <span>Closed</span>
       </span>
@@ -20,7 +20,7 @@ export default function SlaCountdownPill({
 
   if (firstRespondedAt || operationalStatus === 'awaiting_client') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
         <CheckCircle2 className="w-3 h-3" />
         <span>SLA Met</span>
       </span>
@@ -36,7 +36,7 @@ export default function SlaCountdownPill({
 
   if (isOverdue) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FF8559]/20 text-[#1E293B] border border-[#FF8559]">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#F68E61]/20 text-[#1E293B] border border-[#F68E61]">
         <AlertTriangle className="w-3 h-3 text-rose-600" />
         <span>SLA Overdue</span>
       </span>
@@ -44,7 +44,7 @@ export default function SlaCountdownPill({
   }
 
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#0F766E]/10 text-[#0F766E] border border-[#0F766E]/30">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#0F766E]/10 text-[#0F766E] border border-[#0F766E]/30">
       <Clock className="w-3 h-3" />
       <span>{Number.isFinite(parsedMs) ? `${remaining}m left` : '30m SLA'}</span>
     </span>

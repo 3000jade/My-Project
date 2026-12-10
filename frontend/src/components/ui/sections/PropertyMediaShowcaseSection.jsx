@@ -34,11 +34,11 @@ export default function PropertyMediaShowcaseSection({
           <Card className="bg-white border-[#E2E8F0] rounded-xl shadow-xs">
             <CardHeader className="p-6 pb-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                <span className="w-4 h-0.5 bg-[#FF8559] rounded-full shrink-0" aria-hidden="true" />
+                <span className="w-4 h-0.5 bg-[#F68E61] rounded-full shrink-0" aria-hidden="true" />
                 <span>Gallery &amp; Video Tours</span>
               </div>
               <CardTitle className="text-xl font-bold text-[#1E293B] tracking-tight">
-                Room Gallery &amp; Videos<span className="text-[#FF8559]">.</span>
+                Room Gallery &amp; Videos<span className="text-[#F68E61]">.</span>
               </CardTitle>
               <CardDescription>
                 Photos, room notes, and walkthrough videos organized by area.
@@ -132,11 +132,11 @@ export default function PropertyMediaShowcaseSection({
           <Card className="bg-white border-[#E2E8F0] rounded-xl shadow-xs">
             <CardHeader className="p-6 pb-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                <span className="w-4 h-0.5 bg-[#FF8559] rounded-full shrink-0" aria-hidden="true" />
+                <span className="w-4 h-0.5 bg-[#F68E61] rounded-full shrink-0" aria-hidden="true" />
                 <span>Layout</span>
               </div>
               <CardTitle className="text-xl font-bold text-[#1E293B] tracking-tight">
-                Floor Plan<span className="text-[#FF8559]">.</span>
+                Floor Plan<span className="text-[#F68E61]">.</span>
               </CardTitle>
               <CardDescription>Unit layouts or lot cut plans.</CardDescription>
             </CardHeader>

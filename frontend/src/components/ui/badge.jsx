@@ -9,7 +9,8 @@ export const badgeVariants = cva(
       variant: {
         default: "bg-teal-50 text-primary border border-teal-200 dark:bg-teal-950/60 dark:border-teal-800",
         primary: "bg-primary text-on-primary",
-        coral: "bg-rose-50 text-accent border border-rose-200 font-bold dark:bg-rose-950/50 dark:border-rose-900",
+        terracotta: "bg-[#FDF2EE] text-accent border border-[#F68E61]/25 font-semibold dark:bg-[#7C2D12]/40 dark:border-[#F68E61]/40",
+        coral: "bg-[#FDF2EE] text-accent border border-[#F68E61]/25 font-semibold dark:bg-[#7C2D12]/40 dark:border-[#F68E61]/40",
         secondary: "bg-surface-variant text-on-surface border border-outline",
         outline: "text-on-surface border border-outline bg-surface",
         success: "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",

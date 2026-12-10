@@ -22,13 +22,13 @@ export default function InternalNotesRail({
         <h3 className="text-xs font-bold uppercase tracking-wider text-[#64748B] font-sans">
           Internal Staff Notes
         </h3>
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold uppercase tracking-wider">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold uppercase tracking-wider">
           <Lock className="w-3 h-3" />
           <span>Private</span>
         </span>
       </div>
 
-      <p className="text-[11px] text-amber-900 bg-amber-50/70 border border-amber-200/80 rounded-lg px-2.5 py-1.5 font-sans">
+      <p className="text-xs text-amber-900 bg-amber-50/70 border border-amber-200/80 rounded-lg px-2.5 py-1.5 font-sans">
         Private — Never visible to clients or the AI Concierge.
       </p>
 
@@ -39,7 +39,7 @@ export default function InternalNotesRail({
               key={n.id || i}
               className="p-2.5 bg-amber-50/60 rounded border border-amber-200/60 text-xs space-y-1"
             >
-              <div className="flex justify-between items-center text-[10px] font-mono text-amber-800">
+              <div className="flex justify-between items-center text-xs font-mono text-amber-800">
                 <strong>{n.authorName || n.author_name || 'Staff'}</strong>
                 <span>{n.timestamp ? String(n.timestamp).substring(0, 10) : 'Recent'}</span>
               </div>

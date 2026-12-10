@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import useEmblaCarousel from 'embla-carousel-react';
 import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import PropertyCard from '../cards/PropertyCard';
+import { PageContainer } from '@/components/ui/layout/LayoutPrimitives';
 import cmsService from '@/services/cmsService';
 import propertyService from '@/services/propertyService';
 import {
@@ -239,6 +240,7 @@ export default function ArchitecturalGallerySection() {
   const [isPaused, setIsPaused] = useState(false);
   const [sectionData, setSectionData] = useState(DEFAULT_GALLERY_SECTION);
   const [displayItems, setDisplayItems] = useState(GALLERY_ITEMS);
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     let mounted = true;
@@ -321,29 +323,27 @@ export default function ArchitecturalGallerySection() {
 
   // 20-second automatic timer triggering next images coming from the right
   useEffect(() => {
-    if (!emblaApi || isPaused) return;
+    if (!emblaApi || isPaused || shouldReduceMotion) return;
     const timer = setInterval(() => {
       emblaApi.scrollNext();
     }, 20000);
 
     return () => clearInterval(timer);
-  }, [emblaApi, isPaused]);
-
-  const totalSnapCount = scrollSnaps.length || 3;
+  }, [emblaApi, isPaused, shouldReduceMotion]);
 
   return (
-    <section 
-      id="gallery-exhibition" 
-      className="w-full bg-white pt-8 md:pt-12 pb-16 md:pb-24 border-b border-outline relative z-20 text-on-surface transition-colors duration-500"
+    <section
+      id="gallery-exhibition"
+      className="w-full bg-surface py-12 md:py-16 lg:py-24 border-b border-outline relative z-20 text-on-surface transition-colors duration-500"
     >
-      <div className="w-full max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16 font-sans">
-        
+      <PageContainer variant="public" className="font-sans">
+
         {/* Section Masthead */}
         <div className="mb-8 md:mb-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
           <div className="space-y-2">
             <div className="flex items-center gap-3">
-              <span className="w-6 h-[2px] bg-primary" />
-              <span className="text-xs font-bold tracking-[0.25em] text-primary uppercase font-sans">
+              <span className="w-6 h-0.5 bg-primary" />
+              <span className="text-xs font-bold tracking-widest text-primary uppercase font-sans">
                 {sectionData.subtitle || 'Gallery'}
               </span>
             </div>
@@ -357,49 +357,68 @@ export default function ArchitecturalGallerySection() {
             )}
           </div>
 
-          {/* Micro Telemetry Counter on Masthead */}
-          <div className="flex items-center gap-3 self-start sm:self-auto">
-            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-on-surface-variant">
-              {visibleRange.first === visibleRange.last 
+          {/* Micro Telemetry Counter & Mobile/Tablet Controls */}
+          <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
+            <span className="text-xs font-sans tabular-nums font-semibold uppercase tracking-wider text-on-surface-variant">
+              {visibleRange.first === visibleRange.last
                 ? String(visibleRange.first).padStart(2, '0')
                 : `${String(visibleRange.first).padStart(2, '0')} - ${String(visibleRange.last).padStart(2, '0')}`} / {String(displayItems.length).padStart(2, '0')} PROPERTIES
             </span>
+
+            <div className="flex xl:hidden items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={scrollPrev}
+                aria-label="Previous properties"
+                className="min-h-11 min-w-11 rounded-full bg-surface border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-colors duration-200 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+              >
+                <IconChevronLeft size={20} stroke={2.5} />
+              </button>
+              <button
+                type="button"
+                onClick={scrollNext}
+                aria-label="Next properties"
+                className="min-h-11 min-w-11 rounded-full bg-surface border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-colors duration-200 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+              >
+                <IconChevronRight size={20} stroke={2.5} />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* 3x1 CAROUSEL STAGE (FLANKED BY LEFT & RIGHT BUTTONS) */}
-        <div 
+        {/* 3x1 CAROUSEL STAGE (FLANKED BY LEFT & RIGHT BUTTONS ON WIDE DESKTOP) */}
+        <div
           className="relative w-full"
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
         >
-          {/* Left Navigation Arrow Button */}
+          {/* Left Navigation Arrow Button (Desktop) */}
           <button
             type="button"
             onClick={scrollPrev}
             aria-label="Previous properties"
-            className="absolute -left-4 sm:-left-8 lg:-left-12 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-surface/95 backdrop-blur-md border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+            className="hidden xl:flex absolute -left-5 top-1/2 -translate-y-1/2 z-30 min-h-11 min-w-11 size-12 rounded-full bg-surface/95 backdrop-blur-md border border-outline shadow-xs text-primary hover:bg-primary hover:text-white items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             <IconChevronLeft size={22} stroke={2.5} className="group-hover:-translate-x-0.5 transition-transform duration-200" />
           </button>
 
-          {/* Right Navigation Arrow Button */}
+          {/* Right Navigation Arrow Button (Desktop) */}
           <button
             type="button"
             onClick={scrollNext}
             aria-label="Next properties"
-            className="absolute -right-4 sm:-right-8 lg:-right-12 top-1/2 -translate-y-1/2 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-surface/95 backdrop-blur-md border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+            className="hidden xl:flex absolute -right-5 top-1/2 -translate-y-1/2 z-30 min-h-11 min-w-11 size-12 rounded-full bg-surface/95 backdrop-blur-md border border-outline shadow-xs text-primary hover:bg-primary hover:text-white items-center justify-center transition-all duration-200 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             <IconChevronRight size={22} stroke={2.5} className="group-hover:translate-x-0.5 transition-transform duration-200" />
           </button>
 
           {/* True Sliding Carousel Viewport */}
           <div className="overflow-hidden py-3 px-1 cursor-grab active:cursor-grabbing" ref={emblaRef}>
-            <div className="flex -ml-6 sm:-ml-7 lg:-ml-8 touch-pan-y">
+            <div className="flex -ml-4 md:-ml-6 touch-pan-y">
               {displayItems.map((item) => (
                 <div
                   key={item.id}
-                  className="pl-4 sm:pl-6 lg:pl-8 min-w-0 flex-[0_0_90%] md:flex-[0_0_50%] lg:flex-[0_0_33.333333%] shrink-0"
+                  className="pl-4 md:pl-6 min-w-0 basis-11/12 sm:basis-1/2 lg:basis-1/3 shrink-0"
                 >
                   <PropertyCard property={toPropertyCardProps(item)} />
                 </div>
@@ -409,34 +428,37 @@ export default function ArchitecturalGallerySection() {
         </div>
 
         {/* PAGINATION DOTS */}
-        <div className="mt-8 sm:mt-10 flex flex-col items-center gap-3">
-          <div className="flex items-center gap-3">
+        <div className="mt-6 md:mt-8 flex flex-col items-center gap-2">
+          <div className="flex items-center gap-1">
             {(scrollSnaps.length ? scrollSnaps : [0, 1, 2]).map((_, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => scrollTo(i)}
                 aria-label={`Go to property group ${i + 1}`}
-                className={`relative h-2 rounded-full transition-all duration-300 cursor-pointer focus-visible:outline-none ${
-                  selectedIndex === i
-                    ? 'w-8 bg-primary'
-                    : 'w-2 bg-outline hover:bg-outline-variant'
-                }`}
+                className="min-h-11 min-w-11 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
               >
-                {selectedIndex === i && (
-                  <motion.div
-                    layoutId="activeFeatureDot"
-                    className="absolute inset-0 bg-primary rounded-full"
-                    transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-                  />
-                )}
+                <span
+                  className={`relative block h-2 rounded-full transition-all duration-300 ${
+                    selectedIndex === i
+                      ? 'w-8 bg-primary'
+                      : 'w-2 bg-outline hover:bg-outline-variant'
+                  }`}
+                >
+                  {selectedIndex === i && !shouldReduceMotion && (
+                    <motion.span
+                      layoutId="activeFeatureDot"
+                      className="absolute inset-0 bg-primary rounded-full"
+                      transition={{ type: 'spring', stiffness: 350, damping: 28 }}
+                    />
+                  )}
+                </span>
               </button>
             ))}
           </div>
-
         </div>
 
-      </div>
+      </PageContainer>
     </section>
   );
 }

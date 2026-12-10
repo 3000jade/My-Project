@@ -23,7 +23,7 @@ const BENCHMARK_METRICS = [
     label: 'SECURED TRANSACTIONS',
     description: 'Three decades of honest, fully secured transactions with zero unresolved disputes or surprises.',
     icon: 'gpp_good',
-    accent: '#E76F51'
+    accent: '#F68E61'
   },
   {
     id: 'licensure',
@@ -104,7 +104,7 @@ export default function InstitutionalAuthoritySection() {
 
               <div>
                 <div className="flex items-center justify-between gap-2 mb-4">
-                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#0D4446]">
+                  <span className="text-xs sm:text-xs font-bold uppercase tracking-[0.2em] text-[#0D4446]">
                     {metric.label}
                   </span>
                   {/* Naked icon with no container box */}
@@ -134,7 +134,7 @@ export default function InstitutionalAuthoritySection() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 mb-6 border-b border-[#E5E7EB]">
             <div className="flex items-center gap-3">
               {/* Naked shield icon with no container */}
-              <span className="material-symbols-outlined text-[24px] text-[#0D4446] select-none">
+              <span className="material-symbols-outlined text-2xl text-[#0D4446] select-none">
                 verified_user
               </span>
               <span className="font-bold text-xs uppercase tracking-[0.2em] text-[#141717]">
@@ -143,7 +143,7 @@ export default function InstitutionalAuthoritySection() {
             </div>
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[11px] font-medium text-[#5C6768]">
+              <span className="text-xs font-medium text-[#5C6768]">
                 Legally Protected Under Philippine Real Estate Laws
               </span>
             </div>
@@ -156,7 +156,7 @@ export default function InstitutionalAuthoritySection() {
                 className="rounded-[5px] p-4 bg-[#F9FAFB] border border-[#D1D5DB] hover:border-[#141717] hover:bg-white hover:shadow-sm transition-all duration-300 group/badge flex items-start gap-3"
               >
                 {/* NAKED ICON WITH NO CONTAINER BOX */}
-                <span className="material-symbols-outlined text-[24px] text-[#0D4446] group-hover/badge:scale-110 transition-transform duration-300 shrink-0 mt-0.5 select-none">
+                <span className="material-symbols-outlined text-2xl text-[#0D4446] group-hover/badge:scale-110 transition-transform duration-300 shrink-0 mt-0.5 select-none">
                   {badge.icon}
                 </span>
 
@@ -164,10 +164,10 @@ export default function InstitutionalAuthoritySection() {
                   <div className="font-bold text-xs sm:text-sm text-[#141717] tracking-tight truncate">
                     {badge.name}
                   </div>
-                  <div className="text-[11px] text-[#5C6768] leading-snug mt-0.5 truncate">
+                  <div className="text-xs text-[#5C6768] leading-snug mt-0.5 truncate">
                     {badge.subtext}
                   </div>
-                  <div className="text-[10px] font-mono font-semibold text-[#0D4446] mt-1.5 tracking-wider">
+                  <div className="text-xs font-mono font-semibold text-[#0D4446] mt-1.5 tracking-wider">
                     {badge.badge}
                   </div>
                 </div>

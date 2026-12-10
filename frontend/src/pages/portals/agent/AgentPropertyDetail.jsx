@@ -246,14 +246,14 @@ export default function AgentPropertyDetail() {
                 <h4 className="text-xs font-bold text-[#1E293B]">
                   Proposed Modifications Awaiting Broker Review
                 </h4>
-                <p className="text-[11px] text-[#64748B]">
+                <p className="text-xs text-[#64748B]">
                   Submitted on {new Date(pendingProposal.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' })}. Live public listing remains unchanged until approved.
                 </p>
               </div>
             </div>
             <button
               onClick={handleCancelProposal}
-              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/50 text-[11px] font-semibold text-amber-800 transition-colors shadow-2xs"
+              className="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/50 text-xs font-semibold text-amber-800 transition-colors shadow-2xs"
             >
               Cancel Proposal
             </button>
@@ -291,7 +291,7 @@ export default function AgentPropertyDetail() {
               className={`h-10 px-4 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all text-white shadow-xs ${
                 pendingProposal 
                   ? 'bg-amber-600 hover:bg-amber-700' 
-                  : 'bg-[#FF8559] hover:bg-[#fa5252]'
+                  : 'bg-[#F68E61] hover:bg-[#fa5252]'
               }`}
             >
               <Edit3 className="w-4 h-4" />
@@ -311,7 +311,7 @@ export default function AgentPropertyDetail() {
           />
           <div className="absolute top-4 left-4 flex gap-2">
             <StatusBadge status={property.status} />
-            <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase backdrop-blur-xs text-white ${
+            <span className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase backdrop-blur-xs text-white ${
               property.is_published ? 'bg-[#0F766E]/90' : 'bg-slate-800/90'
             }`}>
               {property.is_published ? 'Published' : 'Private Draft'}
@@ -353,22 +353,22 @@ export default function AgentPropertyDetail() {
               <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
                 <Bed className="w-5 h-5 text-[#0F766E] mx-auto" />
                 <p className="text-base font-bold font-mono text-[#1E293B] mt-1">{property.bedrooms ?? property.specs?.beds ?? 0}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[#64748B]">Bedrooms</p>
+                <p className="text-xs uppercase tracking-wider text-[#64748B]">Bedrooms</p>
               </div>
               <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
                 <Bath className="w-5 h-5 text-[#0F766E] mx-auto" />
                 <p className="text-base font-bold font-mono text-[#1E293B] mt-1">{property.bathrooms ?? property.specs?.baths ?? 0}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[#64748B]">Bathrooms</p>
+                <p className="text-xs uppercase tracking-wider text-[#64748B]">Bathrooms</p>
               </div>
               <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
                 <Maximize2 className="w-5 h-5 text-[#0F766E] mx-auto" />
                 <p className="text-base font-bold font-mono text-[#1E293B] mt-1">{property.floor_area || property.sqm || (property.specs?.livingArea ? `${property.specs.livingArea} sqm` : '—')}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[#64748B]">Floor Area</p>
+                <p className="text-xs uppercase tracking-wider text-[#64748B]">Floor Area</p>
               </div>
               <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
                 <Car className="w-5 h-5 text-[#0F766E] mx-auto" />
                 <p className="text-base font-bold font-mono text-[#1E293B] mt-1">{property.parking ?? property.specs?.parkingTotal ?? 2}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[#64748B]">Parking Slots</p>
+                <p className="text-xs uppercase tracking-wider text-[#64748B]">Parking Slots</p>
               </div>
             </div>
           </div>
@@ -455,7 +455,7 @@ export default function AgentPropertyDetail() {
               <div>
                 <p className="font-semibold text-sm text-[#1E293B]">{property.agent_name || user?.name || "Licensed Agent"}</p>
                 <p className="text-xs text-[#64748B]">Assigned Exclusive Agent</p>
-                <span className="text-[10px] font-mono text-[#0F766E] font-semibold">PRC-REB Licensed</span>
+                <span className="text-xs font-mono text-[#0F766E] font-semibold">PRC-REB Licensed</span>
               </div>
             </div>
           </div>
@@ -470,14 +470,14 @@ export default function AgentPropertyDetail() {
                 className="w-full py-2.5 px-3.5 bg-[#F8FAFC] hover:bg-[#0F766E] hover:text-white rounded-lg text-xs font-semibold flex items-center justify-between transition-colors text-slate-700 border border-[#E2E8F0]"
               >
                 <span>Schedule Showing</span>
-                <span className="material-symbols-outlined text-[16px]">calendar_add_on</span>
+                <span className="material-symbols-outlined text-base">calendar_add_on</span>
               </Link>
               <Link
                 to="/agent/inquiries"
                 className="w-full py-2.5 px-3.5 bg-[#F8FAFC] hover:bg-[#0F766E] hover:text-white rounded-lg text-xs font-semibold flex items-center justify-between transition-colors text-slate-700 border border-[#E2E8F0]"
               >
                 <span>Client Inquiries</span>
-                <span className="material-symbols-outlined text-[16px]">forum</span>
+                <span className="material-symbols-outlined text-base">forum</span>
               </Link>
             </div>
           </div>
@@ -503,7 +503,7 @@ export default function AgentPropertyDetail() {
           <div className="space-y-4">
             <div>
               <label className="text-xs font-semibold uppercase tracking-wider text-[#1E293B] block mb-1">
-                Developer Name <span className="text-[#FF8559]">*</span>
+                Developer Name <span className="text-[#F68E61]">*</span>
               </label>
               <input
                 required
@@ -517,7 +517,7 @@ export default function AgentPropertyDetail() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="form-price" className="text-xs font-semibold uppercase tracking-wider text-[#1E293B] block mb-1">
-                  Proposed Price (PHP) <span className="text-[#FF8559]">*</span>
+                  Proposed Price (PHP) <span className="text-[#F68E61]">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-3 text-sm font-bold text-[#0F766E]">₱</span>
@@ -605,7 +605,7 @@ export default function AgentPropertyDetail() {
 
             <div className="pt-2 border-t border-[#E2E8F0]">
               <label className="text-xs font-semibold uppercase tracking-wider text-[#1E293B] block mb-1">
-                Justification for Broker Review <span className="text-[#FF8559]">*</span>
+                Justification for Broker Review <span className="text-[#F68E61]">*</span>
               </label>
               <textarea
                 required
@@ -615,7 +615,7 @@ export default function AgentPropertyDetail() {
                 onChange={e => setAgentNotes(e.target.value)}
                 className="w-full p-3 border border-[#CBD5E1] rounded-lg text-sm text-[#1E293B] outline-none focus:border-[#0F766E] focus:ring-1 focus:ring-[#0F766E]"
               />
-              <p className="text-[11px] text-[#64748B] mt-1">
+              <p className="text-xs text-[#64748B] mt-1">
                 Required for broker validation and recorded in the audit trail.
               </p>
             </div>
@@ -632,7 +632,7 @@ export default function AgentPropertyDetail() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="h-10 px-5 bg-[#FF8559] hover:bg-[#fa5252] disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+              className="h-10 px-5 bg-[#F68E61] hover:bg-[#fa5252] disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{isSubmitting ? 'Submitting...' : 'Submit Proposal for Review'}</span>

@@ -890,7 +890,7 @@ export default function GooglePropertyMap({
             <div className="bg-white rounded-2xl border border-[#E2E8F0] shadow-xl overflow-hidden p-3.5 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <span className="text-[11px] font-mono text-[#0F766E] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded font-semibold">
+                  <span className="text-xs font-mono text-[#0F766E] bg-teal-50 border border-teal-200 px-2 py-0.5 rounded font-semibold">
                     {formatPriceBadge(activeProperty.price_raw || activeProperty.price || 0, activeProperty.currency)}
                   </span>
                   <h4 className="text-sm font-bold text-[#1E293B] mt-1 line-clamp-1">
@@ -920,7 +920,7 @@ export default function GooglePropertyMap({
                 <button
                   type="button"
                   onClick={() => navigate(`/properties/${activeProperty.id}`)}
-                  className="flex-1 h-9 px-4 bg-[#FF8559] hover:bg-[#FF5252] text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1 cursor-pointer"
+                  className="flex-1 h-9 px-4 bg-[#F68E61] hover:bg-[#FF5252] text-white text-xs font-bold rounded-lg transition-colors shadow-xs flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <span>View Residence</span>
                   <span>→</span>
@@ -954,7 +954,7 @@ export default function GooglePropertyMap({
             onClick={() => setActiveLayer('vector')}
             aria-label="Street"
             title="Street View / Roadmap"
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${activeLayer === 'vector'
+            className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${activeLayer === 'vector'
               ? 'bg-[#0F766E] text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
@@ -966,7 +966,7 @@ export default function GooglePropertyMap({
             onClick={() => setActiveLayer('satellite')}
             aria-label="Satellite"
             title="Satellite Imagery"
-            className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${activeLayer === 'satellite'
+            className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${activeLayer === 'satellite'
               ? 'bg-[#0F766E] text-white shadow-xs'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
@@ -981,7 +981,7 @@ export default function GooglePropertyMap({
             type="button"
             onClick={handleFitAll}
             title="Fit All Property Listings into View"
-            className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:text-[#0F766E] hover:bg-teal-50/70 rounded-full transition-colors cursor-pointer uppercase tracking-wider shrink-0"
+            className="flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-slate-700 hover:text-[#0F766E] hover:bg-teal-50/70 rounded-full transition-colors cursor-pointer uppercase tracking-wider shrink-0"
           >
             <span className="material-symbols-outlined text-[13px]">crop_free</span>
             <span>Fit All</span>
@@ -998,7 +998,7 @@ export default function GooglePropertyMap({
           <div className="bg-white/95 backdrop-blur-md rounded-xl border border-[#E2E8F0] shadow-xl overflow-hidden p-3 space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <span className="inline-block text-[11px] font-mono text-[#0F766E] bg-[#CCFBF1]/70 border border-teal-200 px-2 py-0.5 rounded-sm font-semibold tabular-nums">
+                <span className="inline-block text-xs font-mono text-[#0F766E] bg-[#CCFBF1]/70 border border-teal-200 px-2 py-0.5 rounded-sm font-semibold tabular-nums">
                   {formatPriceBadge(selectedProperty.price_raw || selectedProperty.price || 0, selectedProperty.currency)}
                 </span>
                 <h4 className="text-sm font-semibold text-[#1E293B] mt-1 line-clamp-1">
@@ -1043,7 +1043,7 @@ export default function GooglePropertyMap({
               <button
                 type="button"
                 onClick={() => navigate(`/properties/${selectedProperty.id}`)}
-                className="flex-1 h-9 px-3 bg-[#FF8559] hover:bg-[#F07144] text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                className="flex-1 h-9 px-3 bg-[#F68E61] hover:bg-[#E5794A] text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
               >
                 <span>View Residence</span>
                 <span>→</span>

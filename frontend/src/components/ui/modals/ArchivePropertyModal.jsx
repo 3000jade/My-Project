@@ -68,7 +68,7 @@ export default function ArchivePropertyModal({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-mono font-semibold text-[#0F766E] block truncate">
+              <span className="text-xs font-mono font-semibold text-[#0F766E] block truncate">
                 {property.listingKey || property.id || 'HSR-LISTING'}
               </span>
               <h4 className="text-xs font-bold text-[#1E293B] truncate">{title}</h4>
@@ -83,7 +83,7 @@ export default function ArchivePropertyModal({
             <ShieldCheck className="w-4 h-4 text-[#0F766E]" />
             <span>Preserved with 1-Click Reactivation</span>
           </div>
-          <ul className="space-y-1 text-[11px] text-[#134E4A] pl-5 list-disc">
+          <ul className="space-y-1 text-xs text-[#134E4A] pl-5 list-disc">
             <li>Unpublished from public buyer discovery immediately</li>
             <li>All client inquiries, tour bookings, and agent history remain intact</li>
             <li>Can be restored to <strong>Active</strong> status anytime with one click</li>

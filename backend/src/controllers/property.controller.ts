@@ -69,7 +69,7 @@ export class PropertyController {
 
       const result = await PropertyService.findProperties(
         {
-          brokerId: !isPublicView && !scope.isAdmin ? (scope.brokerId || undefined) : undefined,
+          brokerId: !isPublicView && !scope.isAdmin && !scope.isAgent ? (scope.brokerId || undefined) : undefined,
           city: city as string,
           district: district as string,
           propertyType: propertyType as string,

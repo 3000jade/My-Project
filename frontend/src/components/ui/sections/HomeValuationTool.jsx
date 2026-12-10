@@ -64,14 +64,14 @@ export default function HomeValuationTool() {
               transition={{ duration: 0.3 }}
             >
               <div className="mb-8">
-                <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-[10px] font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Step 1 of 2</span>
+                <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-xs font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Step 1 of 2</span>
                 <h3 className="text-3xl font-display font-extrabold text-[#174849] tracking-tight mb-2">Property Details</h3>
                 <p className="text-gray-500 font-sans">Enter the specifications of your property to generate an algorithmic baseline valuation.</p>
               </div>
 
               <form onSubmit={handleCalculate} className="space-y-6">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Property Address</label>
+                  <label className="block text-xs font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Property Address</label>
                   <input 
                     required
                     value={address}
@@ -84,7 +84,7 @@ export default function HomeValuationTool() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Property Type</label>
+                    <label className="block text-xs font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Property Type</label>
                     <div className="relative">
                       <select 
                         required
@@ -103,7 +103,7 @@ export default function HomeValuationTool() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Floor Area (sqm)</label>
+                    <label className="block text-xs font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Floor Area (sqm)</label>
                     <input 
                       required
                       value={floorArea}
@@ -115,7 +115,7 @@ export default function HomeValuationTool() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Bedrooms</label>
+                    <label className="block text-xs font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Bedrooms</label>
                     <div className="relative">
                       <select 
                         required
@@ -135,7 +135,7 @@ export default function HomeValuationTool() {
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Condition</label>
+                    <label className="block text-xs font-bold uppercase tracking-widest text-[#174849] mb-2 font-sans">Condition</label>
                     <div className="relative">
                       <select 
                         required
@@ -158,17 +158,17 @@ export default function HomeValuationTool() {
                   <Button 
                     type="submit" 
                     disabled={isCalculating}
-                    className={`w-full h-[54px] bg-[#266F71] hover:bg-[#174849] text-white rounded-xl font-sans font-bold tracking-widest uppercase text-[12px] flex items-center justify-center gap-2 ${isCalculating ? 'opacity-80 cursor-not-allowed' : ''}`}
+                    className={`w-full h-[54px] bg-[#266F71] hover:bg-[#174849] text-white rounded-xl font-sans font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 ${isCalculating ? 'opacity-80 cursor-not-allowed' : ''}`}
                   >
                     {isCalculating ? (
                       <>
-                        <span className="material-symbols-outlined animate-spin text-[18px]">autorenew</span>
+                        <span className="material-symbols-outlined animate-spin text-lg">autorenew</span>
                         Analyzing MLS Data...
                       </>
                     ) : (
                       <>
                         Generate Instant Valuation
-                        <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                        <span className="material-symbols-outlined text-lg">arrow_forward</span>
                       </>
                     )}
                   </Button>
@@ -185,7 +185,7 @@ export default function HomeValuationTool() {
             >
               <div className="mb-8 flex items-center justify-between">
                 <div>
-                  <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-[10px] font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Step 2 of 2</span>
+                  <span className="inline-block px-3 py-1 bg-[#174849]/10 text-[#174849] rounded-full text-xs font-bold font-sans uppercase tracking-[0.2em] mb-4 border border-[#174849]/20">Step 2 of 2</span>
                   <h3 className="text-3xl font-display font-extrabold text-[#174849] tracking-tight mb-2">Estimated Value</h3>
                   <p className="text-gray-500 font-sans max-w-sm text-sm">Based on {valuationResult.comparables} comparable recent sales in your immediate vicinity.</p>
                 </div>
@@ -199,21 +199,21 @@ export default function HomeValuationTool() {
                 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-center relative z-10">
                   <div className="md:border-r border-white/10 flex flex-col justify-center">
-                    <span className="text-[10px] text-white/60 font-bold uppercase tracking-widest mb-2">Low Estimate</span>
+                    <span className="text-xs text-white/60 font-bold uppercase tracking-widest mb-2">Low Estimate</span>
                     <span className="text-xl font-display font-bold">{valuationResult.low}</span>
                   </div>
                   <div className="md:border-r border-white/10 flex flex-col justify-center transform scale-110">
-                    <span className="text-[10px] text-[#FB8E5D] font-bold uppercase tracking-widest mb-2">Expected Value</span>
+                    <span className="text-xs text-[#FB8E5D] font-bold uppercase tracking-widest mb-2">Expected Value</span>
                     <span className="text-3xl font-display font-extrabold text-[#FB8E5D]">{valuationResult.expected}</span>
                   </div>
                   <div className="flex flex-col justify-center">
-                    <span className="text-[10px] text-white/60 font-bold uppercase tracking-widest mb-2">High Estimate</span>
+                    <span className="text-xs text-white/60 font-bold uppercase tracking-widest mb-2">High Estimate</span>
                     <span className="text-xl font-display font-bold">{valuationResult.high}</span>
                   </div>
                 </div>
 
                 <div className="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
-                  <span className="text-[11px] font-sans font-medium text-white/80">Algorithmic Confidence</span>
+                  <span className="text-xs font-sans font-medium text-white/80">Algorithmic Confidence</span>
                   <div className="flex items-center gap-3">
                     <div className="w-32 h-1.5 bg-black/30 rounded-full overflow-hidden">
                       <div className="h-full bg-[#FB8E5D] rounded-full" style={{ width: `${valuationResult.confidence}%` }}></div>
@@ -255,7 +255,7 @@ export default function HomeValuationTool() {
                   />
                   <Button 
                     type="submit" 
-                    className="w-full h-[54px] bg-[#174849] hover:bg-[#0f2c2d] text-white rounded-xl font-sans font-bold tracking-widest uppercase text-[12px] flex items-center justify-center gap-2 mt-2"
+                    className="w-full h-[54px] bg-[#174849] hover:bg-[#0f2c2d] text-white rounded-xl font-sans font-bold tracking-widest uppercase text-xs flex items-center justify-center gap-2 mt-2"
                   >
                     Send Full Report
                   </Button>

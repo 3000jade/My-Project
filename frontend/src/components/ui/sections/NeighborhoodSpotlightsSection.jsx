@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
+import { PageContainer } from '@/components/ui/layout/LayoutPrimitives';
 import cmsService from '@/services/cmsService';
 import {
   HOMEPAGE_CMS_SLUGS,
@@ -69,6 +71,7 @@ const NEIGHBORHOOD_STORIES = [
 export default function NeighborhoodSpotlightsSection() {
   const [sectionData, setSectionData] = useState(DEFAULT_NEIGHBORHOODS_SECTION);
   const [activeId, setActiveId] = useState(DEFAULT_NEIGHBORHOODS_SECTION.items[0]?.id || 'cavite');
+  const shouldReduceMotion = useReducedMotion();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -85,7 +88,7 @@ export default function NeighborhoodSpotlightsSection() {
         setSectionData({ ...merged, items: normalizedItems });
         setActiveId(normalizedItems[0]?.id || '');
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -98,23 +101,23 @@ export default function NeighborhoodSpotlightsSection() {
   return (
     <section
       id="neighborhood-spotlights-inner"
-      className="w-full min-h-screen flex items-center justify-center bg-[#F8FAFC] py-12 md:py-16 border-b border-[#E2E8F0] relative z-20 transition-colors duration-500 overflow-hidden font-sans text-[#1E293B]"
+      className="w-full bg-background py-12 md:py-16 lg:py-24 border-b border-outline relative z-20 transition-colors duration-500 overflow-hidden font-sans text-on-surface"
     >
-      <div className="relative z-10 w-full max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16">
+      <PageContainer variant="public" className="relative z-10">
 
         {/* Section Header */}
         <div className="mb-8 md:mb-10 max-w-3xl space-y-3">
           <div className="flex items-center gap-3">
-            <span className="w-6 h-[2px] bg-[#0F766E]" />
-            <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
+            <span className="w-6 h-0.5 bg-primary" />
+            <span className="text-xs font-bold tracking-widest text-primary uppercase">
               {sectionData.subtitle || 'Locations'}
             </span>
           </div>
-          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1E293B] tracking-tight leading-tight">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-on-surface tracking-tight leading-tight">
             {sectionData.title || 'Locations'}
           </h2>
           {sectionData.description && (
-            <p className="text-sm sm:text-base text-[#64748B] font-normal leading-relaxed pt-1">
+            <p className="text-sm sm:text-base text-on-surface-variant font-normal leading-relaxed pt-1">
               {sectionData.description}
             </p>
           )}
@@ -122,7 +125,7 @@ export default function NeighborhoodSpotlightsSection() {
 
         {/* ─── EXPANDING ACCORDION ─── */}
         <div className="w-full">
-          <div className="flex flex-col md:flex-row gap-3 md:gap-4 h-[500px] md:h-[560px] lg:h-[600px] w-full">
+          <div className="flex flex-col md:flex-row gap-3 md:gap-4 md:h-128 lg:h-144 w-full">
             <AnimatePresence mode="popLayout">
               {stories.map((hood) => {
                 const isActive = activeId === hood.id;
@@ -130,26 +133,19 @@ export default function NeighborhoodSpotlightsSection() {
                 return (
                   <motion.div
                     key={hood.id}
-                    layout
-                    initial={{ opacity: 0, scale: 0.95 }}
+                    layout={!shouldReduceMotion}
+                    initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-                    transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-                    onClick={() => {
-                      if (isActive) {
-                        navigate('/properties', { state: { search: hood.name } });
-                      } else {
-                        setActiveId(hood.id);
-                      }
-                    }}
+                    exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.98, transition: { duration: 0.2 } }}
+                    transition={{ duration: shouldReduceMotion ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }}
                     onMouseEnter={() => setActiveId(hood.id)}
-                    className={`group relative rounded-[5px] border border-[#D1D5DB] overflow-hidden cursor-pointer transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] select-none flex flex-col justify-between bg-white ${isActive
-                        ? 'flex-[3.5] lg:flex-[4] shadow-[0_20px_40px_rgba(0,0,0,0.08)] border-[#141717]'
-                        : 'flex-[1] shadow-[0_8px_30px_rgba(0,0,0,0.04)] hover:shadow-[0_16px_32px_rgba(0,0,0,0.08)] hover:border-[#141717]'
+                    className={`group relative rounded-xl border overflow-hidden transition-all duration-500 select-none flex flex-col justify-between bg-surface ${isActive
+                        ? 'min-h-64 sm:min-h-72 md:min-h-0 md:flex-4 shadow-md border-primary'
+                        : 'md:flex-1 shadow-xs border-outline hover:shadow-md hover:border-outline-variant'
                       }`}
                   >
                     {/* Location Photo Asset */}
-                    <div className="absolute inset-0 w-full h-full bg-white flex items-center justify-center">
+                    <div className="absolute inset-0 w-full h-full bg-surface flex items-center justify-center pointer-events-none">
                       {hood.image ? (
                         <img
                           src={hood.image}
@@ -158,85 +154,56 @@ export default function NeighborhoodSpotlightsSection() {
                         />
                       ) : (
                         isActive && (
-                          <span className="text-xs font-medium text-[#94A3B8] tracking-wide uppercase">
+                          <span className="text-xs font-medium text-on-surface-variant tracking-wide uppercase">
                             Image
                           </span>
                         )
                       )}
                     </div>
 
-                    {/* ACTIVE EXPANDED STATE — Title on Left, View Properties on Lower Right */}
-                    {isActive ? (
-                      <div className="relative z-10 w-full h-full p-6 sm:p-8 md:p-10 flex flex-col justify-end">
-                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 w-full">
-                          <div>
-                            <h3 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#1E293B] leading-tight font-sans">
-                              {hood.name}
-                            </h3>
-                          </div>
-
-                          {/* Lower Right: View Properties Button with 30° Angled Arrow */}
-                          <div className="shrink-0 mb-1">
-                            <div
-                              className="inline-flex items-center gap-2 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full bg-[#F8FAFC] text-[#0D4446] shadow-xs border border-[#E2E8F0] group-hover:bg-white group-hover:shadow-md transition-all duration-300 cursor-pointer"
-                              title="View properties"
-                            >
-                              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider font-sans whitespace-nowrap">
-                                View properties
-                              </span>
-                              <span
-                                className="inline-flex items-center justify-center transition-transform duration-300 group-hover:translate-x-1 group-hover:-translate-y-0.5"
-                                style={{ transform: 'rotate(-30deg)' }}
-                                aria-hidden="true"
-                              >
-                                <svg
-                                  width="16"
-                                  height="16"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                                  <polyline points="12 5 19 12 12 19"></polyline>
-                                </svg>
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      /* COLLAPSED INACTIVE STRIP — Vertical Title with 30° Angled Arrow at Lower Section */
-                      <div className="relative z-10 w-full h-full p-4 flex flex-col justify-end items-center gap-4">
-                        <div className="[writing-mode:vertical-rl] rotate-180 text-[#64748B] group-hover:text-[#1E293B] font-bold text-xs sm:text-sm uppercase tracking-[0.25em] whitespace-nowrap select-none transition-colors">
+                    {/* Primary Interactive Trigger (expands card on tap/click/keyboard) */}
+                    <button
+                      type="button"
+                      onClick={() => setActiveId(hood.id)}
+                      aria-expanded={isActive}
+                      aria-label={hood.name}
+                      className={`relative z-10 w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 ${isActive
+                          ? 'flex-1 p-6 sm:p-8 md:p-10 flex flex-col justify-end bg-gradient-to-t from-surface/95 via-surface/40 to-transparent'
+                          : 'h-full min-h-14 px-4 py-3 md:p-4 flex flex-row md:flex-col justify-between md:justify-end items-center gap-3 md:gap-4'
+                        }`}
+                    >
+                      {isActive ? (
+                        <h3 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-extrabold tracking-tight text-on-surface leading-tight font-sans pr-0 sm:pr-44">
                           {hood.name}
-                        </div>
-                        <div
-                          className="w-7 h-7 rounded-full bg-[#F1F5F9] border border-[#E2E8F0] flex items-center justify-center text-[#0D4446] group-hover:bg-[#0D4446] group-hover:text-white transition-all duration-300 shadow-xs mb-2"
-                          title={`View properties in ${hood.name}`}
-                        >
+                        </h3>
+                      ) : (
+                        <>
+                          <span className="text-on-surface-variant group-hover:text-on-surface font-bold text-xs sm:text-sm uppercase tracking-widest whitespace-nowrap transition-colors md:[writing-mode:vertical-rl] md:rotate-180">
+                            {hood.name}
+                          </span>
                           <span
-                            className="inline-flex items-center justify-center transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                            style={{ transform: 'rotate(-30deg)' }}
+                            className="size-8 shrink-0 rounded-full bg-surface-variant border border-outline flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-colors duration-200 shadow-xs"
                             aria-hidden="true"
                           >
-                            <svg
-                              width="13"
-                              height="13"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            >
-                              <line x1="5" y1="12" x2="19" y2="12"></line>
-                              <polyline points="12 5 19 12 12 19"></polyline>
-                            </svg>
+                            <ArrowUpRight className="size-4" />
                           </span>
-                        </div>
+                        </>
+                      )}
+                    </button>
+
+                    {/* Active CTA Button (sibling to avoid nested buttons) */}
+                    {isActive && (
+                      <div className="relative md:absolute md:bottom-8 md:right-8 z-20 px-6 pb-6 sm:px-8 sm:pb-8 md:p-0 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => navigate('/properties', { state: { search: hood.name } })}
+                          className="min-h-11 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-surface text-primary shadow-xs border border-outline hover:bg-primary hover:text-white hover:shadow-md transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+                        >
+                          <span className="text-xs font-bold uppercase tracking-wider font-sans whitespace-nowrap">
+                            View properties
+                          </span>
+                          <ArrowUpRight className="size-4" aria-hidden="true" />
+                        </button>
                       </div>
                     )}
                   </motion.div>
@@ -245,7 +212,7 @@ export default function NeighborhoodSpotlightsSection() {
             </AnimatePresence>
           </div>
         </div>
-      </div>
+      </PageContainer>
     </section>
   );
 }

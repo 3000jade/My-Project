@@ -204,14 +204,14 @@ export default function InquirySummaryModal({
                 <span className="text-xs font-bold uppercase tracking-widest text-orange-600">
                   Human Shelter Realty
                 </span>
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-black tracking-tight uppercase">
+                <h2 className="font-sans text-xl sm:text-2xl font-bold text-black tracking-tight uppercase">
                   Property Inquiry Form &amp; Acknowledgment Slip
                 </h2>
               </header>
 
               {/* A. System / Intake Tracking Metadata */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-sans text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secA}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
@@ -256,7 +256,7 @@ export default function InquirySummaryModal({
 
               {/* B. Client / Inquirer Details */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-sans text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secB}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
@@ -310,7 +310,7 @@ export default function InquirySummaryModal({
 
               {/* C. Specific Property & Transaction Details */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-sans text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secC}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 border border-black">
@@ -369,7 +369,7 @@ export default function InquirySummaryModal({
 
               {/* D. Compliance & Acknowledgment (Mandatory Under PH Law) */}
               <section className="flex flex-col">
-                <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                <h3 className="font-sans text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
                   {FORM_TEXT.secD}
                 </h3>
                 <div className="border border-black p-3 text-xs text-black leading-relaxed">
@@ -422,7 +422,7 @@ export default function InquirySummaryModal({
 
               {kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1) && (
                 <section data-testid="summary-stage3-kyc-section">
-                  <h3 className="font-serif text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
+                  <h3 className="font-sans text-xs font-bold uppercase tracking-wide text-white bg-primary border border-primary border-b-0 px-3 py-1.5">
                     E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)
                   </h3>
                   <div className="border border-black divide-y divide-black">

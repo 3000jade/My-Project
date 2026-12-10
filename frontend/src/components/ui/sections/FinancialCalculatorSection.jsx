@@ -38,7 +38,7 @@ export default function FinancialCalculatorSection() {
         
         {/* Header */}
         <div className="mb-12">
-          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
+          <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
             TRANSPARENT ECONOMICS
           </span>
           <h2 className="text-3xl md:text-4xl font-semibold text-[#0f1722] tracking-tight font-sans mt-1">
@@ -121,7 +121,7 @@ export default function FinancialCalculatorSection() {
 
           {/* Breakdown Summary Sidebar */}
           <div className="lg:col-span-5 bg-[#0f1722] text-white rounded-[4px] p-8 space-y-6 shadow-xl border border-white/10">
-            <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#e28468] font-sans">
+            <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#e28468] font-sans">
               ESTIMATED MONTHLY EXPENSE
             </span>
             <div className="text-4xl font-bold font-sans text-white">
@@ -152,7 +152,7 @@ export default function FinancialCalculatorSection() {
               onClick={() => alert("Connecting to Mortgage Advisor...")}
               className="w-full h-[54px] bg-[#e28468] hover:bg-[#c9684b] text-white font-sans font-semibold text-xs tracking-wider uppercase rounded-[4px] transition-colors flex items-center justify-center gap-2 shadow-lg"
             >
-              <span className="material-symbols-outlined text-[18px]">request_quote</span>
+              <span className="material-symbols-outlined text-lg">request_quote</span>
               Get Pre-Approved with Preferred Partner
             </button>
           </div>

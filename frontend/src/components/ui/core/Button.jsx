@@ -28,7 +28,7 @@ export default function Button({
   };
   
   const sizes = {
-    sm: "px-4 py-2 text-[11px] rounded-full",
+    sm: "px-4 py-2 text-xs rounded-full",
     md: "px-8 py-3 text-xs rounded-full",
     lg: "px-12 py-4 text-sm rounded-full",
     icon: "p-2 rounded-full",

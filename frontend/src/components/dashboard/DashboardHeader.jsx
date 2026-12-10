@@ -2,7 +2,6 @@ import React, { useState, useEffect, useContext, useCallback } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Bell,
-  Search,
   Menu,
   CheckCheck,
   Check,
@@ -12,7 +11,6 @@ import {
   LogOut,
   Home,
   LayoutDashboard,
-  X,
   ExternalLink,
   Mail,
   Calendar,
@@ -73,7 +71,6 @@ const ROUTE_META = [
   ['/broker/appointments', 'Appointments', Calendar],
   ['/broker/agents/invite', 'Invite Agent', Users],
   ['/broker/agents', 'Agents', Users],
-  ['/broker/audit', 'Audit Log', ShieldCheck],
   ['/broker/sales', 'Sales', Banknote],
   ['/broker/notifications', 'Notifications', Bell],
   ['/broker/profile', 'Profile', User],
@@ -92,6 +89,7 @@ const ROUTE_META = [
   ['/admin/cms', 'Website CMS', Globe],
   ['/admin/users', 'Users', Shield],
   ['/admin/data-management', 'Data Management', Database],
+  ['/admin/audit', 'Audit Trail', ShieldCheck],
   ['/sales-admin/dashboard', 'Overall Monitoring', LayoutDashboard],
   ['/sales-admin/transactions', 'Sales Transactions', ClipboardCheck],
   ['/sales-admin/notifications', 'Notifications', Bell],
@@ -134,7 +132,6 @@ export default function DashboardHeader({
   const [inboxItems, setInboxItems] = useState([]);
   const [inboxLoading, setInboxLoading] = useState(false);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
 
   const fetchInboxItems = useCallback(async () => {
     try {
@@ -330,38 +327,6 @@ export default function DashboardHeader({
             </h1>
           </div>
         )}
-
-        <span className="hidden sm:block h-6 w-px bg-[#E2E8F0] shrink-0" aria-hidden="true" />
-
-        {/* Global Search Console with Clear Button and Keyboard Shortcut */}
-        {!location.pathname.includes('/inquiries') && (
-          <div className="relative w-full max-w-md min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search properties, clients, or inquiries..."
-              aria-label="Search properties, clients, or inquiries"
-              className="w-full h-10 pl-10 pr-14 sm:pr-20 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-sm text-[#1E293B] placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/20 focus-visible:border-[#0F766E] transition-colors"
-            />
-            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="p-1 text-slate-400 hover:text-slate-600 rounded-md transition-colors"
-                  aria-label="Clear search"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-xs font-mono text-slate-400 bg-white border border-[#E2E8F0] rounded shadow-2xs">
-                ⌘K
-              </kbd>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Right: Inbox, Notifications & User Avatar Profile Dropdown */}
@@ -398,7 +363,7 @@ export default function DashboardHeader({
             {unreadCount > 0 && (
               <span
                 data-testid="notification-unread-badge"
-                className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#FF8559] text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums"
+                className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#F68E61] text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums"
               >
                 {badgeLabel}
               </span>
@@ -420,7 +385,7 @@ export default function DashboardHeader({
                   <button
                     type="button"
                     onClick={markAllRead}
-                    className="inline-flex items-center gap-1 text-[11px] text-[#0F766E] hover:underline font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs text-[#0F766E] hover:underline font-semibold cursor-pointer"
                   >
                     <CheckCheck className="size-3.5" />
                     <span>Mark all read</span>
@@ -492,17 +457,17 @@ export default function DashboardHeader({
                         </p>
                         {!n.is_read && (
                           <span
-                            className="size-2 rounded-full bg-[#FF8559] shrink-0 mt-1"
+                            className="size-2 rounded-full bg-[#F68E61] shrink-0 mt-1"
                             aria-label="Unread"
                           />
                         )}
                       </div>
                       {n.message && n.title && (
-                        <p className="text-[11px] text-[#64748B] line-clamp-1 mt-0.5">
+                        <p className="text-xs text-[#64748B] line-clamp-1 mt-0.5">
                           {n.message}
                         </p>
                       )}
-                      <span className="text-[10px] text-[#64748B] tabular-nums mt-1 block">
+                      <span className="text-xs text-[#64748B] tabular-nums mt-1 block">
                         {formatNotificationTime(n.created_at)}
                       </span>
                     </div>
@@ -530,13 +495,6 @@ export default function DashboardHeader({
                 >
                   <span>View all notifications</span>
                   <ExternalLink className="size-3.5" />
-                </Link>
-                <Link
-                  to="/broker/notifications?tab=audit"
-                  onClick={() => setShowNotifications(false)}
-                  className="text-xs font-semibold text-[#64748B] hover:text-[#0F766E] inline-flex items-center gap-1"
-                >
-                  <span>Audit Trail</span>
                 </Link>
               </div>
             )}

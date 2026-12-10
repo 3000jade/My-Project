@@ -29,13 +29,13 @@ export default function AuthLayout({
         <div className="relative z-10 w-full h-full p-12 lg:p-16 flex flex-col justify-between">
           <div>
             <Link to="/" className="inline-flex items-center gap-2 text-white">
-              <span className="font-serif text-2xl font-bold tracking-tight">Human Shelter</span>
+              <span className="font-sans text-2xl font-bold tracking-tight">Human Shelter</span>
               <span className="text-xs px-2 py-0.5 rounded bg-white/20 uppercase tracking-widest font-mono">Realty</span>
             </Link>
           </div>
 
           <div className="max-w-md space-y-4 text-white">
-            <h1 className="font-serif text-3xl lg:text-4xl font-normal leading-tight">
+            <h1 className="font-sans text-3xl lg:text-4xl font-normal leading-tight">
               {tagline}
             </h1>
             <p className="text-sm text-slate-200 font-normal leading-relaxed">
@@ -56,8 +56,8 @@ export default function AuthLayout({
           {/* Header Mobile Brand Link */}
           <div className="lg:hidden mb-2">
             <Link to="/" className="inline-flex items-center gap-2 text-[#0F766E]">
-              <span className="font-serif text-xl font-bold">Human Shelter</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#0F766E]/10 uppercase tracking-wider font-mono">Realty</span>
+              <span className="font-sans text-xl font-bold">Human Shelter</span>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-[#0F766E]/10 uppercase tracking-wider font-mono">Realty</span>
             </Link>
           </div>
 

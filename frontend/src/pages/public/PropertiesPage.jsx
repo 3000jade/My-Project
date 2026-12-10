@@ -583,11 +583,11 @@ export default function PropertiesPage() {
                           icon="expand_more"
                           disabled={isLoadingMore}
                           onClick={handleLoadMore}
-                          className="bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_10px_30px_rgba(15,118,110,0.2)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-[12px] px-8 cursor-pointer"
+                          className="bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_10px_30px_rgba(15,118,110,0.2)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-xs px-8 cursor-pointer"
                         >
                           {isLoadingMore ? 'Loading More...' : 'Load More Residences'}
                         </Button>
-                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 font-sans">
+                        <span className="text-xs font-bold uppercase tracking-widest text-gray-400 font-sans">
                           Showing {displayedProperties.length} of {Math.max(filteredProperties.length, totalAvailable)}
                         </span>
                       </div>
@@ -597,7 +597,7 @@ export default function PropertiesPage() {
                       <div className="flex justify-center mt-16 mb-16">
                         <div className="inline-flex items-center gap-3 px-6 py-2 bg-gray-50 rounded-full border border-gray-100">
                           <span className="material-symbols-outlined text-[#0F766E] text-sm">check_circle</span>
-                          <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500 font-sans">
+                          <span className="text-xs font-bold uppercase tracking-widest text-gray-500 font-sans">
                             All {filteredProperties.length} Residences Displayed
                           </span>
                         </div>
@@ -695,11 +695,11 @@ export default function PropertiesPage() {
                       icon="expand_more"
                       disabled={isLoadingMore}
                       onClick={handleLoadMore}
-                      className="bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_10px_30px_rgba(15,118,110,0.2)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-[12px] px-8 cursor-pointer"
+                      className="bg-[#0F766E] hover:bg-[#115E59] text-white shadow-[0_10px_30px_rgba(15,118,110,0.2)] hover:-translate-y-1 transition-all border-none font-bold tracking-widest text-xs px-8 cursor-pointer"
                     >
                       {isLoadingMore ? 'Loading More...' : 'Load More Residences'}
                     </Button>
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 font-sans">
+                    <span className="text-xs font-bold uppercase tracking-widest text-gray-400 font-sans">
                       Showing {displayedProperties.length} of {Math.max(filteredProperties.length, totalAvailable)}
                     </span>
                   </div>
@@ -709,7 +709,7 @@ export default function PropertiesPage() {
                   <div className="flex justify-center mt-16 mb-16">
                     <div className="inline-flex items-center gap-3 px-6 py-2 bg-gray-50 rounded-full border border-gray-100">
                       <span className="material-symbols-outlined text-[#0F766E] text-sm">check_circle</span>
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-gray-500 font-sans">
+                      <span className="text-xs font-bold uppercase tracking-widest text-gray-500 font-sans">
                         All {filteredProperties.length} Residences Displayed
                       </span>
                     </div>
@@ -734,9 +734,9 @@ export default function PropertiesPage() {
               <button
                 type="button"
                 onClick={() => setMobileTab((prev) => (prev === 'list' ? 'map' : 'list'))}
-                className="flex items-center gap-2 px-5 py-3 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-full font-bold text-xs uppercase tracking-wider shadow-xl active:scale-95 transition-all border border-[#FF8559]/40 backdrop-blur-md cursor-pointer"
+                className="flex items-center gap-2 px-5 py-3 bg-[#0F766E] hover:bg-[#115E59] text-white rounded-full font-bold text-xs uppercase tracking-wider shadow-xl active:scale-95 transition-all border border-[#F68E61]/40 backdrop-blur-md cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px]">
+                <span className="material-symbols-outlined text-lg">
                   {mobileTab === 'list' ? 'map' : 'format_list_bulleted'}
                 </span>
                 <span>{mobileTab === 'list' ? 'View Map' : 'View List'}</span>

@@ -14,7 +14,7 @@ Click any section or module below to expand or collapse its UI/UX requirements t
 | 0 | Global Platform UI/UX Standards (8 Categories) | 8 | 3 Verified (Browser E2E) · 1 Verified (Automated) · 4 Partial |
 | 1 | Module 1: Content Management Module | 4 | 3 Verified (Automated) · 1 Partial |
 | 2 | Module 2: Authentication, Sessions & Profiles | 4 | 3 Verified (Automated) · 1 Partial |
-| 3 | Module 3: Public Website & Property Discovery | 4 | 2 Verified (Browser E2E) · 2 Verified (Automated) |
+| 3 | Module 3: Public Website & Property Discovery | 4 | 3 Verified (Browser E2E) · 1 Verified (Automated) |
 | 4 | Module 4: Property Listings & Approval Workflow | 5 | 5 Verified (Automated) |
 | 5 | Module 5: Subdivision Inventory & Interactive Lot Maps | 4 | 1 Partial · 3 Not Implemented |
 | 6 | Module 6: Agent Management, Invitations & Credentials | 4 | 4 Verified (Automated) |
@@ -84,7 +84,7 @@ Click any section or module below to expand or collapse its UI/UX requirements t
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | `UX-3.1` | Layout & Responsiveness | Property Search & Filter Bar | On mobile (`< 768px`), secondary filters collapse cleanly into a bottom/side `Drawer` or `Sheet` so property cards remain unobstructed. | Inspect `/properties` at `375px` and `1280px` | Verified (Browser E2E) |
 | `UX-3.2` | Visual Design & Brand Consistency | Interactive Property Map | Keep map canvases isolated (`isolation: isolate; z-index: 0`) so pins and controls never overlap the sticky header, filter drawers, or pop-up modals. | Open filters & modals over `/properties` map view | Verified (Browser E2E) |
-| `UX-3.3` | Typography & Readability | Property Cards & Detail Page | Format all PHP prices, lot sizes, and floor areas with `tabular-nums`, show clean fallback placeholders when photos are missing, and keep gallery navigation smooth. | Inspect cards & `/properties/:id` with/without images | Verified (Automated) |
+| `UX-3.3` | Typography & Readability | Property Cards & Detail Page | Format all PHP prices, lot sizes, and floor areas with `tabular-nums`, show clean fallback placeholders when photos are missing, and keep gallery navigation smooth. | Inspect cards & `/properties/:id` with/without images | Verified (Browser E2E) |
 | `UX-3.4` | UX Copy & Clarity | Valuation & Loan Calculators | Auto-update monthly payment and valuation estimates live as inputs change, using plain-English labels and clearly noting that values are estimates. | Adjust inputs on calculators and verify live readout | Verified (Automated) |
 
 </details>

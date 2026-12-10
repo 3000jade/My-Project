@@ -19,7 +19,7 @@ export default function AuthGuard({
       <div className="min-h-screen flex items-center justify-center bg-[#FBFBF9]">
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 border-2 border-[#0D4446] border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-[12px] font-mono uppercase tracking-[0.12em] text-[#5C6768]">
+          <p className="text-xs font-mono uppercase tracking-[0.12em] text-[#5C6768]">
             Verifying Security Credentials...
           </p>
         </div>
@@ -71,18 +71,18 @@ export default function AuthGuard({
     return (
       <div className="min-h-[400px] flex items-center justify-center p-6 bg-[#FBFBF9]">
         <div className="max-w-md w-full bg-white rounded-xl border border-[#D8DFDF] p-8 text-center shadow-sm">
-          <div className="w-14 h-14 bg-[#E76F51]/10 text-[#E76F51] rounded-full flex items-center justify-center mx-auto mb-4">
+          <div className="w-14 h-14 bg-[#F68E61]/10 text-[#F68E61] rounded-full flex items-center justify-center mx-auto mb-4">
             <IconShieldLock size={32} />
           </div>
-          <h2 className="text-[24px] font-manrope font-bold text-[#141717] mb-2">
+          <h2 className="text-2xl font-manrope font-bold text-[#141717] mb-2">
             Access Restricted
           </h2>
-          <p className="text-[14px] text-[#5C6768] font-inter mb-6 leading-relaxed">
+          <p className="text-sm text-[#5C6768] font-inter mb-6 leading-relaxed">
             You do not hold sufficient authorization clearance or security claims to access this module.
           </p>
           <a
             href="/"
-            className="inline-flex items-center justify-center h-[46px] px-6 rounded-md bg-[#0D4446] text-white text-[14px] font-medium font-inter hover:bg-[#083335] transition-colors"
+            className="inline-flex items-center justify-center h-[46px] px-6 rounded-md bg-[#0D4446] text-white text-sm font-medium font-inter hover:bg-[#083335] transition-colors"
           >
             Return to Dashboard
           </a>

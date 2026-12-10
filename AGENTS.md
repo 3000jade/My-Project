@@ -31,8 +31,25 @@
 
 ## 5. Checks Before Finishing
 - Run `npm run lint` in `frontend/` and resolve any `design-guardrails/*` warnings on files you create or edit.
+- Run the **4-Step UI/UX Gap Check** (`.agents/skills/test-case-matrix/SKILL.md`) whenever building or testing functional components:
+  1. Every backend rule/error has a visible UI control on screen.
+  2. All 4 states are covered (**Loading**, **Empty / Zero items**, **Error**, **Success**).
+  3. Every applicable role journey has its required controls.
+  4. `FR-*` (`docs/FUNCTIONAL_REQUIREMENTS_MATRIX.md`) and `UX-*` (`docs/UI_UX_REQUIREMENTS_MATRIX.md`) rows match the actual screen.
+- **Run Live Browser Function Verification** (via the `browser` subagent or Playwright) for user-facing features: open the live screen in the browser, walk through each affected role's flow (fill inputs, submit forms, verify live UI updates/toasts), and confirm zero console or failed API errors.
 
 ## 6. Reference Guides (Read When Needed)
 - Design system: `@DESIGN.md`
 - UI component skill: `.agents/skills/shadcn/SKILL.md`
+- Functional requirements: `docs/FUNCTIONAL_REQUIREMENTS_MATRIX.md`
+- UI/UX requirements: `docs/UI_UX_REQUIREMENTS_MATRIX.md`
+
+## 7. Implementation Plan Standard (`writing-plans`)
+Whenever you use the `writing-plans` skill to create a plan in `docs/superpowers/plans/YYYY-MM-DD-<feature-name>.md`, always follow this 6-part structure:
+1. **Plan Header:** Include `Goal`, `Architecture`, `Tech Stack`, and `Spec` linking exact `FR-*` IDs (`docs/FUNCTIONAL_REQUIREMENTS_MATRIX.md`) and `UX-*` IDs (`docs/UI_UX_REQUIREMENTS_MATRIX.md`).
+2. **Global Constraints:** State non-negotiable project rules (`DESIGN.md` tokens, `shadcn/ui` reuse, data-safety rules, and `npm run lint` / `npm run build` gates).
+3. **Review Focus:** List the 5 most likely real-world edge cases or failure modes and pin each one to a test in the owning task.
+4. **Failure Handling, Rollback & Failure Report:** Include the stop-at-gate rule (never start the next task on failing tests), root-cause debugging before editing, clean rollback to the last passing commit on blockers, and a `Failure Report` template (`Task & Step`, `Command Run`, `Observed Error`, `Root Cause`, `Rollback Status`, `Options to Proceed`).
+5. **Distributed Implementation Tasks (TDD):** Split work into independently testable tasks, each listing exact `Files`, `Interfaces` (`Consumes` / `Produces`), and checkbox steps (`Write failing test` → `Verify fail` → `Implement` → `Verify pass` → `Commit`).
+6. **Final Task — Integration, Browser Function Verification & Sign-Off:** Always end the plan with a dedicated verification task covering HTTP/integration tests, full static + unit + build runs (`vitest`, `eslint`, `npm run build`), **Live Browser Function Verification** (running Playwright / `browser` subagent walkthroughs to test forms, buttons, submissions, live UI updates, and zero console/API errors across affected roles), and updating the `Status` column in `docs/UI_UX_REQUIREMENTS_MATRIX.md`.
 

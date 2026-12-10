@@ -74,19 +74,12 @@ function formatPhpCurrency(val) {
   return `₱${num.toLocaleString('en-PH')}`;
 }
 
-function SectionHeading({ eyebrow, title, rightSlot }) {
+function SectionHeading({ title, rightSlot }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-          <span className="w-4 h-0.5 bg-[#FF8559] rounded-full shrink-0" aria-hidden="true" />
-          <span>{eyebrow}</span>
-        </div>
-        <CardTitle className="text-xl font-bold text-[#1E293B] tracking-tight">
-          <span>{title}</span>
-          <span className="text-[#FF8559]">.</span>
-        </CardTitle>
-      </div>
+      <CardTitle className="text-xl font-bold text-on-surface tracking-tight">
+        {title}
+      </CardTitle>
       {rightSlot}
     </div>
   );
@@ -803,26 +796,7 @@ export default function PropertyListingView() {
     rawPrice > 0
   );
 
-  const hasManualFinancing = financingPlans.some((p) => p.isManual);
 
-  const lowestMonthlyPlan = useMemo(() => {
-    if (financingPlans.length === 0 || (!hasManualFinancing && rawPrice <= 0)) return null;
-    let best = null;
-    for (const plan of financingPlans) {
-      const amount = plan.isManual
-        ? parseNumericAmount(plan.monthlyAmortization)
-        : calculateAmortization({
-            price: rawPrice,
-            downpaymentPercent: plan.downpaymentPercent,
-            interestRate: plan.interestRate,
-            termYears: plan.termYears,
-          }).monthlyAmortization;
-      if (amount > 0 && (!best || amount < best.amount)) {
-        best = { amount, plan };
-      }
-    }
-    return best;
-  }, [financingPlans, hasManualFinancing, rawPrice]);
 
   const navItems = useMemo(() => {
     const items = [
@@ -1116,24 +1090,26 @@ export default function PropertyListingView() {
         <div className="w-full max-w-[1440px] mx-auto px-4 md:px-6 lg:px-8 flex flex-col gap-6">
           <nav
             aria-label="Brochure Sections"
-            className="sticky top-24 z-30 bg-white/95 backdrop-blur-md border border-[#E2E8F0] rounded-xl shadow-xs px-4 py-2 flex flex-wrap items-center justify-between gap-2"
+            className="sticky top-24 z-30 bg-surface border border-outline rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2"
           >
             <div className="flex items-center gap-1 overflow-x-auto">
               {navItems.map((item) => {
                 const isActive = activeSection === item.id;
                 return (
-                  <button
+                  <Button
                     key={item.id}
                     type="button"
+                    variant="ghost"
                     aria-current={isActive ? 'location' : undefined}
                     onClick={() => scrollToSection(item.id)}
-                    className={`min-h-11 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] ${isActive
-                        ? 'bg-[#CCFBF1] text-[#0F766E]'
-                        : 'text-[#64748B] hover:text-[#1E293B] hover:bg-[#F8FAFC]'
-                      }`}
+                    className={`min-h-11 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                      isActive
+                        ? 'bg-primary-container text-primary hover:bg-primary-container hover:text-primary'
+                        : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-variant'
+                    }`}
                   >
                     {item.label}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -1602,33 +1578,7 @@ export default function PropertyListingView() {
                         )}
                       </div>
 
-                      {lowestMonthlyPlan && (
-                        <div className="rounded-lg bg-surface-variant border border-outline p-4 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="text-xs font-medium text-on-surface-variant block">
-                              Est. Monthly (from)
-                            </span>
-                            <span className="text-base font-bold text-primary tabular-nums block">
-                              {`₱${lowestMonthlyPlan.amount.toLocaleString('en-PH')} / mo`}
-                            </span>
-                            <span className="text-xs text-on-surface-variant block mt-0.5">
-                              {`${lowestMonthlyPlan.plan.label} · ${lowestMonthlyPlan.plan.downpaymentPercent}% downpayment · ${lowestMonthlyPlan.plan.termYears} ${lowestMonthlyPlan.plan.termYears === 1 ? 'year' : 'years'}`}
-                            </span>
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedFinancingPlanType(lowestMonthlyPlan.plan.type);
-                              scrollToSection('sec-amortization');
-                            }}
-                            className="min-h-9 shrink-0 rounded-lg border-outline bg-surface text-on-surface cursor-pointer"
-                          >
-                            Estimate
-                          </Button>
-                        </div>
-                      )}
+
 
                       {partneredBanks.length > 0 && (
                         <div className="flex flex-col gap-2">

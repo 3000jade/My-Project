@@ -19,7 +19,7 @@ function getTransactionIcon(transactionLabel = '') {
 /**
  * Hero Gallery View with Status badges and Price overlay.
  * Strictly adheres to DESIGN.md tokens (rounded-xl outer card, rounded-lg photo frames,
- * #FFFFFF / #E2E8F0 / #1E293B / #0F766E / #FF8559 with #1E293B text, 8pt spacing, 44px touch targets).
+ * #FFFFFF / #E2E8F0 / #1E293B / #0F766E / #F68E61 with #1E293B text, 8pt spacing, 44px touch targets).
  */
 export default function PropertyBrochureGallery({
   photos = [],
@@ -41,24 +41,24 @@ export default function PropertyBrochureGallery({
     <div className="flex flex-wrap items-center gap-2 max-w-[85%]">
       <Badge
         variant="outline"
-        className="bg-white/95 border-[#E2E8F0] text-[#1E293B] shadow-xs gap-1 normal-case tracking-normal"
+        className="bg-surface border-outline text-on-surface gap-1 normal-case tracking-normal"
       >
-        <TransactionIcon className="size-3.5 text-[#0F766E]" aria-hidden="true" />
+        <TransactionIcon className="size-3.5 text-primary" aria-hidden="true" />
         <span>{transactionLabel}</span>
       </Badge>
 
       {propertyCondition && (
         <Badge
           variant="outline"
-          className="bg-white/95 border-[#E2E8F0] text-[#0F766E] shadow-xs gap-1 normal-case tracking-normal"
+          className="bg-surface border-outline text-primary gap-1 normal-case tracking-normal"
         >
-          <CheckCircle2 className="size-3.5 text-[#0F766E]" aria-hidden="true" />
+          <CheckCircle2 className="size-3.5 text-primary" aria-hidden="true" />
           <span>{propertyCondition}</span>
         </Badge>
       )}
 
       {!isStatusPending ? (
-        <Badge variant="primary" data-testid="reso-standard-status" className="shadow-xs">
+        <Badge variant="primary" data-testid="reso-standard-status">
           {standardStatus}
         </Badge>
       ) : (
@@ -68,7 +68,7 @@ export default function PropertyBrochureGallery({
       )}
 
       {isFeatured && (
-        <Badge className="bg-[#FF8559] text-white border-transparent font-bold shadow-xs">
+        <Badge className="bg-secondary text-on-secondary border-transparent font-bold">
           Featured
         </Badge>
       )}
@@ -76,19 +76,19 @@ export default function PropertyBrochureGallery({
   );
 
   const priceOverlay = (
-    <div className="bg-white/95 backdrop-blur-xs border border-[#E2E8F0] rounded-lg px-4 py-2 shadow-xs">
-      <span className="block text-xs font-medium text-[#64748B]">
+    <div className="bg-surface border border-outline rounded-lg px-4 py-2">
+      <span className="block text-xs font-medium text-on-surface-variant">
         Selling Price
       </span>
       <div className="flex flex-wrap items-baseline gap-2">
         <span
           data-testid="reso-list-price"
-          className="text-xl sm:text-2xl font-bold text-[#0F766E] tracking-tight"
+          className="text-xl sm:text-2xl font-bold text-primary tracking-tight tabular-nums"
         >
           {formattedPriceDisplay}
         </span>
         {pricePerSqm && (
-          <span className="text-xs font-sans text-[#64748B]">{pricePerSqm}</span>
+          <span className="text-xs font-sans text-on-surface-variant tabular-nums">{pricePerSqm}</span>
         )}
       </div>
     </div>
@@ -98,10 +98,10 @@ export default function PropertyBrochureGallery({
     <Card className="rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-xs">
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
         {!hasPhotos ? (
-          <div className="md:col-span-12 relative h-72 sm:h-96 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col items-center justify-center gap-2 text-[#64748B] p-4">
+          <div className="md:col-span-12 relative h-72 sm:h-96 rounded-lg bg-surface-variant border border-outline flex flex-col items-center justify-center gap-2 text-on-surface-variant p-4">
             <div className="absolute top-4 left-4">{statusOverlay}</div>
-            <Building2 className="size-10 text-[#64748B]" />
-            <span className="text-sm font-semibold text-[#1E293B]">No photos uploaded yet</span>
+            <Building2 className="size-10 text-on-surface-variant" />
+            <span className="text-sm font-semibold text-on-surface">No photos uploaded yet</span>
             <div className="absolute bottom-4 left-4">{priceOverlay}</div>
           </div>
         ) : (
@@ -109,13 +109,13 @@ export default function PropertyBrochureGallery({
             <div
               className={`${
                 hasMultiple ? 'md:col-span-8' : 'md:col-span-12'
-              } relative h-72 sm:h-96 lg:h-[440px] rounded-lg overflow-hidden bg-[#F1F5F9] border border-[#E2E8F0] group`}
+              } relative h-72 sm:h-96 lg:h-110 rounded-lg overflow-hidden bg-surface-variant border border-outline group`}
             >
               <button
                 type="button"
                 onClick={() => onOpenGallery?.(0)}
                 aria-label={`View ${title} cover photo`}
-                className="w-full h-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="w-full h-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <img
                   src={photos[0]}
@@ -138,21 +138,21 @@ export default function PropertyBrochureGallery({
                   variant="outline"
                   size="lg"
                   onClick={() => onOpenGallery?.(0)}
-                  className="absolute bottom-4 right-4 z-10 rounded-lg bg-white/95 hover:bg-white text-[#1E293B] border-[#E2E8F0] shadow-xs text-xs font-semibold normal-case tracking-normal min-h-11"
+                  className="absolute bottom-4 right-4 z-10 rounded-lg bg-surface hover:bg-surface-variant text-on-surface border-outline text-xs font-semibold normal-case tracking-normal min-h-11"
                 >
-                  <Camera data-icon="inline-start" className="text-[#0F766E]" />
+                  <Camera data-icon="inline-start" className="text-primary" />
                   All Photos ({photos.length})
                 </Button>
               )}
             </div>
 
             {hasMultiple && (
-              <div className="hidden md:grid md:col-span-4 grid-rows-2 gap-2 h-96 lg:h-[440px]">
+              <div className="hidden md:grid md:col-span-4 grid-rows-2 gap-2 h-96 lg:h-110">
                 <button
                   type="button"
                   onClick={() => onOpenGallery?.(1)}
                   aria-label={`View ${title} photo 2`}
-                  className="relative rounded-lg overflow-hidden bg-[#F1F5F9] border border-[#E2E8F0] group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="relative rounded-lg overflow-hidden bg-surface-variant border border-outline group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <img
                     src={photos[1]}
@@ -162,12 +162,12 @@ export default function PropertyBrochureGallery({
                   />
                 </button>
 
-                <div className="relative rounded-lg overflow-hidden bg-[#F1F5F9] border border-[#E2E8F0] group">
+                <div className="relative rounded-lg overflow-hidden bg-surface-variant border border-outline group">
                   <button
                     type="button"
                     onClick={() => onOpenGallery?.(photos[2] ? 2 : 0)}
                     aria-label={`View ${title} photo 3`}
-                    className="w-full h-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                    className="w-full h-full block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <img
                       src={photos[2] || photos[0]}
@@ -182,9 +182,9 @@ export default function PropertyBrochureGallery({
                     variant="outline"
                     size="lg"
                     onClick={() => onOpenGallery?.(0)}
-                    className="absolute bottom-4 right-4 z-10 rounded-lg bg-white/95 hover:bg-white text-[#1E293B] border-[#E2E8F0] shadow-xs text-xs font-semibold normal-case tracking-normal min-h-11"
+                    className="absolute bottom-4 right-4 z-10 rounded-lg bg-surface hover:bg-surface-variant text-on-surface border-outline text-xs font-semibold normal-case tracking-normal min-h-11"
                   >
-                    <Camera data-icon="inline-start" className="text-[#0F766E]" />
+                    <Camera data-icon="inline-start" className="text-primary" />
                     All Photos ({photos.length})
                   </Button>
                 </div>

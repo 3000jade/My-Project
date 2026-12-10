@@ -161,7 +161,10 @@ export class GmailService {
     const base64Html = Buffer.from(html, 'utf-8').toString('base64');
     const base64Text = Buffer.from('Please view this invitation in an HTML-compatible email client.', 'utf-8').toString('base64');
 
-    const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString('hex')}@cpkerby.luxury>`;
+    const safeFrom = String(from || '').replace(/[\r\n]+/g, ' ').trim();
+    const safeTo = String(to || '').replace(/[\r\n]+/g, ' ').trim();
+    const messageDomain = safeFrom.match(/@([^>\s]+)/)?.[1] || 'gmail.com';
+    const messageId = `<${Date.now()}.${crypto.randomBytes(8).toString('hex')}@${messageDomain}>`;
 
     const altBody = [
       `--${altBoundary}`,
@@ -179,8 +182,6 @@ export class GmailService {
       `--${altBoundary}--`,
     ];
 
-    const safeFrom = String(from || '').replace(/[\r\n]+/g, ' ').trim();
-    const safeTo = String(to || '').replace(/[\r\n]+/g, ' ').trim();
     const headers = [
       `From: ${safeFrom}`,
       `To: ${safeTo}`,
@@ -428,10 +429,17 @@ export class GmailService {
     role: string;
     temporaryPassword: string;
     loginUrl: string;
+    credentialsUrl?: string;
   }): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const agency = 'Human Shelter Realty';
-    const roleLabel =
-      data.role === 'admin' ? 'Administrator' : data.role === 'broker' ? 'Broker' : 'Agent';
+    const roleLabelMap: Record<string, string> = {
+      admin: 'Administrator',
+      sales_admin: 'Sales Admin',
+      broker: 'Broker',
+      client: 'Client',
+      agent: 'Agent',
+    };
+    const roleLabel = roleLabelMap[data.role] || 'Portal';
     const subject = `Your ${agency} ${roleLabel} Account Is Ready`;
     const logoAttachment = this.getBrandLogoAttachment();
     const html = buildAdminCreatedAccountEmailHtml({
@@ -440,6 +448,7 @@ export class GmailService {
       role: data.role,
       temporaryPassword: data.temporaryPassword,
       loginUrl: data.loginUrl,
+      credentialsUrl: data.credentialsUrl,
       agencyName: agency,
       logoUrl: logoAttachment ? `cid:${logoAttachment.cid}` : undefined,
     });

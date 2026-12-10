@@ -229,8 +229,8 @@ export default function SalesAdminDashboard() {
                         type="monotone"
                         dataKey="pendingVolume"
                         name="Pending Pipeline"
-                        stroke="#FF8559"
-                        fill="#FF8559"
+                        stroke="#F68E61"
+                        fill="#F68E61"
                         fillOpacity={0.15}
                         strokeWidth={2}
                       />

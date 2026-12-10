@@ -1,3 +1,4 @@
+import http from 'http';
 import express, { Express, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -6,6 +7,7 @@ import config from './config';
 import apiRoutes from './routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
+import { initAdminUsersWebSocket } from './services/adminUsersWs.service';
 import logger from './utils/logger';
 
 const app: Express = express();
@@ -66,7 +68,10 @@ app.get('/', (req: Request, res: Response) => {
 // Error handling middleware
 app.use(errorHandler);
 
-app.listen(port, () => {
+const server = http.createServer(app);
+initAdminUsersWebSocket(server);
+
+server.listen(port, () => {
   logger.info(`Server is running at http://localhost:${port} in ${config.nodeEnv} mode`);
 });
 

@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DESIGN.md &amp; shadcn/ui Component Guide — Human Shelter Realty</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .ds-root {
+      --ds-bg: #F8FAFC;
+      --ds-surface: #FFFFFF;
+      --ds-surface-variant: #F1F5F9;
+      --ds-outline: #E2E8F0;
+      --ds-outline-variant: #CBD5E1;
+      --ds-ink: #1E293B;
+      --ds-ink-muted: #64748B;
+      --ds-primary: #0F766E;
+      --ds-primary-hover: #115E59;
+      --ds-primary-tint: #CCFBF1;
+      --ds-accent: #F68E61;
+      --ds-accent-hover: #E5794A;
+      --ds-accent-tint: #FDF2EE;
+    }
+    .ds-root.ds-dark {
+      --ds-bg: #0F172A;
+      --ds-surface: #1E293B;
+      --ds-surface-variant: #334155;
+      --ds-outline: #334155;
+      --ds-outline-variant: #475569;
+      --ds-ink: #F8FAFC;
+      --ds-ink-muted: #94A3B8;
+      --ds-primary: #14B8A6;
+      --ds-primary-hover: #0D9488;
+      --ds-primary-tint: #134E4A;
+      --ds-accent: #F68E61;
+      --ds-accent-hover: #E5794A;
+      --ds-accent-tint: rgba(246, 142, 97, 0.16);
+    }
+    .ds-root {
+      background-color: var(--ds-bg);
+      color: var(--ds-ink);
+      font-family: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      transition: background-color 180ms ease, color 180ms ease;
+    }
+    .ds-card {
+      background-color: var(--ds-surface);
+      border: 1px solid var(--ds-outline);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.06);
+    }
+    .ds-btn-primary {
+      background-color: var(--ds-primary);
+      color: #FFFFFF;
+    }
+    .ds-btn-primary:hover {
+      background-color: var(--ds-primary-hover);
+    }
+    .ds-btn-accent {
+      background-color: var(--ds-accent);
+      color: #FFFFFF;
+    }
+    .ds-btn-accent:hover {
+      background-color: var(--ds-accent-hover);
+    }
+    .ds-input {
+      background-color: var(--ds-surface);
+      color: var(--ds-ink);
+      border: 1px solid var(--ds-outline);
+    }
+    .ds-input:hover {
+      border-color: var(--ds-outline-variant);
+    }
+    .ds-input:focus {
+      outline: none;
+      border-color: var(--ds-primary);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18);
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="m-0 p-0 bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div id="dsRoot" class="ds-root min-h-screen w-full">
+    <!-- Top Sticky Bar -->
+    <header class="sticky top-0 z-30 border-b" style="background-color: var(--ds-surface); border-color: var(--ds-outline);">
+      <div class="max-w-[1440px] mx-auto px-4 md:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="size-9 rounded-lg flex items-center justify-center shrink-0 font-bold text-sm text-white" style="background-color: var(--ds-primary);">HS</div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight truncate" style="color: var(--ds-ink);">Human Shelter Realty — Design &amp; UI Guide</h1>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full" style="background-color: var(--ds-primary-tint); color: var(--ds-primary);">
+            66 shadcn/ui · base-luma
+          </span>
+          <button
+            id="themeToggle"
+            type="button"
+            class="h-10 px-3 rounded-lg text-sm font-medium border flex items-center gap-2 cursor-pointer transition-colors"
+            style="background-color: var(--ds-surface); border-color: var(--ds-outline); color: var(--ds-ink);"
+          >
+            <span id="themeLabel">Dark Preview</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-[1440px] mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8 space-y-8">
+      <!-- Toast for copy feedback -->
+      <div id="copyToast" class="fixed bottom-4 right-4 z-50 px-4 py-2 rounded-lg text-sm font-medium text-white shadow-lg opacity-0 pointer-events-none transition-opacity duration-200" style="background-color: #1E293B;">
+        Copied!
+      </div>
+
+      <!-- 1. Overview -->
+      <section class="ds-card p-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-2 max-w-2xl">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full" style="background-color: var(--ds-accent-tint); color: var(--ds-accent);">
+              Design System Overview
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight" style="color: var(--ds-ink);">
+              Soft Minimalist SaaS &amp; Architectural Real Estate Ledger
+            </h2>
+            <p class="text-sm leading-relaxed" style="color: var(--ds-ink-muted);">
+              Built on generous whitespace, crisp 1px hairline borders, and high-contrast text on an alabaster canvas.
+              Spruce Teal anchors primary actions and navigation, while Terracotta highlights conversion callouts.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <div class="px-4 py-3 rounded-lg border text-center min-w-[100px]" style="border-color: var(--ds-outline); background-color: var(--ds-bg);">
+              <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--ds-ink-muted);">Grid</div>
+              <div class="text-lg font-bold tabular-nums mt-0.5">8px</div>
+            </div>
+            <div class="px-4 py-3 rounded-lg border text-center min-w-[100px]" style="border-color: var(--ds-outline); background-color: var(--ds-bg);">
+              <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--ds-ink-muted);">Font</div>
+              <div class="text-lg font-bold mt-0.5">Figtree</div>
+            </div>
+            <div class="px-4 py-3 rounded-lg border text-center min-w-[100px]" style="border-color: var(--ds-outline); background-color: var(--ds-bg);">
+              <div class="text-xs font-medium uppercase tracking-wider" style="color: var(--ds-ink-muted);">UI Files</div>
+              <div class="text-lg font-bold tabular-nums mt-0.5">66</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Colors -->
+      <section class="space-y-4">
+        <div class="flex items-baseline justify-between gap-2">
+          <h2 class="text-xl font-semibold tracking-tight">Colors</h2>
+          <span class="text-xs" style="color: var(--ds-ink-muted);">Click any swatch to copy hex</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4" id="colorGrid"></div>
+
+        <!-- Semantic Status Tokens -->
+        <div class="ds-card p-5 space-y-3">
+          <h3 class="text-base font-semibold">Semantic Status Badges</h3>
+          <div class="flex flex-wrap gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200">
+              <span class="size-2 rounded-full bg-emerald-500"></span> Available / Success
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border bg-amber-50 text-amber-700 border-amber-200">
+              <span class="size-2 rounded-full bg-amber-500"></span> Pending / Warning
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border bg-red-50 text-red-600 border-red-200">
+              <span class="size-2 rounded-full bg-red-500"></span> Error / Destructive
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border bg-blue-50 text-blue-700 border-blue-200">
+              <span class="size-2 rounded-full bg-blue-500"></span> Scheduled / Info
+            </span>
+            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border bg-slate-100 text-slate-600 border-slate-200">
+              <span class="size-2 rounded-full bg-slate-500"></span> Archived / Neutral
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Typography -->
+      <section class="space-y-4">
+        <div class="flex items-baseline justify-between gap-2">
+          <h2 class="text-xl font-semibold tracking-tight">Typography (1.250 Major Third)</h2>
+          <span class="text-xs" style="color: var(--ds-ink-muted);">Figtree Variable · tabular-nums</span>
+        </div>
+        <div class="ds-card divide-y" style="border-color: var(--ds-outline);">
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <div class="text-3xl sm:text-4xl font-bold tracking-tight">Find Your Sanctuary</div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Display · 36px / 44px · Bold</div>
+          </div>
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2" style="border-color: var(--ds-outline);">
+            <div class="text-2xl font-bold tracking-tight">Broker Property Ledger</div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Heading H1 · 24–28px / 36px · Bold</div>
+          </div>
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2" style="border-color: var(--ds-outline);">
+            <div class="text-xl font-semibold tracking-tight">Active Listing Summary</div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Heading H2 · 20px / 28px · SemiBold</div>
+          </div>
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2" style="border-color: var(--ds-outline);">
+            <div class="text-base font-semibold">Property Details &amp; Pricing</div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Subhead H3 · 16px / 24px · SemiBold</div>
+          </div>
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2" style="border-color: var(--ds-outline);">
+            <div class="text-sm">Verified residential listings across Metro Manila, Cavite, and Laguna with clear lot measurements.</div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Body Default · 14px / 20px · Regular</div>
+          </div>
+          <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2" style="border-color: var(--ds-outline);">
+            <div class="flex items-center gap-6">
+              <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--ds-ink-muted);">TABLE HEADER · STATUS</span>
+              <span class="text-sm font-medium tabular-nums" style="color: var(--ds-primary);">₱42,500,000 · 380 sqm</span>
+            </div>
+            <div class="text-xs shrink-0 tabular-nums" style="color: var(--ds-ink-muted);">Label 12px · Data tabular-nums</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Spacing, Shapes & Elevation -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="ds-card p-6 space-y-4">
+          <h2 class="text-xl font-semibold tracking-tight">8-Point Spacing Grid</h2>
+          <div class="space-y-2.5 text-xs">
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">4px (1)</span><div class="h-3 rounded-sm" style="width: 16px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Icon pairs only</span></div>
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">8px (2)</span><div class="h-3 rounded-sm" style="width: 32px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Button groups</span></div>
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">16px (4)</span><div class="h-3 rounded-sm" style="width: 64px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Mobile padding &amp; compact cards</span></div>
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">24px (6)</span><div class="h-3 rounded-sm" style="width: 96px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Desktop card padding &amp; gutters</span></div>
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">32px (8)</span><div class="h-3 rounded-sm" style="width: 128px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Desktop container margin</span></div>
+            <div class="flex items-center gap-3"><span class="w-16 font-medium tabular-nums">48px (12)</span><div class="h-3 rounded-sm" style="width: 192px; background-color: var(--ds-primary);"></div><span style="color: var(--ds-ink-muted);">Public section rhythm</span></div>
+          </div>
+        </div>
+
+        <div class="ds-card p-6 space-y-5">
+          <h2 class="text-xl font-semibold tracking-tight">Shapes &amp; Elevation</h2>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs">
+            <div class="p-3 border rounded-sm" style="border-color: var(--ds-outline); background-color: var(--ds-bg);"><div class="font-semibold">4px</div><div style="color: var(--ds-ink-muted);">rounded-sm</div></div>
+            <div class="p-3 border rounded-lg" style="border-color: var(--ds-outline); background-color: var(--ds-bg);"><div class="font-semibold">8px</div><div style="color: var(--ds-ink-muted);">rounded-lg</div></div>
+            <div class="p-3 border rounded-xl" style="border-color: var(--ds-outline); background-color: var(--ds-bg);"><div class="font-semibold">12px</div><div style="color: var(--ds-ink-muted);">rounded-xl</div></div>
+            <div class="p-3 border rounded-full" style="border-color: var(--ds-outline); background-color: var(--ds-bg);"><div class="font-semibold">Pill</div><div style="color: var(--ds-ink-muted);">rounded-full</div></div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="p-3 rounded-lg border" style="border-color: var(--ds-outline); background-color: var(--ds-surface);"><div class="font-semibold">Level 0</div><div style="color: var(--ds-ink-muted);">Flat 1px</div></div>
+            <div class="p-3 rounded-lg border shadow-xs" style="border-color: var(--ds-outline); background-color: var(--ds-surface);"><div class="font-semibold">Level 1</div><div style="color: var(--ds-ink-muted);">Resting card</div></div>
+            <div class="p-3 rounded-lg border shadow-md" style="border-color: var(--ds-outline); background-color: var(--ds-surface);"><div class="font-semibold">Level 2</div><div style="color: var(--ds-ink-muted);">Hover / menu</div></div>
+            <div class="p-3 rounded-lg border shadow-xl" style="border-color: var(--ds-outline); background-color: var(--ds-surface);"><div class="font-semibold">Level 3</div><div style="color: var(--ds-ink-muted);">Modal / sheet</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Live Component Previews -->
+      <section class="space-y-4">
+        <h2 class="text-xl font-semibold tracking-tight">Live Component Previews</h2>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-8 ds-card p-6 space-y-6">
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold">Buttons (40px height · 8px radius · 14px normal-case)</h3>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="ds-btn-primary h-10 px-4 rounded-lg text-sm font-semibold cursor-pointer transition-colors">Schedule Viewing</button>
+                <button type="button" class="ds-btn-accent h-10 px-4 rounded-lg text-sm font-semibold cursor-pointer transition-colors">Inquire Now</button>
+                <button type="button" class="h-10 px-4 rounded-lg text-sm font-semibold border cursor-pointer transition-colors" style="background-color: var(--ds-surface-variant); border-color: var(--ds-outline); color: var(--ds-ink);">Secondary</button>
+                <button type="button" class="h-10 px-4 rounded-lg text-sm font-semibold border cursor-pointer transition-colors" style="background-color: var(--ds-surface); border-color: var(--ds-outline); color: var(--ds-ink);">Outline</button>
+                <button type="button" class="h-10 px-4 rounded-lg text-sm font-semibold cursor-pointer transition-colors" style="color: var(--ds-ink);">Ghost</button>
+                <button type="button" class="h-10 px-4 rounded-lg text-sm font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer transition-colors">Delete</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold">Badges</h3>
+              <div class="flex flex-wrap gap-2">
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider border" style="background-color: var(--ds-primary-tint); color: var(--ds-primary); border-color: rgba(15,118,110,0.25);">Default Teal</span>
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider border" style="background-color: var(--ds-accent-tint); color: var(--ds-accent); border-color: rgba(246,142,97,0.35);">Terracotta</span>
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider border" style="background-color: var(--ds-surface-variant); color: var(--ds-ink); border-color: var(--ds-outline);">Secondary</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <label for="sampleInput" class="block text-sm font-medium">Property Search</label>
+                <input id="sampleInput" type="text" placeholder="Search Makati, BGC, or Cavite..." class="ds-input h-10 w-full rounded-lg px-3 text-sm transition-colors" />
+              </div>
+              <div class="space-y-1.5">
+                <label for="sampleSelect" class="block text-sm font-medium">Transaction Type</label>
+                <select id="sampleSelect" class="ds-input h-10 w-full rounded-lg px-3 text-sm transition-colors">
+                  <option>For Sale</option>
+                  <option>For Rent</option>
+                  <option>Foreclosure</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-4 ds-card p-6 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200">
+                <span class="size-1.5 rounded-full bg-emerald-500"></span> Available
+              </span>
+              <span class="text-xs font-medium" style="color: var(--ds-ink-muted);">Makati City</span>
+            </div>
+            <div class="space-y-1">
+              <h3 class="text-lg font-bold tracking-tight">Aurelia Courtyard Residence</h3>
+              <p class="text-sm" style="color: var(--ds-ink-muted);">4 Bed · 4 Bath · 2 Carport · 380 sqm lot</p>
+            </div>
+            <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color: var(--ds-outline);">
+              <div class="text-lg font-bold tabular-nums" style="color: var(--ds-primary);">₱42,500,000</div>
+              <button type="button" class="ds-btn-accent h-10 px-4 rounded-lg text-sm font-semibold cursor-pointer transition-colors">Inquire</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Installed shadcn/ui Component Catalog (66 Components + 3 Patterns) -->
+      <section class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-semibold tracking-tight">Installed shadcn/ui Catalog (frontend/src/components/ui/)</h2>
+            <p class="text-xs mt-0.5" style="color: var(--ds-ink-muted);">
+              Click any component to copy its import path · 27 Base UI (<code>render</code>) · 9 Radix (<code>asChild</code>) · 30 Tailwind/Lib · 3 Patterns
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input
+              id="compSearch"
+              type="text"
+              placeholder="Filter components..."
+              class="ds-input h-10 rounded-lg px-3 text-sm w-48"
+            />
+            <select id="engineFilter" class="ds-input h-10 rounded-lg px-3 text-sm">
+              <option value="all">All Engines (69)</option>
+              <option value="Base UI">Base UI (27)</option>
+              <option value="Radix">Radix (9)</option>
+              <option value="Tailwind/Lib">Tailwind / Lib (30)</option>
+              <option value="Pattern">Patterns (3)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="catalogContainer" class="space-y-6"></div>
+      </section>
+
+      <!-- 7. Do's & Don'ts -->
+      <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="ds-card p-6 space-y-3">
+          <h2 class="text-base font-semibold text-emerald-700">Do</h2>
+          <ul class="text-sm space-y-2 list-disc pl-5" style="color: var(--ds-ink);">
+            <li>Use semantic tokens (<code>bg-primary</code>, <code>bg-accent</code>, <code>bg-surface</code>, <code>border-outline</code>).</li>
+            <li>Keep portal page titles inline in <code>DashboardHeader</code> with no subtitle.</li>
+            <li>Pair white text (<code>#FFFFFF</code>) on Terracotta (<code>#F68E61</code>) callouts.</li>
+            <li>Use <code>shadcn/ui</code> primitives and guard animations with <code>prefers-reduced-motion</code>.</li>
+          </ul>
+        </div>
+        <div class="ds-card p-6 space-y-3">
+          <h2 class="text-base font-semibold text-red-600">Don't</h2>
+          <ul class="text-sm space-y-2 list-disc pl-5" style="color: var(--ds-ink);">
+            <li>Don't write arbitrary pixel classes (<code>p-[13px]</code>, <code>text-[11px]</code>) or off-palette hexes.</li>
+            <li>Don't use raw <code>&lt;button&gt;</code>, <code>&lt;input&gt;</code>, or <code>&lt;select&gt;</code> outside <code>components/ui/</code>.</li>
+            <li>Don't put more than one solid primary CTA button in the same view or modal footer.</li>
+            <li>Don't remove focus outlines without pairing <code>focus-visible:ring-2</code>.</li>
+          </ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const colors = [
+      { name: "Primary Teal", hex: "#0F766E", darkHex: "#14B8A6", role: "Primary CTAs & active nav" },
+      { name: "Primary Hover", hex: "#115E59", darkHex: "#0D9488", role: "Primary hover state" },
+      { name: "Terracotta Accent", hex: "#F68E61", darkHex: "#F68E61", role: "Conversion callouts" },
+      { name: "Accent Hover", hex: "#E5794A", darkHex: "#E5794A", role: "Terracotta hover" },
+      { name: "App Canvas", hex: "#F8FAFC", darkHex: "#0F172A", role: "Page & portal ground" },
+      { name: "Primary Surface", hex: "#FFFFFF", darkHex: "#1E293B", role: "Cards, modals, inputs" },
+      { name: "Primary Ink", hex: "#1E293B", darkHex: "#F8FAFC", role: "Headings & body copy" },
+      { name: "Secondary Ink", hex: "#64748B", darkHex: "#94A3B8", role: "Labels & metadata" },
+      { name: "Hairline Border", hex: "#E2E8F0", darkHex: "#334155", role: "1px card & input border" },
+      { name: "Primary Tint", hex: "#CCFBF1", darkHex: "#134E4A", role: "Selected rows & chips" },
+      { name: "Terracotta Tint", hex: "#FDF2EE", darkHex: "#7C2D12", role: "Soft accent badge fill" },
+      { name: "Muted Surface", hex: "#F1F5F9", darkHex: "#334155", role: "Table headers & filter bars" }
+    ];
+
+    const catalog = [
+      {
+        category: "Buttons & Actions",
+        items: [
+          { name: "Button", file: "button.jsx", engine: "Radix", note: "Primary, terracotta, secondary, outline, ghost, destructive" },
+          { name: "Button Group", file: "button-group.jsx", engine: "Base UI", note: "Grouped action buttons" },
+          { name: "Toggle", file: "toggle.jsx", engine: "Base UI", note: "Two-state pressed button" },
+          { name: "Toggle Group", file: "toggle-group.jsx", engine: "Base UI", note: "Single or multi-select toggle set" }
+        ]
+      },
+      {
+        category: "Forms & Inputs",
+        items: [
+          { name: "Input", file: "input.jsx", engine: "Tailwind/Lib", note: "40px text input with hairline border" },
+          { name: "Input Group", file: "input-group.jsx", engine: "Tailwind/Lib", note: "Input with leading/trailing addons & counters" },
+          { name: "Input OTP", file: "input-otp.jsx", engine: "Tailwind/Lib", note: "6-digit verification code slots" },
+          { name: "Phone Input", file: "phone-input.jsx", engine: "Tailwind/Lib", note: "Formatted Philippine/international phone field" },
+          { name: "Textarea", file: "textarea.jsx", engine: "Tailwind/Lib", note: "Multi-line text entry" },
+          { name: "Label", file: "label.jsx", engine: "Radix", note: "Accessible form field label" },
+          { name: "Field", file: "field.jsx", engine: "Tailwind/Lib", note: "Form field wrapper with error & helper text" },
+          { name: "Editable", file: "editable.jsx", engine: "Tailwind/Lib", note: "Inline click-to-edit text field" },
+          { name: "Select", file: "select.jsx", engine: "Base UI", note: "Custom accessible dropdown select" },
+          { name: "Native Select", file: "native-select.jsx", engine: "Tailwind/Lib", note: "Styled native HTML select" },
+          { name: "Combobox", file: "combobox.jsx", engine: "Base UI", note: "Searchable autocomplete dropdown" },
+          { name: "Checkbox", file: "checkbox.jsx", engine: "Radix", note: "Checked / unchecked / indeterminate box" },
+          { name: "Radio Group", file: "radio-group.jsx", engine: "Base UI", note: "Mutually exclusive option list" },
+          { name: "Switch", file: "switch.jsx", engine: "Base UI", note: "On/off toggle switch" },
+          { name: "Slider", file: "slider.jsx", engine: "Base UI", note: "Price & area range slider" },
+          { name: "Calendar", file: "calendar.jsx", engine: "Tailwind/Lib", note: "Date picker calendar grid" }
+        ]
+      },
+      {
+        category: "Layout & Containers",
+        items: [
+          { name: "Card", file: "card.jsx", engine: "Tailwind/Lib", note: "Elevated white surface (12px radius, 1px border)" },
+          { name: "Accordion", file: "accordion.jsx", engine: "Base UI", note: "Expandable FAQ & detail sections" },
+          { name: "Collapsible", file: "collapsible.jsx", engine: "Base UI", note: "Single toggleable content panel" },
+          { name: "Tabs", file: "tabs.jsx", engine: "Radix", note: "Tabbed workspace views" },
+          { name: "Separator", file: "separator.jsx", engine: "Base UI", note: "Horizontal or vertical 1px divider" },
+          { name: "Aspect Ratio", file: "aspect-ratio.jsx", engine: "Tailwind/Lib", note: "Fixed photo/video ratio container" },
+          { name: "Scroll Area", file: "scroll-area.jsx", engine: "Base UI", note: "Custom styled scroll container" },
+          { name: "Resizable", file: "resizable.jsx", engine: "Tailwind/Lib", note: "Draggable split panels" },
+          { name: "Sidebar", file: "sidebar.jsx", engine: "Base UI", note: "Collapsible 256px portal sidebar" },
+          { name: "Item", file: "item.jsx", engine: "Base UI", note: "Structured list row primitive" },
+          { name: "Direction", file: "direction.jsx", engine: "Base UI", note: "LTR / RTL text direction provider" }
+        ]
+      },
+      {
+        category: "Navigation & Menus",
+        items: [
+          { name: "Breadcrumb", file: "breadcrumb.jsx", engine: "Base UI", note: "Page hierarchy trail" },
+          { name: "Navigation Menu", file: "navigation-menu.jsx", engine: "Base UI", note: "Top-level navigation links & panels" },
+          { name: "Menubar", file: "menubar.jsx", engine: "Base UI", note: "Desktop-style menu bar" },
+          { name: "Dropdown Menu", file: "dropdown-menu.jsx", engine: "Radix", note: "Action menu triggered by a button" },
+          { name: "Context Menu", file: "context-menu.jsx", engine: "Base UI", note: "Right-click action menu" },
+          { name: "Pagination", file: "pagination.jsx", engine: "Tailwind/Lib", note: "Page switcher for property listings" },
+          { name: "Command", file: "command.jsx", engine: "Tailwind/Lib", note: "Command palette / quick search" }
+        ]
+      },
+      {
+        category: "Popups, Modals & Overlays",
+        items: [
+          { name: "Dialog", file: "dialog.jsx", engine: "Radix", note: "Centered modal window" },
+          { name: "Alert Dialog", file: "alert-dialog.jsx", engine: "Radix", note: "Destructive action confirmation modal" },
+          { name: "Sheet", file: "sheet.jsx", engine: "Radix", note: "Slide-out side panel" },
+          { name: "Drawer", file: "drawer.jsx", engine: "Radix", note: "Mobile-friendly bottom/side drawer" },
+          { name: "Popover", file: "popover.jsx", engine: "Base UI", note: "Floating panel anchored to a trigger" },
+          { name: "Hover Card", file: "hover-card.jsx", engine: "Base UI", note: "Rich preview card on hover" },
+          { name: "Tooltip", file: "tooltip.jsx", engine: "Base UI", note: "Short hover/focus hint label" }
+        ]
+      },
+      {
+        category: "Data Display & Feedback",
+        items: [
+          { name: "Table", file: "table.jsx", engine: "Tailwind/Lib", note: "Structured data ledger table" },
+          { name: "Chart", file: "chart.jsx", engine: "Tailwind/Lib", note: "Recharts wrapper with theme colors" },
+          { name: "Carousel", file: "carousel.jsx", engine: "Tailwind/Lib", note: "Property photo carousel" },
+          { name: "Avatar", file: "avatar.jsx", engine: "Base UI", note: "User & agent profile photo with fallback" },
+          { name: "Badge", file: "badge.jsx", engine: "Tailwind/Lib", note: "Status & category pill (teal, terracotta, semantic)" },
+          { name: "Alert", file: "alert.jsx", engine: "Tailwind/Lib", note: "Inline info, warning, or error banner" },
+          { name: "Progress", file: "progress.jsx", engine: "Base UI", note: "Linear completion progress bar" },
+          { name: "Skeleton", file: "skeleton.jsx", engine: "Tailwind/Lib", note: "Shimmer loading placeholder" },
+          { name: "Spinner", file: "spinner.jsx", engine: "Tailwind/Lib", note: "Inline async loading indicator" },
+          { name: "Empty", file: "empty.jsx", engine: "Tailwind/Lib", note: "Empty list/search state container" },
+          { name: "Toast", file: "toast.jsx", engine: "Tailwind/Lib", note: "Transient notification banner" },
+          { name: "Sonner", file: "sonner.jsx", engine: "Tailwind/Lib", note: "Stacked toast notification system" },
+          { name: "Kbd", file: "kbd.jsx", engine: "Tailwind/Lib", note: "Keyboard shortcut keycap" },
+          { name: "Code Block", file: "code-block.jsx", engine: "Tailwind/Lib", note: "Syntax-highlighted code viewer" }
+        ]
+      },
+      {
+        category: "Chat & Interactive Extras",
+        items: [
+          { name: "Message", file: "message.jsx", engine: "Tailwind/Lib", note: "Chat message container" },
+          { name: "Message Scroller", file: "message-scroller.jsx", engine: "Tailwind/Lib", note: "Auto-scrolling chat viewport" },
+          { name: "Bubble", file: "bubble.jsx", engine: "Base UI", note: "Chat speech bubble" },
+          { name: "Attachment", file: "attachment.jsx", engine: "Base UI", note: "File/image attachment chip" },
+          { name: "Questionnaire", file: "questionnaire.jsx", engine: "Tailwind/Lib", note: "Structured Q&A prompt block" },
+          { name: "Marker", file: "marker.jsx", engine: "Base UI", note: "Visual map/timeline marker" },
+          { name: "Trace", file: "trace.jsx", engine: "Tailwind/Lib", note: "Step-by-step trace/activity log" }
+        ]
+      },
+      {
+        category: "Composed Patterns (Not Standalone Files)",
+        items: [
+          { name: "Data Table", file: "table.jsx + filter/sort", engine: "Pattern", note: "Built by composing table.jsx with sorting & filters" },
+          { name: "Date Picker", file: "calendar.jsx + popover.jsx", engine: "Pattern", note: "Built by composing calendar + popover + button" },
+          { name: "Typography", file: "index.css + DESIGN.md", engine: "Pattern", note: "Global Figtree Variable scale & wrapping rules" }
+        ]
+      }
+    ];
+
+    const grid = document.getElementById("colorGrid");
+    const root = document.getElementById("dsRoot");
+    const toast = document.getElementById("copyToast");
+    const themeToggle = document.getElementById("themeToggle");
+    const themeLabel = document.getElementById("themeLabel");
+    const catalogContainer = document.getElementById("catalogContainer");
+    const compSearch = document.getElementById("compSearch");
+    const engineFilter = document.getElementById("engineFilter");
+    let isDark = false;
+    let toastTimer;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.style.opacity = "0"; }, 1600);
+    }
+
+    function renderColors() {
+      grid.innerHTML = "";
+      colors.forEach((c) => {
+        const activeHex = isDark ? c.darkHex : c.hex;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "ds-card p-3 text-left cursor-pointer transition-transform hover:-translate-y-0.5 flex flex-col gap-2.5";
+        card.innerHTML = `
+          <div class="h-14 w-full rounded-lg border" style="background-color: ${activeHex}; border-color: var(--ds-outline);"></div>
+          <div class="min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold truncate">${c.name}</span>
+              <span class="text-xs font-medium tabular-nums shrink-0" style="color: var(--ds-ink-muted);">${activeHex}</span>
+            </div>
+            <div class="text-xs truncate mt-0.5" style="color: var(--ds-ink-muted);">${c.role}</div>
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          navigator.clipboard?.writeText(activeHex);
+          showToast(`Copied ${activeHex} (${c.name})`);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function engineBadgeStyle(engine) {
+      if (engine === "Base UI") return "background-color: var(--ds-primary-tint); color: var(--ds-primary);";
+      if (engine === "Radix") return "background-color: var(--ds-accent-tint); color: var(--ds-accent);";
+      if (engine === "Pattern") return "background-color: #EFF6FF; color: #1D4ED8;";
+      return "background-color: var(--ds-surface-variant); color: var(--ds-ink-muted);";
+    }
+
+    function renderCatalog() {
+      const q = compSearch.value.trim().toLowerCase();
+      const eng = engineFilter.value;
+      catalogContainer.innerHTML = "";
+
+      catalog.forEach((group) => {
+        const matched = group.items.filter((item) => {
+          const matchesEngine = eng === "all" || item.engine === eng;
+          const matchesQuery = !q || item.name.toLowerCase().includes(q) || item.file.toLowerCase().includes(q) || item.note.toLowerCase().includes(q);
+          return matchesEngine && matchesQuery;
+        });
+        if (!matched.length) return;
+
+        const block = document.createElement("div");
+        block.className = "space-y-3";
+        block.innerHTML = `
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-semibold">${group.category}</h3>
+            <span class="text-xs tabular-nums" style="color: var(--ds-ink-muted);">${matched.length}</span>
+          </div>
+        `;
+
+        const list = document.createElement("div");
+        list.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3";
+        matched.forEach((item) => {
+          const el = document.createElement("button");
+          el.type = "button";
+          el.className = "ds-card p-3.5 text-left cursor-pointer transition-transform hover:-translate-y-0.5 flex flex-col gap-1.5";
+          el.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold truncate">${item.name}</span>
+              <span class="text-xs font-medium px-2 py-0.5 rounded-full shrink-0" style="${engineBadgeStyle(item.engine)}">${item.engine}</span>
+            </div>
+            <div class="text-xs truncate" style="color: var(--ds-ink-muted);">${item.note}</div>
+            <div class="text-xs font-mono truncate opacity-75" style="color: var(--ds-ink-muted);">@/components/ui/${item.file.replace('.jsx', '')}</div>
+          `;
+          el.addEventListener("click", () => {
+            const importPath = item.engine === "Pattern" ? item.file : `@/components/ui/${item.file.replace(".jsx", "")}`;
+            navigator.clipboard?.writeText(importPath);
+            showToast(`Copied ${importPath}`);
+          });
+          list.appendChild(el);
+        });
+
+        block.appendChild(list);
+        catalogContainer.appendChild(block);
+      });
+
+      if (!catalogContainer.children.length) {
+        catalogContainer.innerHTML = `<div class="ds-card p-6 text-center text-sm" style="color: var(--ds-ink-muted);">No matching components found.</div>`;
+      }
+    }
+
+    themeToggle.addEventListener("click", () => {
+      isDark = !isDark;
+      root.classList.toggle("ds-dark", isDark);
+      themeLabel.textContent = isDark ? "Light Preview" : "Dark Preview";
+      renderColors();
+    });
+    compSearch.addEventListener("input", renderCatalog);
+    engineFilter.addEventListener("change", renderCatalog);
+
+    renderColors();
+    renderCatalog();
+  </script>
+</body>
+</html>

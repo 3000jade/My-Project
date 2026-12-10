@@ -29,7 +29,7 @@ export default function BrandHeritageSection() {
         
         {/* Section Header */}
         <div className="max-w-3xl mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#1b4d4b]/10 text-[#1b4d4b] rounded-full text-[10px] font-bold uppercase tracking-[0.1em] mb-4">
+          <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#1b4d4b]/10 text-[#1b4d4b] rounded-full text-xs font-bold uppercase tracking-[0.1em] mb-4">
             <span className="w-1.5 h-1.5 rounded-full bg-[#e28468]"></span>
             CORE COMMITMENTS
           </div>
@@ -53,9 +53,9 @@ export default function BrandHeritageSection() {
               <div>
                 <div className="flex items-center justify-between mb-6">
                   <div className="w-12 h-12 rounded-[4px] bg-[#1b4d4b]/10 text-[#1b4d4b] flex items-center justify-center">
-                    <span className="material-symbols-outlined text-[24px]">{item.icon}</span>
+                    <span className="material-symbols-outlined text-2xl">{item.icon}</span>
                   </div>
-                  <span className="text-[10px] font-bold tracking-[0.1em] uppercase text-[#e28468] bg-[#e28468]/10 px-2.5 py-1 rounded-full">
+                  <span className="text-xs font-bold tracking-[0.1em] uppercase text-[#e28468] bg-[#e28468]/10 px-2.5 py-1 rounded-full">
                     {item.badge}
                   </span>
                 </div>
@@ -71,7 +71,7 @@ export default function BrandHeritageSection() {
 
               <div className="pt-6 mt-6 border-t border-[#e5e5df]/60 flex items-center text-xs font-semibold text-[#1b4d4b] uppercase tracking-wider">
                 <span>Certified Standard</span>
-                <span className="material-symbols-outlined text-[16px] ml-1">check</span>
+                <span className="material-symbols-outlined text-base ml-1">check</span>
               </div>
             </div>
           ))}

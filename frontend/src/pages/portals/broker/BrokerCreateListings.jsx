@@ -64,6 +64,7 @@ import {
   mergeNearbyPlaceItems,
   syncNearbyPinsFromItems,
 } from '../../../lib/nearbyPlaces';
+import { matchPsgcLocation } from '../../../lib/matchPsgcLocation';
 
 const STEPS = [
   { id: 1, title: 'Details & Price', icon: Tag },
@@ -223,6 +224,10 @@ export default function BrokerCreateListings() {
   const [mapSearchQuery, setMapSearchQuery] = useState('');
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [addressSuggestions, setAddressSuggestions] = useState([]);
+  const [streetSuggestions, setStreetSuggestions] = useState([]);
+  const [isStreetSearching, setIsStreetSearching] = useState(false);
+  const [pinnedAddressSuggestion, setPinnedAddressSuggestion] = useState('');
+  const skipNextStreetSearchRef = useRef(false);
   const latestPinRequestRef = useRef(0);
 
   // Unsaved changes guard
@@ -338,7 +343,6 @@ export default function BrokerCreateListings() {
           ...prev,
           listing_id: p.listing_id || p.listingId || '',
           title: p.title || '',
-          description: p.description || p.publicRemarks || '',
           transaction_type: 'For Sale',
           propertyCategory: p.property_category || p.propertyCategory || custom.propertyCategory || 'Residential',
           property_type: p.property_type || p.type || 'House & Lot',
@@ -668,16 +672,58 @@ export default function BrokerCreateListings() {
     }));
   };
 
+  const applyPsgcMatch = async (addressText) => {
+    try {
+      const matched = await matchPsgcLocation(addressText, phLocationService);
+      if (!matched) return;
+      setFormData((prev) => ({
+        ...prev,
+        region: matched.region || prev.region,
+        region_psgc_code: matched.region_psgc_code || prev.region_psgc_code,
+        province: matched.province || (matched.region_psgc_code === '13' ? matched.region : prev.province),
+        state_or_province:
+          matched.province || (matched.region_psgc_code === '13' ? matched.region : prev.state_or_province),
+        state: matched.province || (matched.region_psgc_code === '13' ? matched.region : prev.state),
+        province_psgc_code:
+          matched.region_psgc_code === '13'
+            ? ''
+            : matched.province_psgc_code || prev.province_psgc_code,
+        city: matched.city || prev.city,
+        location: matched.city || prev.location,
+        city_psgc_code: matched.city_psgc_code || prev.city_psgc_code,
+        barangay: matched.barangay || prev.barangay,
+        barangay_psgc_code: matched.barangay_psgc_code || prev.barangay_psgc_code,
+      }));
+    } catch {
+      // Non-fatal: manual PSGC dropdowns remain editable
+    }
+  };
+
   const handlePinMoved = async (pos) => {
     const reqId = ++latestPinRequestRef.current;
     try {
       const geo = await mapsService.reverse(pos[0], pos[1]);
       if (geo && reqId === latestPinRequestRef.current) {
-        setFormData((prev) => ({
-          ...prev,
-          latitude: pos[0].toFixed(7),
-          longitude: pos[1].toFixed(7),
-        }));
+        const formatted = String(geo.formattedAddress || '').trim().slice(0, 160);
+        setFormData((prev) => {
+          const hasCustomAddress = Boolean(prev.address && prev.address.trim());
+          if (!hasCustomAddress && formatted) {
+            skipNextStreetSearchRef.current = true;
+          }
+          return {
+            ...prev,
+            latitude: pos[0].toFixed(7),
+            longitude: pos[1].toFixed(7),
+            address: !hasCustomAddress && formatted ? formatted : prev.address,
+          };
+        });
+        if (formatted) {
+          if (!formData.address?.trim()) {
+            await applyPsgcMatch(formatted);
+          } else {
+            setPinnedAddressSuggestion(formatted);
+          }
+        }
       }
     } catch {
       // Ignore reverse geocode errors when offline
@@ -730,6 +776,93 @@ export default function BrokerCreateListings() {
       clearTimeout(timer);
     };
   }, [mapSearchQuery, currentStep]);
+
+  // Debounced Google Maps predictions when typing directly in Step 2 #street-address
+  useEffect(() => {
+    const query = (formData.address || '').trim();
+    if (skipNextStreetSearchRef.current) {
+      skipNextStreetSearchRef.current = false;
+      setStreetSuggestions([]);
+      setIsStreetSearching(false);
+      return;
+    }
+    if (query.length < 3 || currentStep !== 2) {
+      if (query.length < 3) setStreetSuggestions([]);
+      setIsStreetSearching(false);
+      return;
+    }
+    let cancelled = false;
+    setIsStreetSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await mapsService.autocomplete(query, 'ph');
+        if (!cancelled && Array.isArray(results)) {
+          setStreetSuggestions(results);
+        }
+      } catch {
+        // Ignore transient autocomplete errors
+      } finally {
+        if (!cancelled) setIsStreetSearching(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.address, currentStep]);
+
+  const handleStreetInputChange = (nextAddress) => {
+    setIsDirty(true);
+    setPinnedAddressSuggestion('');
+    setFormData((prev) => ({ ...prev, address: nextAddress }));
+  };
+
+  const handleSelectStreetSuggestion = async (item) => {
+    const label = String(
+      item.description || item.display_name || item.label || item.mainText || ''
+    ).trim();
+    if (!label) return;
+    skipNextStreetSearchRef.current = true;
+    setIsDirty(true);
+    setStreetSuggestions([]);
+    setPinnedAddressSuggestion('');
+    setMapSearchQuery(label);
+    setFormData((prev) => ({
+      ...prev,
+      address: label.slice(0, 160),
+    }));
+
+    const lat = item.lat || item.latitude;
+    const lng = item.lon || item.lng || item.longitude;
+    let resolvedAddressForPsgc = label;
+    if (lat && lng) {
+      handleMapPositionChange([parseFloat(lat), parseFloat(lng)]);
+    } else {
+      setIsGeocoding(true);
+      try {
+        const geo = await mapsService.geocode(label, 'ph');
+        if (geo?.latitude && geo?.longitude) {
+          handleMapPositionChange([parseFloat(geo.latitude), parseFloat(geo.longitude)]);
+        }
+        if (geo?.formattedAddress) {
+          resolvedAddressForPsgc = geo.formattedAddress;
+        }
+      } finally {
+        setIsGeocoding(false);
+      }
+    }
+    await applyPsgcMatch(resolvedAddressForPsgc);
+  };
+
+  const handleApplyPinnedAddress = async () => {
+    if (!pinnedAddressSuggestion) return;
+    const nextAddress = pinnedAddressSuggestion.slice(0, 160);
+    skipNextStreetSearchRef.current = true;
+    setIsDirty(true);
+    setFormData((prev) => ({ ...prev, address: nextAddress }));
+    setPinnedAddressSuggestion('');
+    await applyPsgcMatch(nextAddress);
+  };
 
   const handleSelectAddressSuggestion = async (item) => {
     const label = item.description || item.display_name || item.label || item.mainText || '';
@@ -1449,7 +1582,7 @@ export default function BrokerCreateListings() {
                   onClick={() => setConfirmResetOpen(true)}
                   className="min-h-11 px-3.5 border-[#E2E8F0] bg-white text-[#1E293B] font-semibold rounded-lg cursor-pointer"
                 >
-                  <RotateCcw className="size-4 mr-1.5 text-[#FF8559]" />
+                  <RotateCcw className="size-4 mr-1.5 text-[#F68E61]" />
                   Reset
                 </Button>
               )}
@@ -1563,7 +1696,7 @@ export default function BrokerCreateListings() {
                     </span>
                     <div className="relative z-10 min-w-0">
                       <p
-                        className={`text-[11px] font-medium ${isActive ? 'text-white/80' : 'text-[#64748B]'
+                        className={`text-xs font-medium ${isActive ? 'text-white/80' : 'text-[#64748B]'
                           }`}
                       >
                         Step {step.id}
@@ -1578,8 +1711,8 @@ export default function BrokerCreateListings() {
 
           {/* Validation / Submission Alert */}
           {submissionError && (
-            <Alert className="bg-white border-[#FF8559] rounded-xl">
-              <AlertCircle className="size-4 text-[#FF8559]" />
+            <Alert className="bg-white border-[#F68E61] rounded-xl">
+              <AlertCircle className="size-4 text-[#F68E61]" />
               <AlertTitle className="text-[#1E293B] font-bold">
                 {submissionError.title}
               </AlertTitle>
@@ -1592,7 +1725,7 @@ export default function BrokerCreateListings() {
                         key={i}
                         type="button"
                         onClick={() => setCurrentStep(err.step)}
-                        className="px-2.5 py-1 rounded-md bg-[#FFF5F5] border border-[#FF8559]/40 text-xs font-semibold text-[#FF8559] hover:bg-red-50 cursor-pointer"
+                        className="px-2.5 py-1 rounded-md bg-[#FFF5F5] border border-[#F68E61]/40 text-xs font-semibold text-[#F68E61] hover:bg-red-50 cursor-pointer"
                       >
                         Step {err.step}: {err.field}
                       </button>
@@ -1652,6 +1785,13 @@ export default function BrokerCreateListings() {
                       isGeocoding={isGeocoding}
                       addressSuggestions={addressSuggestions}
                       onSelectAddressSuggestion={handleSelectAddressSuggestion}
+                      streetSuggestions={streetSuggestions}
+                      isStreetSearching={isStreetSearching}
+                      onStreetInputChange={handleStreetInputChange}
+                      onSelectStreetSuggestion={handleSelectStreetSuggestion}
+                      pinnedAddressSuggestion={pinnedAddressSuggestion}
+                      onApplyPinnedAddress={handleApplyPinnedAddress}
+                      onDismissPinnedAddress={() => setPinnedAddressSuggestion('')}
                       onSuggestNearbyPlaces={handleSuggestNearbyPlaces}
                       onToast={toast}
                       renderMap={(focusTarget) => (
@@ -1932,13 +2072,13 @@ export default function BrokerCreateListings() {
               <table className="w-full text-left border-collapse">
                 <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0]">
                   <tr>
-                    <th className="py-2.5 px-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    <th className="py-2.5 px-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                       Field
                     </th>
-                    <th className="py-2.5 px-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                    <th className="py-2.5 px-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                       Current Value
                     </th>
-                    <th className="py-2.5 px-3.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] text-right">
+                    <th className="py-2.5 px-3.5 text-xs font-semibold uppercase tracking-wider text-[#64748B] text-right">
                       Action
                     </th>
                   </tr>
@@ -1950,7 +2090,7 @@ export default function BrokerCreateListings() {
                         <span className="text-xs font-semibold text-[#1E293B] block">{err.field}</span>
                       </td>
                       <td className="py-2.5 px-3.5 align-middle">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
                           {err.value || 'Missing'}
                         </span>
                       </td>

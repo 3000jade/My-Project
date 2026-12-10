@@ -197,7 +197,7 @@ export default function Footer() {
           </div>
           <Link
             to="/contact"
-            className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-[#FF8559] hover:bg-[#F07144] text-white text-sm font-semibold transition-colors self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            className="inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-[#F68E61] hover:bg-[#E5794A] text-white text-sm font-semibold transition-colors self-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
           >
             <span>Contact a Branch</span>
             <ArrowRight className="size-4" aria-hidden="true" />

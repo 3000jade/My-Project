@@ -15,7 +15,7 @@ export default function AgentCard({ member, variants }) {
         />
       </div>
       <h4 className="text-xl font-bold font-display text-tertiary">{member.name}</h4>
-      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 font-sans mt-1">{member.role}</p>
+      <p className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans mt-1">{member.role}</p>
     </motion.div>
   );
 }

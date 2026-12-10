@@ -3,7 +3,7 @@ name: modern-saas-design
 description: >-
   Use whenever the user requests a design update, redesign, UI improvement, or UX enhancement
   for Human Shelter Realty. Enforces the mandatory 6-step workflow (Inspect, Analyze, Propose,
-  Approval Gate, Implement, Verify), Modern SaaS design tokens (Teal #0F766E, Coral #FF6B6B),
+  Approval Gate, Implement, Verify), Modern SaaS design tokens (Teal #0F766E, Terracotta #F68E61),
   role-based layout profiles, and strict scope control.
 ---
 
@@ -43,7 +43,7 @@ $$\text{INSPECT} \longrightarrow \text{ANALYZE} \longrightarrow \text{PROPOSE} \
 ### Step 5: Implement
 After receiving user approval:
 - Update only the approved components, styles, and files.
-- Follow established Modern SaaS design tokens (`#0F766E` Teal, `#FF6B6B` Coral, `#F8FAFC` Ground, `#FFFFFF` Surface, 8px radius, 8px grid).
+- Follow established Modern SaaS design tokens (`#0F766E` Teal, `#F68E61` Terracotta, `#F8FAFC` Ground, `#FFFFFF` Surface, 8px radius, 8px grid).
 - Reuse shared UI components; do not create duplicate primitives.
 - Strictly preserve business logic, API calls, and routing.
 
@@ -61,7 +61,7 @@ After receiving user approval:
 │  BASE CANVAS:      Slate Alabaster Ground (#F8FAFC)                     │
 │  SURFACE ELEVATION: Pure White (#FFFFFF) with 1px Border (#E2E8F0)     │
 │  PRIMARY BRAND:    Teal (#0F766E) | Hover (#115E59) | Active (#14B8A6) │
-│  CONVERSION ACCENT: Coral (#FF6B6B)                                    │
+│  CONVERSION ACCENT: Terracotta (#F68E61)                               │
 │  TYPOGRAPHIC INK:  Slate 800 (#1E293B) | Slate 500 Muted (#64748B)     │
 └────────────────────────────────────────────────────────────────────────┘
 ```
@@ -70,7 +70,7 @@ After receiving user approval:
 - **Theme:** Modern SaaS
 - **Primary:** Teal `#0F766E` (Hover: `#115E59`)
 - **Secondary:** `#14B8A6`
-- **Accent (Conversion & CTAs):** Coral `#FF6B6B`
+- **Accent (Conversion & CTAs):** Terracotta `#F68E61`
 - **Background (Canvas):** `#F8FAFC`
 - **Surface (Containers, Cards, Modals):** `#FFFFFF`
 - **Primary Text:** `#1E293B` (Slate 800)
@@ -140,7 +140,7 @@ Before modifying any project files, present the proposal in this exact format:
 After completing an approved design update, execute and document this checklist:
 
 - [ ] Design follows the Modern SaaS theme.
-- [ ] Teal (`#0F766E`) and Coral (`#FF6B6B`) colors applied consistently.
+- [ ] Teal (`#0F766E`) and Terracotta (`#F68E61`) colors applied consistently.
 - [ ] Standard border radius is 8px (`rounded-lg`).
 - [ ] Existing reusable components leveraged without redundant duplication.
 - [ ] Responsive layouts work correctly across mobile, tablet, and desktop.

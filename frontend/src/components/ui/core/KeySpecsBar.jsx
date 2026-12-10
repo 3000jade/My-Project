@@ -20,10 +20,10 @@ export default function KeySpecsBar({ specs }) {
               className={`flex items-center gap-4 ${idx !== 0 ? 'lg:pl-6' : ''} ${idx > 0 ? 'pt-4 md:pt-0' : ''}`}
             >
               <div className="w-10 h-10 rounded-[4px] bg-[#1b4d4b]/5 text-[#1b4d4b] flex items-center justify-center flex-shrink-0 border border-[#1b4d4b]/10">
-                <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
+                <span className="material-symbols-outlined text-xl">{item.icon}</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-gray-500 font-sans">
+                <span className="text-xs font-bold uppercase tracking-[0.1em] text-gray-500 font-sans">
                   {item.label}
                 </span>
                 <span className="text-sm md:text-base font-semibold text-[#0f1722] font-sans">

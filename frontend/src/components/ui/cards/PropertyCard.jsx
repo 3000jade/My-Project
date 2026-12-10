@@ -124,6 +124,7 @@ export default function PropertyCard({
   const city = property.city || property.location_raw?.city || property.location?.city || '';
   const province = property.state_or_province || property.province || property.location_raw?.stateOrProvince || property.location?.state || property.location?.stateOrProvince || '';
   const displayLocation = [city, province].filter(Boolean).join(', ') || (typeof property.location === 'string' ? property.location : 'Metro Manila, Philippines');
+  const propertyNameSubtitle = String(property.title || property.property_title || '').trim() || displayLocation;
 
   // Specs: Bedrooms, Bathrooms, Parking, Floor Area with unit
   const beds = property.bedrooms_total ?? property.bedroomsTotal ?? property.beds ?? property.specs?.beds ?? property.specs?.bedroomsTotal ?? null;
@@ -259,7 +260,7 @@ export default function PropertyCard({
             <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 flex-wrap max-w-[75%]">
               <span
                 data-testid={isClosed ? 'card-sold-badge' : 'card-transaction-badge'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-xs text-[11px] font-semibold shadow-xs ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full backdrop-blur-xs text-xs font-semibold shadow-xs ${
                   isClosed
                     ? 'bg-slate-900/90 text-white'
                     : 'bg-white/95 text-[#1E293B] font-medium'
@@ -271,7 +272,7 @@ export default function PropertyCard({
 
               {condition && !isClosed && (
                 <span
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[11px] font-semibold text-[#0F766E] shadow-xs border border-teal-100/60"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-xs font-semibold text-[#0F766E] shadow-xs border border-teal-100/60"
                   data-testid="card-condition-badge"
                 >
                   <ConditionIcon className="size-3.5 shrink-0 text-[#0F766E]" aria-hidden="true" />
@@ -282,7 +283,7 @@ export default function PropertyCard({
               {isSelected && typeof onSelect === 'function' && (
                 <span
                   data-testid={selectionMode ? 'card-featured-badge' : 'card-map-focused-badge'}
-                  className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0F766E] text-white text-[11px] font-semibold shadow-xs"
+                  className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#0F766E] text-white text-xs font-semibold shadow-xs"
                 >
                   {selectionMode ? 'Featured' : 'Pinned on Map • Click again for details'}
                 </span>
@@ -318,14 +319,14 @@ export default function PropertyCard({
 
             {/* Under Contract Contextual Overlay Banner */}
             {isUnderContract && (
-              <div className="absolute bottom-0 inset-x-0 bg-amber-500/90 backdrop-blur-xs text-white text-[10px] font-bold py-1 px-3 text-center uppercase tracking-wider z-10 shadow-xs">
+              <div className="absolute bottom-0 inset-x-0 bg-amber-500/90 backdrop-blur-xs text-white text-xs font-bold py-1 px-3 text-center uppercase tracking-wider z-10 shadow-xs">
                 Under Contract • Backup Inquiries Welcome
               </div>
             )}
 
             {/* Sold / Closed Contextual Overlay Banner */}
             {isClosed && (
-              <div className="absolute bottom-0 inset-x-0 bg-slate-900/85 backdrop-blur-xs text-white text-[10px] font-bold py-1 px-3 text-center uppercase tracking-widest z-10 shadow-xs">
+              <div className="absolute bottom-0 inset-x-0 bg-slate-900/85 backdrop-blur-xs text-white text-xs font-bold py-1 px-3 text-center uppercase tracking-widest z-10 shadow-xs">
                 Transaction Closed • Sold Benchmark
               </div>
             )}
@@ -334,7 +335,7 @@ export default function PropertyCard({
           {/* Content Section below photo */}
           <div className="space-y-3 px-1">
             {/* Coral dash + Uppercase Property Type */}
-            <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center gap-1.5 min-w-0 text-xs font-bold uppercase tracking-wider text-slate-400">
               <span className="w-4 h-0.5 bg-[#E07A5F] rounded-full shrink-0" />
               <span className="truncate">{propertyType}</span>
             </div>
@@ -352,7 +353,7 @@ export default function PropertyCard({
               )}
               <p className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
                 <IconMapPin size={14} stroke={2} className="text-[#0F766E] shrink-0" aria-hidden="true" />
-                <span className="truncate">{displayLocation}</span>
+                <span className="truncate">{propertyNameSubtitle}</span>
               </p>
             </div>
 
@@ -488,9 +489,9 @@ export default function PropertyCard({
                       navigate(`/properties/${propertyId}`, { state: { property, openInquiry: true } });
                     }
                   }}
-                  className="h-6 px-2.5 gap-1 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-[10px] font-semibold normal-case tracking-normal shrink-0 transition-colors cursor-pointer"
+                  className="h-6 px-2.5 gap-1 rounded-full bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#1E293B] text-xs font-semibold normal-case tracking-normal shrink-0 transition-colors cursor-pointer"
                 >
-                  <Mail className="size-3 shrink-0 text-[#FF8559]" aria-hidden="true" />
+                  <Mail className="size-3 shrink-0 text-[#F68E61]" aria-hidden="true" />
                   <span>Inquire Now</span>
                 </Button>
               )}
@@ -502,7 +503,7 @@ export default function PropertyCard({
             {/* Footer: Selling Price & View Property Pill Button */}
             <div className="flex items-end justify-between gap-2 pt-0.5">
               <div>
-                <span className="block text-[11px] text-slate-400 font-medium">
+                <span className="block text-xs text-slate-400 font-medium">
                   {isClosed ? 'Sold benchmark' : isUnderContract ? 'Contract pending' : 'Selling Price'}
                 </span>
                 <p className={`text-xl sm:text-2xl font-bold tracking-tight ${isClosed ? 'text-slate-700' : 'text-[#0F4C5C]'

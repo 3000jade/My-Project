@@ -96,7 +96,7 @@ export default function LotPropertiesCard({
 
           {/* Area Badge */}
           <div className="shrink-0 text-right">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-semibold">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-semibold">
               {lot.area_sqm ? `${Number(lot.area_sqm).toLocaleString()} m²` : '0 m²'}
             </span>
           </div>
@@ -131,7 +131,7 @@ export default function LotPropertiesCard({
             <select
               value={lot.status || 'Active'}
               onChange={handleStatusChange}
-              className="text-[11px] font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-hidden focus:border-[#0F766E] cursor-pointer"
+              className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-hidden focus:border-[#0F766E] cursor-pointer"
             >
               {STATUS_OPTIONS.map((st) => (
                 <option key={st.value} value={st.value}>
@@ -148,7 +148,7 @@ export default function LotPropertiesCard({
         <div className="border-t border-slate-100 p-3 bg-slate-50/60 rounded-b-xl space-y-2.5" onClick={(e) => e.stopPropagation()}>
           {/* Property Type Selector */}
           <div>
-            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
+            <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
               Property Type
             </label>
             <select
@@ -166,7 +166,7 @@ export default function LotPropertiesCard({
 
           {/* Price per sqm metric */}
           {lot.price > 0 && lot.area_sqm > 0 && (
-            <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
+            <div className="flex items-center justify-between text-xs text-slate-500 px-1">
               <span>Price per m²:</span>
               <span className="font-mono font-semibold text-slate-700">
                 ₱{Math.round(lot.price / lot.area_sqm).toLocaleString()}/m²
@@ -180,7 +180,7 @@ export default function LotPropertiesCard({
               <button
                 type="button"
                 onClick={() => onDuplicate && onDuplicate(lotKey)}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-[#0F766E] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#0F766E] font-medium transition-colors cursor-pointer"
                 title="Duplicate geometry onto adjacent parcel"
               >
                 <Copy className="w-3 h-3" />
@@ -190,7 +190,7 @@ export default function LotPropertiesCard({
               <button
                 type="button"
                 onClick={() => onSlice && onSlice(lotKey)}
-                className="inline-flex items-center gap-1 text-[11px] text-[#0F766E] hover:text-teal-800 font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-[#0F766E] hover:text-teal-800 font-medium transition-colors cursor-pointer"
                 title="Split parcel in two"
               >
                 <Scissors className="w-3 h-3" />
@@ -200,7 +200,7 @@ export default function LotPropertiesCard({
               <button
                 type="button"
                 onClick={() => onOpenResize && onOpenResize(lot)}
-                className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium transition-colors cursor-pointer"
                 title="Resize by exact m² or dimensions"
               >
                 <Maximize2 className="w-3 h-3" />
@@ -211,7 +211,7 @@ export default function LotPropertiesCard({
             <button
               type="button"
               onClick={() => onDelete && onDelete(lotKey)}
-              className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
               title="Erase lot"
             >
               <Eraser className="w-3 h-3" />

@@ -67,7 +67,7 @@ export default function ProposalReviewDrawer({
         {/* Header */}
         <DrawerHeader className="p-6 border-b border-[#E2E8F0] dark:border-slate-800 flex flex-col justify-start bg-[#F8FAFC] dark:bg-slate-800/50">
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-900">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-900">
               <Clock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
               Pending Broker Review
             </span>
@@ -94,7 +94,7 @@ export default function ProposalReviewDrawer({
 
           {/* Proposing Agent Dossier Card */}
           <div className="p-4 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-800 shadow-2xs space-y-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-slate-400 block">
               Submission Agent & Notes
             </span>
             <div className="flex items-center justify-between">
@@ -104,10 +104,10 @@ export default function ProposalReviewDrawer({
                 </div>
                 <div>
                   <p className="text-xs font-bold text-[#1E293B] dark:text-slate-100">{agent.full_name || 'Assigned Agent'}</p>
-                  <p className="text-[11px] text-[#64748B] dark:text-slate-400">{agent.email || 'agent@hsr.com'}</p>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400">{agent.email || 'agent@hsr.com'}</p>
                 </div>
               </div>
-              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                 {new Date(proposal.created_at || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
@@ -128,21 +128,21 @@ export default function ProposalReviewDrawer({
 
             {/* Title Comparison */}
             <div className={`p-3 rounded-lg border text-xs transition-colors ${
-              isChanged('title') ? 'bg-[#FF8559]/5 border-[#FF8559]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
+              isChanged('title') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
             }`}>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider">Listing Title</span>
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Listing Title</span>
                 {isChanged('title') && (
-                  <span className="text-[10px] font-bold text-[#FF8559] bg-[#FF8559]/10 px-1.5 py-0.5 rounded">Modified</span>
+                  <span className="text-xs font-bold text-[#F68E61] bg-[#F68E61]/10 px-1.5 py-0.5 rounded">Modified</span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="text-slate-500 dark:text-slate-400">
-                  <span className="block text-[10px] text-slate-400 font-sans">Current Live:</span>
+                  <span className="block text-xs text-slate-400 font-sans">Current Live:</span>
                   <p className="font-medium mt-0.5">{original.title || '—'}</p>
                 </div>
                 <div className={isChanged('title') ? 'text-[#0F766E] dark:text-teal-400 font-semibold' : 'text-slate-700 dark:text-slate-200'}>
-                  <span className="block text-[10px] text-slate-400 font-sans">Proposed:</span>
+                  <span className="block text-xs text-slate-400 font-sans">Proposed:</span>
                   <p className="mt-0.5">{proposed.title || original.title || '—'}</p>
                 </div>
               </div>
@@ -150,23 +150,23 @@ export default function ProposalReviewDrawer({
 
             {/* Price Comparison */}
             <div className={`p-3 rounded-lg border text-xs transition-colors ${
-              isChanged('price') ? 'bg-[#FF8559]/5 border-[#FF8559]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
+              isChanged('price') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
             }`}>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider">Valuation Price</span>
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Valuation Price</span>
                 {isChanged('price') && (
-                  <span className="text-[10px] font-bold text-[#FF8559] bg-[#FF8559]/10 px-1.5 py-0.5 rounded">Modified</span>
+                  <span className="text-xs font-bold text-[#F68E61] bg-[#F68E61]/10 px-1.5 py-0.5 rounded">Modified</span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-4 font-mono">
                 <div>
-                  <span className="block text-[10px] text-slate-400 font-sans">Current Live:</span>
+                  <span className="block text-xs text-slate-400 font-sans">Current Live:</span>
                   <p className="text-slate-600 dark:text-slate-400 font-medium mt-0.5">
                     ₱{Number(original.price || original.price_raw || 0).toLocaleString()}
                   </p>
                 </div>
                 <div>
-                  <span className="block text-[10px] text-slate-400 font-sans">Proposed:</span>
+                  <span className="block text-xs text-slate-400 font-sans">Proposed:</span>
                   <p className={`font-bold mt-0.5 ${isChanged('price') ? 'text-[#0F766E] dark:text-teal-400' : 'text-slate-700 dark:text-slate-200'}`}>
                     ₱{Number(proposed.price || original.price || 0).toLocaleString()}
                   </p>
@@ -177,18 +177,18 @@ export default function ProposalReviewDrawer({
             {/* Condition & Status Comparison */}
             <div className="grid grid-cols-2 gap-3">
               <div className={`p-3 rounded-lg border text-xs ${
-                isChanged('property_condition') ? 'bg-[#FF8559]/5 border-[#FF8559]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
+                isChanged('property_condition') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
               }`}>
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider block mb-1">Condition</span>
-                <p className="text-slate-500 dark:text-slate-400 line-through text-[11px]">{original.property_condition || '—'}</p>
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block mb-1">Condition</span>
+                <p className="text-slate-500 dark:text-slate-400 line-through text-xs">{original.property_condition || '—'}</p>
                 <p className="font-bold text-[#0F766E] dark:text-teal-400 mt-0.5">{proposed.property_condition || original.property_condition || '—'}</p>
               </div>
 
               <div className={`p-3 rounded-lg border text-xs ${
-                isChanged('standard_status') ? 'bg-[#FF8559]/5 border-[#FF8559]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
+                isChanged('standard_status') ? 'bg-[#F68E61]/5 border-[#F68E61]/30' : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
               }`}>
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider block mb-1">Publication Status</span>
-                <p className="text-slate-500 dark:text-slate-400 line-through text-[11px]">{original.standard_status || 'Active'}</p>
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block mb-1">Publication Status</span>
+                <p className="text-slate-500 dark:text-slate-400 line-through text-xs">{original.standard_status || 'Active'}</p>
                 <p className="font-bold text-[#0F766E] dark:text-teal-400 mt-0.5">{proposed.standard_status || original.standard_status || 'Active'}</p>
               </div>
             </div>
@@ -196,27 +196,27 @@ export default function ProposalReviewDrawer({
             {/* Specifications Comparison */}
             <div className={`p-3 rounded-lg border text-xs ${
               (isChanged('bedrooms_total') || isChanged('bathrooms_total_integer') || isChanged('living_area')) 
-                ? 'bg-[#FF8559]/5 border-[#FF8559]/30' 
+                ? 'bg-[#F68E61]/5 border-[#F68E61]/30' 
                 : 'bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800'
             }`}>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider">Specifications</span>
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider">Specifications</span>
               </div>
               <div className="grid grid-cols-3 gap-3 text-center">
                 <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-[10px] text-[#64748B] dark:text-slate-400 block">Beds</span>
+                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Beds</span>
                   <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
                     {proposed.bedrooms_total ?? original.bedrooms ?? original.specs?.beds ?? 0}
                   </span>
                 </div>
                 <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-[10px] text-[#64748B] dark:text-slate-400 block">Baths</span>
+                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Baths</span>
                   <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
                     {proposed.bathrooms_total_integer ?? original.bathrooms ?? original.specs?.baths ?? 0}
                   </span>
                 </div>
                 <div className="p-2 bg-[#F8FAFC] dark:bg-slate-800 rounded border border-[#E2E8F0] dark:border-slate-700">
-                  <span className="text-[10px] text-[#64748B] dark:text-slate-400 block">Area</span>
+                  <span className="text-xs text-[#64748B] dark:text-slate-400 block">Area</span>
                   <span className="font-bold font-mono text-[#0F766E] dark:text-teal-400 text-sm">
                     {proposed.living_area ?? original.sqm ?? original.specs?.livingArea ?? '—'} m²
                   </span>
@@ -226,8 +226,8 @@ export default function ProposalReviewDrawer({
 
             {/* Narrative Comparison */}
             {isChanged('public_remarks') && (
-              <div className="p-3 rounded-lg border border-[#FF8559]/30 bg-[#FF8559]/5 text-xs space-y-2">
-                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-[10px] tracking-wider block">
+              <div className="p-3 rounded-lg border border-[#F68E61]/30 bg-[#F68E61]/5 text-xs space-y-2">
+                <span className="font-semibold text-[#64748B] dark:text-slate-400 uppercase text-xs tracking-wider block">
                   Updated Narrative / Public Remarks
                 </span>
                 <div className="p-2.5 bg-white dark:bg-slate-900 rounded border border-[#E2E8F0] dark:border-slate-800 text-slate-700 dark:text-slate-300 whitespace-pre-line text-xs leading-relaxed">

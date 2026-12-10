@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {
   IconSearch,
   IconCalculator,
   IconMessageCircle,
@@ -10,6 +10,7 @@ import {
   IconShieldCheck,
   IconPhoneCall
 } from '@tabler/icons-react';
+import { PageContainer } from '@/components/ui/layout/LayoutPrimitives';
 import cmsService from '@/services/cmsService';
 import {
   HOMEPAGE_CMS_SLUGS,
@@ -109,6 +110,7 @@ const BUYERS_GUIDE_STEPS = [
 
 export default function BuyerProtectionPromiseSection() {
   const navigate = useNavigate();
+  const shouldReduceMotion = useReducedMotion();
   const [sectionData, setSectionData] = useState(DEFAULT_BUYER_PROTECTION_SECTION);
   const [activeStep, setActiveStep] = useState(BUYERS_GUIDE_STEPS[0].id);
 
@@ -145,75 +147,111 @@ export default function BuyerProtectionPromiseSection() {
   }));
 
   return (
-    <section 
-      id="buyer-protection" 
-      className="w-full bg-white py-16 md:py-24 border-b border-[#E2E8F0] relative z-20 font-sans text-[#1E293B]"
+    <section
+      id="buyer-protection"
+      className="w-full bg-surface py-12 md:py-16 lg:py-24 border-b border-outline relative z-20 font-sans text-on-surface"
     >
-      <div className="relative z-10 w-full max-w-7xl mx-auto px-5 md:px-10 lg:px-16">
-        
+      <PageContainer variant="public" className="relative z-10">
+
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-16">
+        <div className="text-center max-w-3xl mx-auto mb-10 md:mb-14">
           <div className="flex items-center justify-center gap-3 mb-4">
-            <span className="w-6 h-[2px] bg-[#0F766E]" />
-            <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
+            <span className="w-6 h-0.5 bg-primary" />
+            <span className="text-xs font-bold tracking-widest text-primary uppercase">
               {sectionData.subtitle || 'Buyers Guide'}
             </span>
-            <span className="w-6 h-[2px] bg-[#0F766E]" />
+            <span className="w-6 h-0.5 bg-primary" />
           </div>
-          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#1E293B] tracking-tight leading-tight font-display mb-6">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-on-surface tracking-tight leading-tight font-display mb-4">
             {sectionData.title || 'Buyers Guide'}
           </h2>
           {sectionData.description && (
-            <p className="text-base sm:text-lg text-[#64748B] font-normal leading-relaxed">
+            <p className="text-sm sm:text-base text-on-surface-variant font-normal leading-relaxed">
               {sectionData.description}
             </p>
           )}
         </div>
 
         {/* Interactive Vertical Timeline */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
-          
-          {/* Left Column: Timeline Steps Navigation */}
-          <div className="lg:col-span-5 relative">
-            <div className="absolute left-[23px] top-4 bottom-4 w-0.5 bg-[#CBD5E1] hidden sm:block" />
-            
-            <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+
+          {/* Left Column: Timeline Steps Navigation (+ inline detail on mobile/tablet) */}
+          <div className="lg:col-span-5 relative min-w-0">
+            <div className="absolute left-10 top-6 bottom-6 w-0.5 bg-outline-variant hidden sm:block" />
+
+            <div className="space-y-3 md:space-y-4">
               {steps.map((step) => {
                 const isActive = activeStep === step.id;
-                
+                const Icon = step.icon;
+
                 return (
-                  <div 
-                    key={step.id}
-                    onClick={() => setActiveStep(step.id)}
-                    className={`relative flex items-start gap-4 sm:gap-6 p-4 rounded-xl cursor-pointer transition-all duration-300 ${
-                      isActive ? 'bg-white shadow-md border border-[#E2E8F0]' : 'hover:bg-[#1E293B]/5 border border-transparent'
-                    }`}
-                  >
-                    <div className={`relative z-10 shrink-0 w-12 h-12 rounded-full border-[3px] flex items-center justify-center font-mono font-bold transition-colors duration-300 ${
-                      isActive ? 'bg-[#0F766E] border-[#0F766E] text-white' : 'bg-white border-[#CBD5E1] text-[#64748B]'
-                    }`}>
-                      {step.number}
-                    </div>
-                    <div className="pt-2">
-                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0F766E] mb-1">
-                        {step.badge}
+                  <div key={step.id} className="relative">
+                    <button
+                      type="button"
+                      onClick={() => setActiveStep(step.id)}
+                      aria-expanded={isActive}
+                      className={`relative w-full min-h-11 text-left flex items-start gap-4 sm:gap-6 p-4 rounded-xl cursor-pointer transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 ${
+                        isActive
+                          ? 'bg-surface shadow-md border border-outline'
+                          : 'hover:bg-surface-variant/60 border border-transparent'
+                      }`}
+                    >
+                      <span
+                        className={`relative z-10 shrink-0 size-12 rounded-full border-2 flex items-center justify-center font-sans tabular-nums font-bold transition-colors duration-200 ${
+                          isActive
+                            ? 'bg-primary border-primary text-white'
+                            : 'bg-surface border-outline-variant text-on-surface-variant'
+                        }`}
+                      >
+                        {step.number}
+                      </span>
+                      <div className="pt-1 min-w-0">
+                        <div className="text-xs font-sans font-bold uppercase tracking-wider text-primary mb-1">
+                          {step.badge}
+                        </div>
+                        <h3 className={`text-base sm:text-lg font-bold mb-1 transition-colors ${isActive ? 'text-on-surface' : 'text-on-surface-variant'}`}>
+                          {step.title}
+                        </h3>
+                        <p className={`text-sm leading-relaxed transition-all duration-200 ${isActive ? 'text-on-surface-variant block' : 'hidden'}`}>
+                          {step.shortDesc}
+                        </p>
                       </div>
-                      <h3 className={`text-lg font-bold mb-1 transition-colors ${isActive ? 'text-[#1E293B]' : 'text-[#64748B]'}`}>
-                        {step.title}
-                      </h3>
-                      <p className={`text-sm leading-relaxed transition-all duration-300 ${isActive ? 'text-[#64748B] h-auto opacity-100' : 'h-0 opacity-0 overflow-hidden'}`}>
-                        {step.shortDesc}
-                      </p>
-                    </div>
+                    </button>
+
+                    {/* Mobile & Tablet Inline Accordion Detail */}
+                    {isActive && (
+                      <div className="lg:hidden mt-3 bg-surface rounded-xl p-6 border border-outline shadow-xs">
+                        <div className="size-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
+                          <Icon size={24} stroke={2} />
+                        </div>
+                        <p className="text-sm sm:text-base text-on-surface-variant leading-relaxed mb-6">
+                          {step.extendedDesc}
+                        </p>
+                        {step.stats.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-outline">
+                            {step.stats.map((stat, i) => (
+                              <div key={i}>
+                                <div className="text-2xl font-sans tabular-nums font-bold text-primary mb-1">
+                                  {stat.value}
+                                </div>
+                                <div className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
+                                  {stat.label}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Right Column: Detailed Info Panel */}
-          <div className="lg:col-span-7">
-            <div className="sticky top-32 bg-white rounded-3xl p-8 sm:p-10 border border-[#D8DFDF] shadow-[0_20px_60px_rgba(13,68,70,0.08)]">
+          {/* Right Column: Detailed Info Panel (Desktop) */}
+          <div className="hidden lg:block lg:col-span-7 min-w-0">
+            <div className="sticky top-28 bg-surface rounded-xl p-8 xl:p-10 border border-outline shadow-md">
               <AnimatePresence mode="wait">
                 {steps.map((step) => {
                   if (activeStep !== step.id) return null;
@@ -222,31 +260,31 @@ export default function BuyerProtectionPromiseSection() {
                   return (
                     <motion.div
                       key={step.id}
-                      initial={{ opacity: 0, y: 15 }}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -15 }}
-                      transition={{ duration: 0.3 }}
+                      exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
+                      transition={{ duration: shouldReduceMotion ? 0 : 0.25 }}
                       className="flex flex-col h-full"
                     >
-                      <div className="w-16 h-16 rounded-2xl bg-[#0D4446]/5 text-[#0D4446] flex items-center justify-center mb-8">
+                      <div className="size-16 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-6">
                         <Icon size={32} stroke={2} />
                       </div>
-                      
-                      <h3 className="text-2xl sm:text-3xl font-extrabold text-[#141717] mb-6 leading-tight">
+
+                      <h3 className="text-2xl xl:text-3xl font-extrabold text-on-surface mb-4 leading-tight">
                         {step.title}
                       </h3>
-                      
-                      <p className="text-base sm:text-lg text-[#5C6768] leading-relaxed mb-10">
+
+                      <p className="text-base xl:text-lg text-on-surface-variant leading-relaxed mb-8">
                         {step.extendedDesc}
                       </p>
 
-                      <div className="grid grid-cols-2 gap-6 mt-auto pt-8 border-t border-[#D8DFDF]">
+                      <div className="grid grid-cols-2 gap-6 mt-auto pt-6 border-t border-outline">
                         {step.stats.map((stat, i) => (
                           <div key={i}>
-                            <div className="text-3xl font-mono font-bold text-[#0D4446] mb-1">
+                            <div className="text-3xl font-sans tabular-nums font-bold text-primary mb-1">
                               {stat.value}
                             </div>
-                            <div className="text-xs uppercase tracking-wider font-bold text-[#8E9A9B]">
+                            <div className="text-xs uppercase tracking-wider font-bold text-on-surface-variant">
                               {stat.label}
                             </div>
                           </div>
@@ -261,12 +299,12 @@ export default function BuyerProtectionPromiseSection() {
         </div>
 
         {/* Action Banner */}
-        <div className="mt-20 rounded-[16px] p-6 sm:p-10 bg-[#0F766E] text-white shadow-lg flex flex-col lg:flex-row items-center justify-between gap-8 relative overflow-hidden">
+        <div className="mt-12 md:mt-16 rounded-xl p-6 sm:p-8 lg:p-10 bg-primary text-white shadow-md flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-8 relative overflow-hidden">
           <div className="absolute -right-20 -top-20 opacity-5 pointer-events-none">
             <IconSearch size={300} />
           </div>
           <div className="space-y-2 text-center lg:text-left relative z-10">
-            <div className="text-xs font-mono uppercase tracking-[0.2em] text-[#CCFBF1] font-bold">
+            <div className="text-xs font-sans uppercase tracking-widest text-tertiary-container font-bold">
               Subtitle
             </div>
             <h4 className="text-2xl sm:text-3xl font-bold font-display mb-2">
@@ -277,19 +315,19 @@ export default function BuyerProtectionPromiseSection() {
             </p>
           </div>
 
-          <div className="relative z-10 shrink-0">
+          <div className="relative z-10 shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => navigate('/contact')}
-              className="h-14 px-8 rounded-full bg-[#FF8559] hover:bg-[#F07144] text-white font-bold text-sm uppercase tracking-wider flex items-center gap-3 shadow-md transition-all cursor-pointer active:scale-95"
+              className="min-h-12 h-12 w-full sm:w-auto px-8 rounded-full bg-accent hover:bg-accent-hover text-white font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-md transition-all cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
               <IconPhoneCall size={20} stroke={2.5} />
-              <span>Talk to a Buyer's Agent</span>
+              <span>Talk to a Buyer&apos;s Agent</span>
             </button>
           </div>
         </div>
 
-      </div>
+      </PageContainer>
     </section>
   );
 }

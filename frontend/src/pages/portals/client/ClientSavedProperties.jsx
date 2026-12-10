@@ -1,67 +1,83 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Bookmark, 
-  Trash2, 
-  ExternalLink, 
-  MapPin, 
-  Compass, 
-  Search, 
-  Check, 
+import {
+  Bookmark,
+  Trash2,
+  ExternalLink,
+  MapPin,
+  Compass,
+  Search,
+  Check,
   RotateCcw,
-  Bed,
-  Bath,
-  Car,
-  Maximize2
+  AlertCircle,
+  X,
 } from 'lucide-react';
 import PageHeader from '../../../components/dashboard/PageHeader';
 import { clientUserService } from '../../../services/clientUserService';
+import { AppMotionProvider } from '@/lib/motion';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function ClientSavedProperties() {
   const navigate = useNavigate();
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [lastRemoved, setLastRemoved] = useState(null);
   const [toastMessage, setToastMessage] = useState('');
+  const [pendingId, setPendingId] = useState(null);
+  const [undoing, setUndoing] = useState(false);
 
-  useEffect(() => {
-    let mounted = true;
-    async function fetchSaved() {
-      try {
-        const list = await clientUserService.getSavedProperties();
-        if (mounted) setProperties(list);
-      } catch (err) {
-        console.warn('Failed to fetch saved properties:', err);
-      } finally {
-        if (mounted) setLoading(false);
-      }
+  const loadSavedProperties = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const list = await clientUserService.getSavedProperties();
+      setProperties(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(err?.message || 'Could not load your saved properties. Please try again.');
+    } finally {
+      setLoading(false);
     }
-    fetchSaved();
-    return () => { mounted = false; };
   }, []);
 
+  useEffect(() => {
+    loadSavedProperties();
+  }, [loadSavedProperties]);
+
   const handleRemove = async (property) => {
+    if (!property?.id || pendingId) return;
+    setPendingId(property.id);
     try {
       const updated = await clientUserService.removeSavedProperty(property.id);
-      setProperties(updated);
+      setProperties(Array.isArray(updated) ? updated : []);
       setLastRemoved(property);
-      setToastMessage(`"${property.title || property.name}" removed from saved list.`);
+      setToastMessage(`"${property.title || property.name || 'Listing'}" removed from saved list.`);
     } catch (err) {
-      console.warn('Error removing property:', err);
+      setError(err?.message || 'Could not remove property from your saved list.');
+    } finally {
+      setPendingId(null);
     }
   };
 
   const handleUndo = async () => {
-    if (!lastRemoved) return;
+    if (!lastRemoved?.id || undoing) return;
+    setUndoing(true);
     try {
       const restored = await clientUserService.saveProperty(lastRemoved.id);
-      setProperties(restored);
+      setProperties(Array.isArray(restored) ? restored : []);
+      setToastMessage(`Restored "${lastRemoved.title || lastRemoved.name || 'Listing'}" to your saved list.`);
       setLastRemoved(null);
-      setToastMessage(`Restored "${lastRemoved.title || lastRemoved.name}" to your saved list.`);
     } catch (err) {
-      console.warn('Error restoring property:', err);
+      setError(err?.message || 'Could not restore saved property.');
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -74,20 +90,42 @@ export default function ClientSavedProperties() {
   });
 
   return (
-    <div className="space-y-6 font-sans antialiased text-[#141717]">
+    <AppMotionProvider>
+    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full font-sans text-on-surface">
       <PageHeader
-        title="Saved Properties"
-        subtitle="Manage your shortlisted luxury residential portfolio assets and track private inquiries."
         actions={
-          <Link
-            to="/properties"
-            className="h-[46px] px-5 bg-[#0D4446] hover:bg-[#083335] text-white rounded-xl text-xs font-bold font-sans uppercase tracking-wider inline-flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+          <Button
+            asChild
+            className="h-11 px-5 bg-primary hover:bg-primary-hover text-white gap-2"
           >
-            <Compass className="w-4 h-4" />
-            <span>Discover More Properties</span>
-          </Link>
+            <Link to="/properties">
+              <Compass className="size-4" />
+              <span>Discover More Properties</span>
+            </Link>
+          </Button>
         }
       />
+
+      {error && (
+        <Alert variant="destructive" className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="size-4 shrink-0" />
+            <div>
+              <AlertTitle>Unable to Load Saved Properties</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={loadSavedProperties}
+            className="h-11 px-4 shrink-0 bg-surface"
+          >
+            Retry
+          </Button>
+        </Alert>
+      )}
 
       {/* Undo Toast Banner */}
       <AnimatePresence>
@@ -96,199 +134,247 @@ export default function ClientSavedProperties() {
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="p-4 bg-white rounded-xl border border-[#D8DFDF] shadow-md flex items-center justify-between text-xs"
+            className="p-4 bg-surface rounded-xl border border-outline shadow-md flex items-center justify-between gap-3 text-xs"
           >
-            <div className="flex items-center gap-2 text-[#0D4446] font-medium">
-              <Check className="w-4 h-4 text-emerald-600" />
+            <div className="flex items-center gap-2 text-primary font-medium">
+              <Check className="size-4 text-emerald-600 shrink-0" />
               <span>{toastMessage}</span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 shrink-0">
               {lastRemoved && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={handleUndo}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0D4446]/10 text-[#0D4446] hover:bg-[#0D4446]/20 font-bold uppercase tracking-wider text-[11px] cursor-pointer transition-colors"
+                  disabled={undoing}
+                  className="h-11 px-3 gap-1.5"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Undo</span>
-                </button>
+                  <RotateCcw className="size-4" />
+                  <span>{undoing ? 'Restoring...' : 'Undo'}</span>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
-                onClick={() => { setToastMessage(''); setLastRemoved(null); }}
-                className="text-slate-400 hover:text-slate-600 text-xs font-medium cursor-pointer"
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  setToastMessage('');
+                  setLastRemoved(null);
+                }}
+                aria-label="Dismiss notification"
+                className="size-11 text-on-surface-variant"
               >
-                ✕
-              </button>
+                <X className="size-4" />
+              </Button>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Filter / Search Bar */}
-      <div className="bg-white p-3 sm:p-4 rounded-xl border border-[#D8DFDF] flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xs">
-        <div className="relative w-full sm:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search saved properties by title, district, or property type..."
-            className="w-full h-[46px] pl-10 pr-4 rounded-lg bg-[#FBFBF9] border border-[#D8DFDF] focus:bg-white focus:border-[#0D4446] text-xs outline-none transition-colors"
-          />
-        </div>
-        <div className="text-xs font-mono text-[#5C6768] self-end sm:self-center">
-          Showing <strong>{filteredProperties.length}</strong> of {properties.length} saved
-        </div>
-      </div>
+      <Card className="bg-surface border-outline shadow-xs">
+        <CardContent className="p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="relative w-full sm:max-w-md">
+            <Search className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search saved properties by title, location, or type..."
+              aria-label="Search saved properties"
+              className="w-full h-11 pl-9 pr-4 bg-background border-outline text-sm"
+            />
+          </div>
+          <div className="text-xs text-on-surface-variant tabular-nums self-end sm:self-center">
+            Showing <strong>{filteredProperties.length}</strong> of {properties.length} saved
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Property Cards Grid */}
-      {filteredProperties.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-[#D8DFDF] space-y-4">
-          <Bookmark className="w-12 h-12 text-slate-300 mx-auto" />
-          <div className="space-y-1">
-            <h3 className="text-base font-display font-bold text-[#141717]">
-              No saved properties found
-            </h3>
-            <p className="text-xs sm:text-sm text-[#5C6768] max-w-md mx-auto">
-              {searchQuery
-                ? 'No properties match your active search filter. Try clearing your query.'
-                : 'You have not shortlisted any properties yet. Explore our portfolio to save residences.'}
-            </p>
-          </div>
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-xs font-bold uppercase tracking-wider rounded-lg text-gray-700 cursor-pointer"
-            >
-              Clear Filter
-            </button>
-          ) : (
-            <Link
-              to="/properties"
-              className="inline-flex items-center gap-2 h-[46px] px-6 bg-[#0D4446] hover:bg-[#083335] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm transition-all"
-            >
-              <Compass className="w-4 h-4" />
-              <span>Browse Catalog</span>
-            </Link>
-          )}
+      {loading ? (
+        <div
+          data-testid="saved-properties-skeleton"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+        >
+          {[1, 2, 3].map((idx) => (
+            <Card key={idx} className="bg-surface border-outline shadow-xs overflow-hidden">
+              <Skeleton className="h-56 w-full rounded-none" />
+              <CardContent className="p-4 flex flex-col gap-4">
+                <Skeleton className="h-6 w-36" />
+                <div className="grid grid-cols-4 gap-2">
+                  <Skeleton className="h-12 w-full rounded-lg" />
+                  <Skeleton className="h-12 w-full rounded-lg" />
+                  <Skeleton className="h-12 w-full rounded-lg" />
+                  <Skeleton className="h-12 w-full rounded-lg" />
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
+      ) : filteredProperties.length === 0 ? (
+        <Card className="p-12 text-center bg-surface border-outline shadow-xs">
+          <div className="flex flex-col items-center gap-4">
+            <Bookmark className="size-12 text-slate-300" />
+            <div className="flex flex-col gap-1">
+              <h3 className="text-base font-bold text-on-surface">
+                No saved properties found
+              </h3>
+              <p className="text-sm text-on-surface-variant max-w-md mx-auto">
+                {searchQuery
+                  ? 'No properties match your active search filter. Try clearing your query.'
+                  : 'You have not shortlisted any properties yet. Explore our portfolio to save residences.'}
+              </p>
+            </div>
+            {searchQuery ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSearchQuery('')}
+                className="h-11 px-4"
+              >
+                Clear Filter
+              </Button>
+            ) : (
+              <Button
+                asChild
+                className="h-11 px-6 bg-primary hover:bg-primary-hover text-white gap-2"
+              >
+                <Link to="/properties">
+                  <Compass className="size-4" />
+                  <span>Browse Catalog</span>
+                </Link>
+              </Button>
+            )}
+          </div>
+        </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           <AnimatePresence>
-            {filteredProperties.map((prop) => (
-              <motion.div
-                key={prop.id}
-                layout
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.92 }}
-                transition={{ duration: 0.2 }}
-                className="bg-white rounded-2xl border border-[#D8DFDF] hover:border-[#0D4446]/40 overflow-hidden shadow-xs hover:shadow-lg transition-all flex flex-col justify-between group"
-              >
-                <div>
-                  {/* Photo with Overlay Badges */}
-                  <div className="relative h-56 overflow-hidden bg-slate-900">
-                    <img
-                      src={prop.image || prop.mainImage || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=800&auto=format&fit=crop'}
-                      alt={prop.title || prop.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
+            {filteredProperties.map((prop) => {
+              const title = prop.title || prop.name || 'Saved Property';
+              const isRemoving = pendingId === prop.id;
+              return (
+                <motion.div
+                  key={prop.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.92 }}
+                  transition={{ duration: 0.2 }}
+                  className="bg-surface rounded-xl border border-outline hover:border-primary/40 overflow-hidden shadow-xs hover:shadow-md transition-all motion-reduce:transition-none flex flex-col justify-between group"
+                >
+                  <div>
+                    {/* Photo with Overlay Badges */}
+                    <div className="relative h-56 overflow-hidden bg-slate-900">
+                      <img
+                        src={prop.image || prop.mainImage || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=800&auto=format&fit=crop'}
+                        alt={title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out motion-reduce:transition-none"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-                    <div className="absolute top-3 left-3 z-10">
-                      <span className="backdrop-blur-md bg-white/95 text-[#0D4446] text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                        {prop.propertyType || prop.property_type || 'Estate'}
-                      </span>
+                      <div className="absolute top-3 left-3 z-10">
+                        <Badge variant="outline" className="bg-white/95 text-primary border-outline">
+                          {prop.propertyType || prop.property_type || 'Estate'}
+                        </Badge>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={isRemoving}
+                        onClick={() => handleRemove(prop)}
+                        aria-label={`Remove ${title} from saved properties`}
+                        className="absolute top-2 right-2 z-10 size-11 rounded-full bg-white/90 hover:bg-red-50 text-slate-600 hover:text-red-600 shadow-sm"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+
+                      <div className="absolute bottom-3 left-4 right-4 z-10 text-white">
+                        <h4 className="text-base font-bold leading-tight line-clamp-1">
+                          {title}
+                        </h4>
+                        <p className="flex items-center gap-1 text-xs text-slate-200 mt-1 truncate">
+                          <MapPin className="size-4 text-slate-300 shrink-0" />
+                          <span>{prop.location || prop.address || 'Metro Manila'}</span>
+                        </p>
+                      </div>
                     </div>
 
-                    <button
+                    {/* Body Content */}
+                    <CardContent className="p-4 flex flex-col gap-4">
+                      <div>
+                        <span className="text-xs font-semibold uppercase text-accent block leading-none mb-1">
+                          List Price
+                        </span>
+                        <div className="text-xl font-bold text-on-surface tracking-tight tabular-nums">
+                          {prop.price || prop.formattedPrice || 'Price on Request'}
+                        </div>
+                      </div>
+
+                      {/* Architectural Specifications Grid */}
+                      <div className="grid grid-cols-4 gap-2 text-center">
+                        <div className="p-2 bg-background rounded-lg border border-outline">
+                          <span className="text-xs uppercase text-on-surface-variant block">Area</span>
+                          <span className="text-xs font-bold text-primary tabular-nums mt-1 block truncate">
+                            {prop.area || `${prop.floor_area || 0} sqm`}
+                          </span>
+                        </div>
+                        <div className="p-2 bg-background rounded-lg border border-outline">
+                          <span className="text-xs uppercase text-on-surface-variant block">Beds</span>
+                          <span className="text-xs font-bold text-primary tabular-nums mt-1 block">
+                            {prop.bedrooms || prop.beds || '—'}
+                          </span>
+                        </div>
+                        <div className="p-2 bg-background rounded-lg border border-outline">
+                          <span className="text-xs uppercase text-on-surface-variant block">Baths</span>
+                          <span className="text-xs font-bold text-primary tabular-nums mt-1 block">
+                            {prop.bathrooms || prop.baths || '—'}
+                          </span>
+                        </div>
+                        <div className="p-2 bg-background rounded-lg border border-outline">
+                          <span className="text-xs uppercase text-on-surface-variant block">Parking</span>
+                          <span className="text-xs font-bold text-primary tabular-nums mt-1 block">
+                            {prop.parking || '2 Cars'}
+                          </span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </div>
+
+                  {/* Footer Action Bar */}
+                  <CardFooter className="px-4 py-3 border-t border-outline bg-background flex items-center justify-between gap-2">
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isRemoving}
                       onClick={() => handleRemove(prop)}
-                      className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-red-50 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors shadow-sm cursor-pointer"
-                      title="Remove from saved properties"
+                      className="h-11 px-3 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 gap-1.5"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      <Trash2 className="size-4" />
+                      <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
+                    </Button>
 
-                    <div className="absolute bottom-3 left-3.5 right-3.5 z-10 text-white">
-                      <h4 className="text-base font-display font-bold leading-tight line-clamp-1">
-                        {prop.title || prop.name}
-                      </h4>
-                      <p className="flex items-center gap-1 text-[11px] text-stone-200 mt-0.5 truncate">
-                        <MapPin className="w-3.5 h-3.5 text-stone-300 shrink-0" />
-                        <span>{prop.location || prop.address || 'Metro Manila'}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Body Content */}
-                  <div className="p-4 sm:p-5 space-y-4">
-                    <div>
-                      <span className="text-[10px] font-mono font-bold uppercase text-[#E76F51] block leading-none mb-1">
-                        List Price
-                      </span>
-                      <div className="text-xl sm:text-2xl font-bold font-sans text-[#141717] tracking-tight">
-                        {prop.price || prop.formattedPrice || 'Price on Request'}
-                      </div>
-                    </div>
-
-                    {/* Architectural Specifications Pill Grid */}
-                    <div className="grid grid-cols-4 gap-2 text-center">
-                      <div className="p-2 bg-[#FBFBF9] rounded-lg border border-[#E5EBEB]">
-                        <span className="text-[9px] font-mono uppercase text-[#5C6768] block">Area</span>
-                        <span className="text-xs font-bold text-[#0D4446] font-mono mt-0.5 block truncate">
-                          {prop.area || `${prop.floor_area || 0} sqm`}
-                        </span>
-                      </div>
-                      <div className="p-2 bg-[#FBFBF9] rounded-lg border border-[#E5EBEB]">
-                        <span className="text-[9px] font-mono uppercase text-[#5C6768] block">Beds</span>
-                        <span className="text-xs font-bold text-[#0D4446] font-mono mt-0.5 block">
-                          {prop.bedrooms || prop.beds || '—'}
-                        </span>
-                      </div>
-                      <div className="p-2 bg-[#FBFBF9] rounded-lg border border-[#E5EBEB]">
-                        <span className="text-[9px] font-mono uppercase text-[#5C6768] block">Baths</span>
-                        <span className="text-xs font-bold text-[#0D4446] font-mono mt-0.5 block">
-                          {prop.bathrooms || prop.baths || '—'}
-                        </span>
-                      </div>
-                      <div className="p-2 bg-[#FBFBF9] rounded-lg border border-[#E5EBEB]">
-                        <span className="text-[9px] font-mono uppercase text-[#5C6768] block">Parking</span>
-                        <span className="text-xs font-bold text-[#0D4446] font-mono mt-0.5 block">
-                          {prop.parking || '2 Cars'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer Action Bar */}
-                <div className="px-4 sm:px-5 py-3.5 border-t border-[#E5EBEB] bg-[#FBFBF9] flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(prop)}
-                    className="text-[11px] font-bold text-red-600 hover:text-red-700 flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Remove</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/properties/${prop.id}`)}
-                    className="h-[38px] px-4 rounded-lg bg-[#0D4446] hover:bg-[#083335] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-                  >
-                    <span>View Dossier</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </motion.div>
-            ))}
+                    <Button
+                      type="button"
+                      onClick={() => navigate(`/properties/${prop.id}`)}
+                      className="h-11 px-4 bg-primary hover:bg-primary-hover text-white text-xs font-semibold gap-1.5"
+                    >
+                      <span>View Dossier</span>
+                      <ExternalLink className="size-4" />
+                    </Button>
+                  </CardFooter>
+                </motion.div>
+              );
+            })}
           </AnimatePresence>
         </div>
       )}
     </div>
+    </AppMotionProvider>
   );
 }

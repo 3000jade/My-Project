@@ -24,6 +24,7 @@ import {
   Car,
   Footprints,
   Info,
+  X,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -73,7 +74,7 @@ const SHOW_ON_MAP_OPTIONS = [
   },
 ];
 
-const Req = () => <span className="text-[#FF8559]" aria-hidden="true">*</span>;
+const Req = () => <span className="text-[#F68E61]" aria-hidden="true">*</span>;
 
 /**
  * Step 2: Location (Cascading PSGC shadcn Selects, Street, Subdivision/Condo, Google Maps Pin & Show on Map)
@@ -98,6 +99,13 @@ export default function ListingStepLocation({
   isGeocoding,
   addressSuggestions = [],
   onSelectAddressSuggestion,
+  streetSuggestions = [],
+  isStreetSearching = false,
+  onStreetInputChange,
+  onSelectStreetSuggestion,
+  pinnedAddressSuggestion = '',
+  onApplyPinnedAddress,
+  onDismissPinnedAddress,
   onSuggestNearbyPlaces,
   onToast,
   renderMap,
@@ -222,7 +230,7 @@ export default function ListingStepLocation({
               </Alert>
             )}
 
-            {/* Street Address with Text Limiter */}
+            {/* Street Address with Google Maps Autocomplete & Text Limiter */}
             <Field>
               <FieldLabel htmlFor="street-address" className="text-sm font-semibold text-[#1E293B]">
                 Street Address <Req />
@@ -237,20 +245,87 @@ export default function ListingStepLocation({
                   maxLength={ADDRESS_MAX}
                   placeholder="e.g. 24 Acacia Avenue"
                   value={addressValue}
-                  onChange={(e) => updateField({ address: e.target.value })}
+                  onChange={(e) => {
+                    if (onStreetInputChange) {
+                      onStreetInputChange(e.target.value);
+                    } else {
+                      updateField({ address: e.target.value });
+                    }
+                  }}
                   className="text-sm text-[#1E293B]"
                 />
                 <InputGroupAddon align="inline-end">
+                  {isStreetSearching && (
+                    <Loader2 className="size-3.5 motion-safe:animate-spin text-primary mr-1" aria-hidden="true" />
+                  )}
                   <InputGroupText
                     className={cn(
                       'text-xs tabular-nums',
-                      addressNearLimit ? 'text-[#FF8559] font-semibold' : 'text-[#64748B]'
+                      addressNearLimit ? 'text-[#F68E61] font-semibold' : 'text-[#64748B]'
                     )}
                   >
                     {addressValue.length} / {ADDRESS_MAX}
                   </InputGroupText>
                 </InputGroupAddon>
               </InputGroup>
+
+              {streetSuggestions.length > 0 && (
+                <div
+                  role="listbox"
+                  aria-label="Google Maps address suggestions"
+                  className="mt-1.5 border border-[#E2E8F0] rounded-lg bg-white divide-y divide-[#E2E8F0] shadow-xs"
+                >
+                  {streetSuggestions.slice(0, 5).map((item, idx) => (
+                    <Button
+                      key={item.placeId || idx}
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onSelectStreetSuggestion?.(item)}
+                      className="w-full min-h-11 h-auto px-3 py-2 text-left justify-start rounded-none hover:bg-background flex items-center gap-2.5 cursor-pointer font-normal"
+                    >
+                      <MapPin className="size-4 text-primary shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 text-left">
+                        <p className="text-sm font-medium text-on-surface truncate">
+                          {item.mainText || item.description || item.display_name || item.label}
+                        </p>
+                        {item.secondaryText && (
+                          <p className="text-xs text-on-surface-variant truncate">{item.secondaryText}</p>
+                        )}
+                      </div>
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              {pinnedAddressSuggestion && (
+                <Alert className="mt-2 bg-teal-50 border-primary/20 text-on-surface flex flex-wrap items-center justify-between gap-2 py-2.5">
+                  <AlertDescription className="text-xs text-on-surface flex-1 min-w-48">
+                    <span className="font-semibold text-primary">Pinned map address:</span>{' '}
+                    {pinnedAddressSuggestion}
+                  </AlertDescription>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={onApplyPinnedAddress}
+                      className="min-h-11 border-[#0F766E]/30 text-[#0F766E] hover:bg-[#CCFBF1]/40 font-semibold"
+                    >
+                      Use pinned address
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Dismiss pinned address"
+                      onClick={onDismissPinnedAddress}
+                      className="min-h-11 min-w-11 text-[#64748B] hover:text-[#1E293B]"
+                    >
+                      <X className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </Alert>
+              )}
             </Field>
 
             {/* Cascading Region / Province / City / Barangay */}

@@ -248,10 +248,10 @@ export default function SalesAdminCommunication() {
                       type="button"
                       variant="ghost"
                       onClick={() => setSelectedId(tx.id)}
-                      className={`w-full h-auto justify-start text-left rounded-xl px-4 py-3 border border-r-2 border-b-2 normal-case tracking-normal font-normal shadow-sm hover:shadow-md transition-all flex flex-col items-start gap-1 ${
+                      className={`w-full h-auto justify-start text-left rounded-xl px-4 py-3 border normal-case tracking-normal font-normal shadow-sm hover:shadow-md transition-all flex flex-col items-start gap-1 ${
                         isActive
-                          ? 'bg-teal-50/70 border-primary/40 border-r-primary/35 border-b-primary/35 hover:bg-teal-50/80'
-                          : 'bg-surface border-outline border-r-slate-200/90 border-b-slate-200/90 hover:bg-surface'
+                          ? 'bg-teal-50/70 border-primary/40 hover:bg-teal-50/80'
+                          : 'bg-surface border-outline hover:bg-surface'
                       }`}
                     >
                       <div className="flex items-center justify-between w-full gap-2">

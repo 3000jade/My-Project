@@ -790,10 +790,20 @@ export interface AdminCreatedAccountEmailData {
   fullName: string;
   email: string;
   role: string;
-  temporaryPassword: string;
+  temporaryPassword?: string;
   loginUrl: string;
+  credentialsUrl?: string;
   agencyName?: string;
   logoUrl?: string;
+}
+
+function getAccountCreatedRoleLabel(role?: string): string {
+  const normalized = String(role || '').trim().toLowerCase();
+  if (normalized === 'admin') return 'Super Administrator';
+  if (normalized === 'sales_admin') return 'Sales Administrator';
+  if (normalized === 'broker') return 'Real Estate Broker';
+  if (normalized === 'client') return 'Client';
+  return 'Licensed Agent';
 }
 
 export function buildAdminCreatedAccountEmailHtml(data: AdminCreatedAccountEmailData): string {
@@ -801,72 +811,84 @@ export function buildAdminCreatedAccountEmailHtml(data: AdminCreatedAccountEmail
   const safeAgency = escapeHtml(agency);
   const safeName = escapeHtml(data.fullName.trim() || 'there');
   const safeEmail = escapeHtml(data.email.trim());
-  const safePassword = escapeHtml(data.temporaryPassword);
-  const safeLoginUrl = escapeHtml(data.loginUrl);
+  const safeActionUrl = escapeHtml((data.credentialsUrl || data.loginUrl).trim());
+  const safeLoginUrl = escapeHtml(data.loginUrl.trim());
   const safeLogoUrl = data.logoUrl?.trim() ? escapeHtml(data.logoUrl.trim()) : '';
-  const roleMeta = getInviteRoleMeta(data.role);
+  const roleLabel = getAccountCreatedRoleLabel(data.role);
 
   const logoHtml = safeLogoUrl
-    ? `<img src="${safeLogoUrl}" alt="${safeAgency}" height="32" style="display: block; height: 32px; width: auto; border: 0;" />`
-    : `<span style="font-size: 14px; line-height: 20px; font-weight: 700; color: #0F766E; letter-spacing: 0.02em;">${safeAgency}</span>`;
+    ? `<img src="${safeLogoUrl}" alt="${safeAgency}" height="34" style="display: block; height: 34px; width: auto; border: 0;" />`
+    : `<span style="font-size: 15px; line-height: 22px; font-weight: 700; color: #0F766E; letter-spacing: 0.02em;">${safeAgency}</span>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your ${safeAgency} Account Is Ready</title>
+  <title>Your ${safeAgency} ${escapeHtml(roleLabel)} Account Is Ready</title>
 </head>
-<body style="margin: 0; padding: 24px 16px; background-color: #F8FAFC; font-family: 'Figtree', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
-  <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 520px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-top: 3px solid #0F766E; border-radius: 12px; overflow: hidden;">
+<body style="margin: 0; padding: 32px 16px; background-color: #F8FAFC; font-family: 'Figtree', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1E293B;">
+  <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 540px; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-top: 4px solid #0F766E; border-radius: 12px; overflow: hidden;">
     <tr>
-      <td style="padding: 24px 24px 16px 24px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; text-align: left;">
-        ${logoHtml}
-        <h1 style="margin: 16px 0 0 0; color: #1E293B; font-size: 20px; line-height: 28px; font-weight: 600;">Your Account Has Been Created</h1>
+      <td style="padding: 28px 28px 20px 28px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; text-align: left;">
+        <table border="0" cellpadding="0" cellspacing="0" width="100%">
+          <tr>
+            <td align="left" valign="middle">${logoHtml}</td>
+            <td align="right" valign="middle">
+              <span style="display: inline-block; padding: 4px 10px; background-color: #CCFBF1; color: #0F766E; border-radius: 9999px; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;">${escapeHtml(roleLabel)}</span>
+            </td>
+          </tr>
+        </table>
+        <h1 style="margin: 20px 0 6px 0; color: #1E293B; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em;">Your Portal Account Is Ready</h1>
+        <p style="margin: 0; font-size: 14px; line-height: 20px; color: #64748B;">Welcome to ${safeAgency}</p>
       </td>
     </tr>
     <tr>
-      <td style="padding: 24px;">
-        <p style="margin: 0 0 8px 0; font-size: 14px; line-height: 20px; font-weight: 600; color: #1E293B;">Hi ${safeName},</p>
-        <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 20px; color: #64748B;">
-          An administrator has created your <strong style="color: #1E293B;">${roleMeta.roleLabel}</strong> account on <strong style="color: #1E293B;">${safeAgency}</strong>. Use the temporary password below to sign in for the first time.
+      <td style="padding: 28px;">
+        <p style="margin: 0 0 10px 0; font-size: 15px; line-height: 22px; font-weight: 600; color: #1E293B;">Hi ${safeName},</p>
+        <p style="margin: 0 0 20px 0; font-size: 14px; line-height: 22px; color: #64748B;">
+          An administrator has created your <strong style="color: #1E293B;">${escapeHtml(roleLabel)}</strong> account on <strong style="color: #1E293B;">${safeAgency}</strong>. For your security, your temporary password is hidden behind the secure link below.
         </p>
 
-        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 8px; margin-bottom: 16px;">
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; margin-bottom: 24px;">
           <tr>
-            <td style="padding: 16px;">
-              <p style="margin: 0 0 8px 0; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #64748B;">Sign-In Details</p>
-              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-size: 14px; line-height: 20px;">
+            <td style="padding: 18px 20px;">
+              <p style="margin: 0 0 10px 0; font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #0F766E;">Account Summary</p>
+              <table border="0" cellpadding="0" cellspacing="0" width="100%" style="font-size: 14px; line-height: 22px;">
                 <tr>
-                  <td style="padding: 4px 0; color: #64748B; font-weight: 500; width: 38%;">Role</td>
-                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600;">${roleMeta.roleLabel}</td>
+                  <td style="padding: 4px 0; color: #64748B; font-weight: 500; width: 38%;">Portal Role</td>
+                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600;">${escapeHtml(roleLabel)}</td>
                 </tr>
                 <tr>
-                  <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Email</td>
-                  <td style="padding: 4px 0; color: #1E293B; word-break: break-all;">${safeEmail}</td>
+                  <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Sign-In Email</td>
+                  <td style="padding: 4px 0; color: #1E293B; font-weight: 500; word-break: break-all;">${safeEmail}</td>
                 </tr>
                 <tr>
                   <td style="padding: 4px 0; color: #64748B; font-weight: 500;">Temp Password</td>
-                  <td style="padding: 4px 0; color: #0F766E; font-weight: 700; font-family: monospace; letter-spacing: 0.03em;">${safePassword}</td>
+                  <td style="padding: 4px 0; color: #1E293B; font-weight: 600; letter-spacing: 0.08em;">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</td>
                 </tr>
               </table>
             </td>
           </tr>
         </table>
 
-        <p style="margin: 0 0 20px 0; font-size: 13px; line-height: 20px; color: #64748B;">
-          For your security, please update your password after signing in.
-        </p>
-
-        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 16px;">
+        <table border="0" cellpadding="0" cellspacing="0" width="100%" style="margin-bottom: 20px;">
           <tr>
             <td align="center">
-              <a href="${safeLoginUrl}" style="display: inline-block; height: 44px; line-height: 44px; padding: 0 24px; background-color: #0F766E; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">
-                Sign In to Your Portal
+              <a href="${safeActionUrl}" style="display: inline-block; height: 46px; line-height: 46px; padding: 0 28px; background-color: #0F766E; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 8px;">
+                View Credentials &amp; Sign In
               </a>
             </td>
           </tr>
         </table>
+
+        <p style="margin: 0 0 12px 0; font-size: 13px; line-height: 20px; color: #64748B; text-align: center;">
+          This secure link expires in <strong style="color: #1E293B;">24 hours</strong>. You can reveal and copy your password on that page, then sign in right away.
+        </p>
+
+        <p style="margin: 0; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 12px; line-height: 18px; color: #64748B; text-align: center;">
+          Already copied your password? <a href="${safeLoginUrl}" style="color: #0F766E; font-weight: 600; text-decoration: none;">Go directly to Sign In</a>
+        </p>
       </td>
     </tr>
   </table>

@@ -1351,7 +1351,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                                     onClick={() =>
                                       openHandoff(msg.cards?.[0] ?? currentActiveListing ?? null)
                                     }
-                                    className="self-start min-h-11 sm:min-h-8 px-4 bg-[#FF8559] text-white hover:bg-[#F07144] hover:text-white font-semibold normal-case tracking-normal text-xs shadow-xs"
+                                    className="self-start min-h-11 sm:min-h-8 px-4 bg-[#F68E61] text-white hover:bg-[#E5794A] hover:text-white font-semibold normal-case tracking-normal text-xs shadow-xs"
                                   >
                                     <UserCheck data-icon="inline-start" />
                                     Talk to an Agent
@@ -1781,7 +1781,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                           variant="ghost"
                           size="sm"
                           onClick={() => openHandoff(currentActiveListing)}
-                          className="min-h-11 sm:min-h-0 shrink-0 normal-case tracking-normal text-xs font-semibold bg-[#FF8559] text-white hover:bg-[#F07144] hover:text-white shadow-xs"
+                          className="min-h-11 sm:min-h-0 shrink-0 normal-case tracking-normal text-xs font-semibold bg-[#F68E61] text-white hover:bg-[#E5794A] hover:text-white shadow-xs"
                         >
                           <UserCheck data-icon="inline-start" />
                           Talk to an Agent
@@ -1831,7 +1831,7 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
               <div className="absolute inset-0 rounded-full border-2 border-white/40 motion-safe:animate-ping opacity-20 group-hover:opacity-40 pointer-events-none" />
               <span
                 aria-hidden="true"
-                className="absolute top-0 right-0 size-3.5 rounded-full bg-[#FF8559] ring-2 ring-white pointer-events-none"
+                className="absolute top-0 right-0 size-3.5 rounded-full bg-[#F68E61] ring-2 ring-white pointer-events-none"
               />
             </>
           )}

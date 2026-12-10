@@ -31,7 +31,7 @@ function buildCategoryDotSvg(category, isFocused = false) {
   const glyph = CATEGORY_DOT_PATHS[category] || CATEGORY_DOT_PATHS.custom;
   if (isFocused) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
-      <circle cx="18" cy="18" r="16" fill="#FF8559" fill-opacity="0.22" stroke="#FF8559" stroke-width="2.5"/>
+      <circle cx="18" cy="18" r="16" fill="#F68E61" fill-opacity="0.22" stroke="#F68E61" stroke-width="2.5"/>
       <circle cx="18" cy="18" r="12" fill="${fill}" stroke="#FFFFFF" stroke-width="2"/>
       <g transform="translate(11 11) scale(0.5833)" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         ${glyph}
@@ -65,7 +65,7 @@ function buildGooglePinIcon(google, { showPricePin, priceLabel }) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="36" viewBox="0 0 28 36" fill="none">
     <path d="M14 0C6.268 0 0 6.268 0 14C0 24.5 14 36 14 36C14 36 28 24.5 28 14C28 6.268 21.732 0 14 0Z" fill="#0F766E" stroke="#0B5953" stroke-width="1.5"/>
     <circle cx="14" cy="14" r="5" fill="#FFFFFF"/>
-    <circle cx="14" cy="14" r="2.5" fill="#FF8559"/>
+    <circle cx="14" cy="14" r="2.5" fill="#F68E61"/>
   </svg>`;
   return {
     url: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`,

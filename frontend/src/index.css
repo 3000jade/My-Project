@@ -9,12 +9,12 @@
   --color-on-primary: #ffffff;
   --color-primary-container: #134E4A;
   --color-on-primary-container: #CCFBF1;
-  --color-secondary: #FF8559;
+  --color-secondary: #F68E61;
   --color-on-secondary: #ffffff;
-  --color-secondary-container: #FEE2E2;
-  --color-accent: #FF8559;
-  --color-accent-hover: #F07144;
-  --color-accent-container: #FEE2E2;
+  --color-secondary-container: #FDF2EE;
+  --color-accent: #F68E61;
+  --color-accent-hover: #E5794A;
+  --color-accent-container: #FDF2EE;
   --color-on-accent: #FFFFFF;
   --color-background: #F8FAFC;
   --color-on-background: #1E293B;
@@ -33,7 +33,7 @@
   --color-tertiary-container: #CCFBF1;
   --color-on-tertiary-container: #115E59;
 
-  --color-coral: #FF8559;
+  --color-coral: #F68E61;
   --color-on-coral: #FFFFFF;
 
   --radius-sm: 0.25rem;
@@ -47,7 +47,7 @@
   /* Modern SaaS System Typography */
   --font-sans: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-serif: "Source Serif 4", Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-serif: var(--font-sans);
   --font-mono: "Figtree Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-label: "Figtree Variable", "Inter", sans-serif;
   --text-h1: clamp(1.5rem, 1.5vw + 1rem, 1.75rem);
@@ -72,7 +72,21 @@
   select,
   textarea {
     font-family: var(--font-sans);
-    font-size: 16px;
+  }
+
+  html {
+    font-size: 100%;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   /* Force tracking adjustments on uppercase metadata labels */
@@ -270,7 +284,7 @@
 .home-band-coral {
   background-color: #FFFFFF;
   background-image:
-    linear-gradient(rgba(255, 133, 89, 0.2), rgba(255, 255, 255, 0.35)),
+    linear-gradient(rgba(246, 142, 97, 0.12), rgba(255, 255, 255, 0.35)),
     url('/images/textures/watercolor-coral-white.webp');
   background-repeat: no-repeat;
   background-size: cover;
@@ -334,7 +348,7 @@
   --secondary-foreground: #1E293B;
   --muted: #F1F5F9;
   --muted-foreground: #64748B;
-  --accent: #FF8559;
+  --accent: #F68E61;
   --accent-foreground: #FFFFFF;
   --destructive: #DC2626;
   --border: #E2E8F0;
@@ -342,7 +356,7 @@
   --ring: #0F766E;
   --chart-1: #0F766E;
   --chart-2: #14B8A6;
-  --chart-3: #FF8559;
+  --chart-3: #F68E61;
   --chart-4: #64748B;
   --chart-5: #1E293B;
   --radius: 0.5rem;
@@ -369,7 +383,7 @@
   --secondary-foreground: #F8FAFC;
   --muted: #334155;
   --muted-foreground: #94A3B8;
-  --accent: #FF8559;
+  --accent: #F68E61;
   --accent-foreground: #FFFFFF;
   --destructive: oklch(0.704 0.191 22.216);
   --border: #334155;

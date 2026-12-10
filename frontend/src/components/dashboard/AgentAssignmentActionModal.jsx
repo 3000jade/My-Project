@@ -126,7 +126,7 @@ export default function AgentAssignmentActionModal({
               rows={3}
               className="w-full px-3 py-2 text-sm text-[#1E293B] border border-[#CBD5E1] rounded-lg focus:border-[#0F766E] focus:ring-1 focus:ring-[#0F766E] outline-none transition-colors"
             />
-            <p className="text-[11px] text-[#64748B]">
+            <p className="text-xs text-[#64748B]">
               The broker will be notified with your feedback and can reassign the listing.
             </p>
           </div>

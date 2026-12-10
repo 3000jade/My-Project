@@ -62,7 +62,7 @@ export default function GalleryCard({ property, variants }) {
 
         {/* Badge (Top Left) */}
         {property.badge && (
-          <div className="absolute top-4 md:top-6 left-4 md:left-6 z-20 bg-[teal] text-white text-[11px] font-bold uppercase tracking-wider font-sans px-4 py-1.5 shadow-md backdrop-blur-md">
+          <div className="absolute top-4 md:top-6 left-4 md:left-6 z-20 bg-[teal] text-white text-xs font-bold uppercase tracking-wider font-sans px-4 py-1.5 shadow-md backdrop-blur-md">
             {property.badge}
           </div>
         )}
@@ -79,8 +79,8 @@ export default function GalleryCard({ property, variants }) {
           {/* Details (Always visible, changes color on hover) */}
           <div className="overflow-hidden mt-2">
             <div className="flex items-center justify-start gap-2 transition-all duration-300 ease-out">
-              <span className="text-[11px] md:text-xs font-bold uppercase tracking-widest text-white group-hover:text-[Teal] transition-colors duration-300 font-sans drop-shadow-md">Click to view property</span>
-              <span className="material-symbols-outlined text-white group-hover:text-[#FF7F50] transition-colors duration-300 text-[16px] drop-shadow-md">arrow_forward</span>
+              <span className="text-xs md:text-xs font-bold uppercase tracking-widest text-white group-hover:text-[Teal] transition-colors duration-300 font-sans drop-shadow-md">Click to view property</span>
+              <span className="material-symbols-outlined text-white group-hover:text-[#FF7F50] transition-colors duration-300 text-base drop-shadow-md">arrow_forward</span>
             </div>
           </div>
         </div>

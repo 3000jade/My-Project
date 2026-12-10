@@ -298,7 +298,7 @@ export default function InquiryInboxSplitView({
   };
 
   const handleToggleInspector = () => {
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
       setMobileDrawerOpen((prev) => !prev);
     } else {
       setInspectorOpen((prev) => !prev);
@@ -387,15 +387,14 @@ export default function InquiryInboxSplitView({
                 {(scheduleBadge || primaryAppointment?.status) && (
                   <Badge
                     variant="outline"
-                    className={`text-xs normal-case tracking-normal ${
-                      scheduleBadge === 'Approved'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : scheduleBadge === 'Rejected'
-                          ? 'bg-red-50 text-red-700 border-red-200'
-                          : scheduleBadge === 'Pending Review'
-                            ? 'bg-amber-50 text-amber-800 border-amber-200'
-                            : 'bg-blue-50 text-blue-700 border-blue-200'
-                    }`}
+                    className={`text-xs normal-case tracking-normal ${scheduleBadge === 'Approved'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : scheduleBadge === 'Rejected'
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : scheduleBadge === 'Pending Review'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-blue-50 text-blue-700 border-blue-200'
+                      }`}
                   >
                     {scheduleBadge || String(primaryAppointment.status).replace(/_/g, ' ')}
                   </Badge>
@@ -613,14 +612,14 @@ export default function InquiryInboxSplitView({
     <>
       <div
         data-testid="inquiry-split-shell"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-10.5rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden lg:divide-x lg:divide-outline"
+        className="grid grid-cols-1 md:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-12rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden md:divide-x md:divide-outline"
       >
         {/* Pane 1: Conversation Thread List */}
         <div
-          className={`lg:col-span-4 xl:col-span-3 bg-surface flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden lg:flex' : 'flex'
+          className={`md:col-span-5 xl:col-span-3 bg-surface flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden md:flex' : 'flex'
             }`}
         >
-          <div className="px-4 py-3 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-2 min-h-11 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
               Conversations
             </span>
@@ -632,7 +631,7 @@ export default function InquiryInboxSplitView({
             </Badge>
           </div>
           {filterToolbar && (
-            <div className="p-3 border-b border-outline bg-background/40 shrink-0">
+            <div className="p-4 border-b border-outline bg-background/40 shrink-0">
               {filterToolbar}
             </div>
           )}
@@ -685,7 +684,7 @@ export default function InquiryInboxSplitView({
                   type="button"
                   variant="ghost"
                   onClick={() => handleSelectThread(item)}
-                  className={`relative overflow-hidden w-full shrink-0 h-auto text-left px-3.5 py-3 rounded-xl normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
+                  className={`relative overflow-hidden w-full shrink-0 h-auto text-left px-4 py-2 rounded-xl normal-case tracking-normal font-normal whitespace-normal transition-colors duration-200 min-h-11 flex items-start justify-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 ${reassignedNotice?.fadingOut ? 'opacity-0' : 'opacity-100'
                     } ${reassignedNotice
                       ? 'bg-slate-100/90'
                       : isSelected
@@ -714,7 +713,7 @@ export default function InquiryInboxSplitView({
                     </AvatarFallback>
                   </Avatar>
 
-                  <div className="min-w-0 flex-1 flex flex-col gap-1.5">
+                  <div className="min-w-0 flex-1 flex flex-col gap-1">
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`text-sm text-on-surface truncate ${isSelected || isUnread ? 'font-bold' : 'font-semibold'
@@ -722,7 +721,7 @@ export default function InquiryInboxSplitView({
                       >
                         {displayTitle}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 text-xs text-on-surface-variant tabular-nums shrink-0">
+                      <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant tabular-nums shrink-0">
                         {isUnread && (
                           <span
                             className="size-2 rounded-full bg-accent shrink-0"
@@ -734,7 +733,7 @@ export default function InquiryInboxSplitView({
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex items-center gap-1 min-w-0">
                         <p className="text-xs font-medium text-primary truncate">{displaySub}</p>
                         {item.property_price && (
                           <span className="text-xs font-semibold text-on-surface tabular-nums shrink-0">
@@ -790,11 +789,14 @@ export default function InquiryInboxSplitView({
 
         {/* Pane 2: Active Chat Thread */}
         <div
-          className={`min-w-0 min-h-0 overflow-hidden flex flex-col h-full ${inspectorOpen ? 'lg:col-span-5 xl:col-span-6' : 'lg:col-span-8 xl:col-span-9'
-            } ${mobileShowChat ? 'flex' : 'hidden lg:flex'}`}
+          className={`min-w-0 min-h-0 overflow-hidden flex flex-col h-full md:col-span-7 ${inspectorOpen ? 'xl:col-span-6' : 'xl:col-span-9'
+            } ${mobileShowChat ? 'flex' : 'hidden md:flex'}`}
         >
           {/* Mobile Back-to-List Bar */}
-          <div className="flex lg:hidden items-center justify-between gap-2 mb-2">
+          <div
+            data-testid="mobile-chat-bar"
+            className="flex md:hidden items-center justify-between gap-2 px-4 py-2 border-b border-outline bg-surface shrink-0"
+          >
             <Button
               type="button"
               variant="outline"
@@ -811,7 +813,7 @@ export default function InquiryInboxSplitView({
                 variant="outline"
                 size="sm"
                 onClick={handleToggleInspector}
-                className="min-h-11 px-3 gap-1.5 rounded-xl"
+                className="min-h-11 px-3 gap-2 rounded-xl"
               >
                 <PanelRightOpen className="size-4" aria-hidden="true" />
                 <span>Details</span>
@@ -850,8 +852,8 @@ export default function InquiryInboxSplitView({
 
         {/* Pane 3: Desktop Collapsible Context Inspector */}
         {inspectorOpen && selectedInquiry && (
-          <div className="hidden lg:flex lg:col-span-3 bg-surface flex-col overflow-hidden min-w-0 h-full">
-            <div className="px-4 py-3 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="hidden xl:flex xl:col-span-3 bg-surface flex-col overflow-hidden min-w-0 h-full">
+            <div className="px-4 py-2 min-h-11 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
                 {viewerRole === 'agent' || viewerRole === 'broker'
                   ? 'Quick Actions'
@@ -876,7 +878,7 @@ export default function InquiryInboxSplitView({
         )}
       </div>
 
-      {/* Mobile Bottom Drawer for Context Inspector */}
+      {/* Mobile & Tablet Drawer for Context Inspector */}
       <Drawer open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
         <DrawerContent className="bg-surface border-t border-outline">
           <DrawerHeader>
@@ -889,7 +891,7 @@ export default function InquiryInboxSplitView({
               {selectedInquiry?.property_title || 'Property & contact details'}
             </DrawerDescription>
           </DrawerHeader>
-          <div className="p-4 max-h-[70vh] overflow-y-auto">
+          <div className="p-4 max-h-[80vh] overflow-y-auto">
             {renderInspectorContent(selectedInquiry)}
           </div>
         </DrawerContent>

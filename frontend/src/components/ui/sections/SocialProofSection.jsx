@@ -32,7 +32,7 @@ export default function SocialProofSection() {
       <div className="w-full max-w-[1440px] mx-auto px-6 md:px-12 lg:px-16">
         
         <div className="text-center max-w-3xl mx-auto mb-12">
-          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
+          <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
             TRUST & REPUTATION
           </span>
           <h2 className="text-3xl md:text-4xl font-semibold text-[#0f1722] tracking-tight font-sans mt-1">

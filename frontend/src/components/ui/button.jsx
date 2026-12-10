@@ -5,13 +5,14 @@ import { cn } from "@/utils/cn";
 import { Spinner } from "./spinner";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-xs font-semibold uppercase tracking-wider transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer rounded-md",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-semibold transition-all duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer rounded-lg",
   {
     variants: {
       variant: {
         default: "bg-primary text-on-primary hover:bg-primary-hover shadow-xs active:bg-primary-container [&_svg]:text-on-primary [&_.material-symbols-outlined]:text-on-primary [&_[data-icon]]:text-on-primary",
-        coral: "bg-accent text-on-accent hover:bg-accent-hover shadow-xs font-bold",
-        secondary: "bg-teal-500 text-white hover:bg-primary shadow-xs",
+        terracotta: "bg-accent text-on-accent hover:bg-accent-hover shadow-xs font-semibold",
+        coral: "bg-accent text-on-accent hover:bg-accent-hover shadow-xs font-semibold",
+        secondary: "bg-surface-variant text-on-surface border border-outline hover:bg-outline/40 shadow-2xs",
         outline: "border border-outline bg-surface text-on-surface hover:bg-background hover:border-outline-variant shadow-2xs",
         ghost: "text-on-surface hover:bg-surface-variant",
         destructive: "bg-destructive text-white hover:bg-red-700 shadow-xs",

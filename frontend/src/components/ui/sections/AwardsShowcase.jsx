@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { PageContainer } from '@/components/ui/layout/LayoutPrimitives';
 import cmsService from '@/services/cmsService';
 import {
   HOMEPAGE_CMS_SLUGS,
@@ -55,6 +57,8 @@ const AWARDS_LIST = [
 ];
 
 export default function AwardsShowcase() {
+  const shouldReduceMotion = useReducedMotion();
+  const touchStartXRef = useRef(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [cmsAwards, setCmsAwards] = useState([]);
   const [sectionData, setSectionData] = useState(DEFAULT_AWARDS_SECTION);
@@ -118,6 +122,23 @@ export default function AwardsShowcase() {
     setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
   };
 
+  const handleTouchStart = (e) => {
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartXRef.current === null) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartXRef.current;
+    const deltaX = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(deltaX) < 40) return;
+    if (deltaX < 0) {
+      handleNext();
+    } else {
+      handlePrev();
+    }
+  };
+
   // Helper to determine position relative to center
   const getIndexOffset = (index) => {
     const diff = index - activeIndex;
@@ -131,28 +152,21 @@ export default function AwardsShowcase() {
   };
 
   return (
-    <section className="py-20 bg-white border-t border-[#E2E8F0] overflow-hidden text-[#1E293B]">
-      <div className="max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16 text-center mb-12">
-        <h2 className="text-3xl md:text-4xl font-display font-extrabold text-[#1E293B] mb-4 uppercase tracking-tight">
+    <section className="py-12 md:py-16 lg:py-24 bg-surface border-t border-outline overflow-hidden text-on-surface">
+      <PageContainer variant="public" className="text-center mb-10 md:mb-12">
+        <h2 className="text-2xl sm:text-3xl lg:text-4xl font-display font-extrabold text-on-surface mb-4 uppercase tracking-tight">
           {sectionData.title || 'Section Title'}
         </h2>
-        <p className="text-[#64748B] max-w-2xl mx-auto text-sm md:text-base">
+        <p className="text-on-surface-variant max-w-2xl mx-auto text-sm md:text-base">
           {sectionData.description || 'Section description.'}
         </p>
-      </div>
+      </PageContainer>
 
-      <div className="relative w-full h-[50vh] sm:h-[65vh] lg:h-[80vh] min-h-[400px] flex items-center justify-center">
-        
-        {/* Navigation Overlays (invisible clickable areas for left/right) */}
-        <div 
-          className="absolute left-0 top-0 w-1/4 h-full z-30 cursor-pointer" 
-          onClick={handlePrev}
-        />
-        <div 
-          className="absolute right-0 top-0 w-1/4 h-full z-30 cursor-pointer" 
-          onClick={handleNext}
-        />
-
+      <div
+        className="relative w-full h-80 sm:h-96 md:h-112 lg:h-128 flex items-center justify-center"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
         <AnimatePresence initial={false}>
           {slides.map((award, index) => {
             const offset = getIndexOffset(index);
@@ -164,52 +178,80 @@ export default function AwardsShowcase() {
             return (
               <motion.div
                 key={award.id}
-                className="absolute w-[85%] sm:w-[75%] lg:w-[65%] h-full rounded-[24px] md:rounded-[32px] overflow-hidden shadow-lg bg-white border border-[#E2E8F0]"
-                initial={{ 
-                  x: offset * 100 + "%", 
-                  scale: 0.8, 
-                  opacity: 1,
-                  zIndex: 10 - Math.abs(offset) 
-                }}
+                className="absolute w-11/12 sm:w-4/5 lg:w-3/5 max-w-4xl h-full rounded-xl overflow-hidden shadow-md bg-surface border border-outline"
+                initial={
+                  shouldReduceMotion
+                    ? false
+                    : {
+                        x: offset * 100 + '%',
+                        scale: 0.85,
+                        opacity: 1,
+                        zIndex: 10 - Math.abs(offset),
+                      }
+                }
                 animate={{
-                  x: offset * 95 + "%", // Adjusted to 95% for a minor gap
-                  scale: isCenter ? 1 : 0.8,
+                  x: offset * 95 + '%',
+                  scale: isCenter ? 1 : 0.85,
                   opacity: 1,
                   zIndex: isCenter ? 20 : 10,
                 }}
-                exit={{ 
-                  opacity: 0, 
-                  scale: 0.8,
-                  zIndex: 0 
-                }}
-                transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                exit={
+                  shouldReduceMotion
+                    ? undefined
+                    : {
+                        opacity: 0,
+                        scale: 0.85,
+                        zIndex: 0,
+                      }
+                }
+                transition={{ duration: shouldReduceMotion ? 0 : 0.55, ease: [0.16, 1, 0.3, 1] }}
                 style={{
-                  transformOrigin: 'center center'
+                  transformOrigin: 'center center',
                 }}
               >
-                <div
-                  role="img"
-                  aria-label={award.title}
-                  className="w-full h-full bg-white flex items-center justify-center pb-20"
-                >
-                  <span className="text-sm font-medium text-[#94A3B8] uppercase tracking-wide">
-                    Image
-                  </span>
-                </div>
-                
+                {award.src ? (
+                  award.type === 'video' ? (
+                    <video
+                      src={award.src}
+                      aria-label={award.title}
+                      className="w-full h-full object-cover"
+                      muted
+                      loop
+                      playsInline
+                      controls={isCenter}
+                    />
+                  ) : (
+                    <img
+                      src={award.src}
+                      alt={award.title}
+                      className="w-full h-full object-cover"
+                    />
+                  )
+                ) : (
+                  <div
+                    role="img"
+                    aria-label={award.title}
+                    className="w-full h-full bg-surface flex items-center justify-center pb-20"
+                  >
+                    <span className="text-sm font-medium text-on-surface-variant uppercase tracking-wide">
+                      Image
+                    </span>
+                  </div>
+                )}
+
                 {/* Center Content Overlay */}
                 {isCenter && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 20 }}
+                  <motion.div
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3, duration: 0.5 }}
-                    className="absolute inset-0 bg-gradient-to-t from-white via-white/70 to-transparent flex flex-col justify-end p-6 md:p-10 text-[#1E293B]"
+                    transition={{ delay: shouldReduceMotion ? 0 : 0.2, duration: shouldReduceMotion ? 0 : 0.4 }}
+                    className="absolute inset-0 bg-gradient-to-t from-surface via-surface/75 to-transparent flex flex-col justify-end p-6 md:p-10 text-on-surface pointer-events-none"
                   >
-                    <span className="w-10 h-1 bg-[#E76F51] mb-4" />
+                    <span className="w-10 h-1 bg-accent mb-4" />
                     <h3 className="text-xl md:text-3xl font-display font-bold mb-2">
                       {award.title}
                     </h3>
-                    <p className="text-sm md:text-base text-[#64748B] max-w-lg font-sans">
+                    <p className="text-sm md:text-base text-on-surface-variant max-w-lg font-sans">
                       {award.description}
                     </p>
                   </motion.div>
@@ -218,60 +260,85 @@ export default function AwardsShowcase() {
             );
           })}
         </AnimatePresence>
+      </div>
 
-        {/* Pagination Dots (Inside the container, at the bottom) */}
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3">
+      {/* Accessible Navigation Controls & Pagination Dots */}
+      <div className="mt-6 flex items-center justify-center gap-3 px-4">
+        <button
+          type="button"
+          onClick={handlePrev}
+          aria-label="Previous award"
+          className="min-h-11 min-w-11 size-11 rounded-full bg-surface border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+        >
+          <ChevronLeft className="size-5" aria-hidden="true" />
+        </button>
+
+        <div className="flex items-center gap-1">
           {slides.map((slide, idx) => (
             <button
               key={slide.id ?? idx}
+              type="button"
               onClick={() => setCurrentIndex(idx)}
-              className={`transition-all duration-300 rounded-full ${
-                activeIndex === idx 
-                  ? 'w-6 h-2 bg-[#E76F51]' 
-                  : 'w-2 h-2 bg-[#CBD5E1] hover:bg-[#94A3B8]'
-              }`}
               aria-label={`Go to slide ${idx + 1}`}
-            />
+              className="min-h-11 min-w-11 flex items-center justify-center rounded-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+            >
+              <span
+                className={`block transition-all duration-300 rounded-full h-2 ${
+                  activeIndex === idx
+                    ? 'w-6 bg-accent'
+                    : 'w-2 bg-outline-variant hover:bg-on-surface-variant'
+                }`}
+              />
+            </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={handleNext}
+          aria-label="Next award"
+          className="min-h-11 min-w-11 size-11 rounded-full bg-surface border border-outline shadow-xs text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+        >
+          <ChevronRight className="size-5" aria-hidden="true" />
+        </button>
       </div>
 
       {/* Historical Awards List */}
-      <div className="max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16 mt-24">
-        <div className="flex items-center gap-3 mb-10">
-          <span className="w-6 h-[2px] bg-[#0F766E]" />
-          <h3 className="text-sm font-bold tracking-[0.25em] text-[#0F766E] uppercase">
+      <PageContainer variant="public" className="mt-12 md:mt-16 lg:mt-20">
+        <div className="flex items-center gap-3 mb-8 md:mb-10">
+          <span className="w-6 h-0.5 bg-primary" />
+          <h3 className="text-sm font-bold tracking-widest text-primary uppercase">
             Subtitle
           </h3>
         </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {honorsList.map((award, idx) => (
-            <motion.div 
+            <motion.div
               key={award.id}
-              initial={{ opacity: 0, y: 20 }}
+              initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ delay: idx * 0.1, duration: 0.5 }}
-              className="bg-white border border-[#e5e5df] rounded-[14px] p-6 sm:p-8 shadow-[0_4px_20px_rgba(0,0,0,0.02)] hover:shadow-lg hover:border-[#0D4446]/40 hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
+              transition={{ delay: shouldReduceMotion ? 0 : idx * 0.08, duration: shouldReduceMotion ? 0 : 0.45 }}
+              className="bg-surface border border-outline rounded-xl p-6 sm:p-8 shadow-xs hover:shadow-md hover:border-primary/40 hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between min-w-0"
             >
               <div>
                 {award.year && (
-                  <span className="inline-block bg-[#0D4446]/10 text-[#0D4446] font-mono text-xs font-bold px-3 py-1 rounded-full mb-4 uppercase tracking-widest">
+                  <span className="inline-block bg-primary/10 text-primary font-sans tabular-nums text-xs font-bold px-3 py-1 rounded-full mb-4 uppercase tracking-widest">
                     {award.year}
                   </span>
                 )}
-                <h4 className="text-lg sm:text-xl font-extrabold text-[#0f1722] leading-tight mb-2">
+                <h4 className="text-lg sm:text-xl font-extrabold text-on-surface leading-tight mb-2">
                   {award.title}
                 </h4>
               </div>
-              <div className="text-xs font-semibold text-[#5a6472] uppercase tracking-wider mt-6 pt-4 border-t border-[#f0f0ed]">
+              <div className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider mt-6 pt-4 border-t border-outline">
                 {award.organization}
               </div>
             </motion.div>
           ))}
         </div>
-      </div>
+      </PageContainer>
     </section>
   );
 }

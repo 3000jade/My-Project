@@ -85,7 +85,7 @@ const PROPERTY_STATUSES = [
   { value: 'Sold', label: 'Sold', icon: BadgeCheck },
 ];
 
-const Req = () => <span className="text-[#FF8559]" aria-hidden="true">*</span>;
+const Req = () => <span className="text-[#F68E61]" aria-hidden="true">*</span>;
 
 /**
  * Step 1: Basic Details & Pricing
@@ -252,7 +252,7 @@ export default function ListingStepIdentityPricing({
                   <InputGroupText
                     className={cn(
                       'text-xs tabular-nums',
-                      titleNearLimit ? 'text-[#FF8559] font-semibold' : 'text-[#64748B]'
+                      titleNearLimit ? 'text-[#F68E61] font-semibold' : 'text-[#64748B]'
                     )}
                   >
                     {titleValue.length} / {TITLE_MAX}
@@ -273,9 +273,9 @@ export default function ListingStepIdentityPricing({
                     variant="outline"
                     aria-label="Remove property description"
                     onClick={() => updateField({ description: '' })}
-                    className="min-h-11 px-3 border-outline bg-surface text-on-surface-variant hover:text-[#FF8559] font-semibold rounded-lg cursor-pointer"
+                    className="min-h-11 px-3 border-outline bg-surface text-on-surface-variant hover:text-[#F68E61] font-semibold rounded-lg cursor-pointer"
                   >
-                    <Trash2 data-icon="inline-start" className="text-[#FF8559]" />
+                    <Trash2 data-icon="inline-start" className="text-[#F68E61]" />
                     Remove
                   </Button>
                 )}
@@ -524,7 +524,7 @@ export default function ListingStepIdentityPricing({
                             size="icon"
                             aria-label={`Remove ${bank.bankName}`}
                             onClick={() => handleRemovePartneredBank(bank.bankName)}
-                            className="size-9 text-[#64748B] hover:text-[#FF8559] cursor-pointer"
+                            className="size-9 text-[#64748B] hover:text-[#F68E61] cursor-pointer"
                           >
                             <Trash2 />
                           </Button>

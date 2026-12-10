@@ -477,28 +477,28 @@ export default function BrokerAgents() {
     const lic = (licenseStr || '').toUpperCase();
     if (lic === 'VALID') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
           Valid
         </span>
       );
     }
     if (lic === 'EXPIRING_SOON') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
           Expiring Soon
         </span>
       );
     }
     if (lic === 'EXPIRED') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
           Expired
         </span>
       );
     }
     if (lic === 'UNKNOWN' || lic === 'FOR_REVIEW' || lic === 'FOR REVIEW') {
       return (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
           Validity unknown
         </span>
       );
@@ -526,7 +526,7 @@ export default function BrokerAgents() {
           </div>
           <div className="min-w-0">
             <p className="font-semibold text-on-surface text-xs leading-snug truncate">{row.name}</p>
-            <p className="text-[11px] text-on-surface-variant truncate">
+            <p className="text-xs text-on-surface-variant truncate">
               {row.email}
               {row.team_name ? ` · ${row.team_name}` : ''}
             </p>
@@ -552,15 +552,15 @@ export default function BrokerAgents() {
         <div className="flex items-center gap-3 text-xs tabular-nums">
           <div>
             <span className="font-semibold text-on-surface">{row.assigned_properties_count ?? 0}</span>
-            <span className="text-[11px] text-on-surface-variant ml-1">Listings</span>
+            <span className="text-xs text-on-surface-variant ml-1">Listings</span>
           </div>
           <div>
             <span className="font-semibold text-on-surface">{row.active_inquiries_count ?? 0}</span>
-            <span className="text-[11px] text-on-surface-variant ml-1">Leads</span>
+            <span className="text-xs text-on-surface-variant ml-1">Leads</span>
           </div>
           <div>
             <span className="font-bold text-primary">{row.recorded_sales_count ?? 0}</span>
-            <span className="text-[11px] text-on-surface-variant ml-1">Sales</span>
+            <span className="text-xs text-on-surface-variant ml-1">Sales</span>
           </div>
         </div>
       )
@@ -573,7 +573,7 @@ export default function BrokerAgents() {
         const isAvailable = (row.routing_availability || '').toLowerCase() === 'available';
         return (
           <span className={cn(
-            "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border",
+            "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold border",
             isAvailable
               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
               : "bg-slate-100 text-slate-600 border-slate-200"
@@ -596,7 +596,7 @@ export default function BrokerAgents() {
               <button
                 type="button"
                 onClick={() => navigate(`/broker/agents/${row.id}`)}
-                className="px-3 py-1 bg-[#FF8559] hover:bg-[#F07144] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-2xs"
+                className="px-3 py-1 bg-[#F68E61] hover:bg-[#E5794A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer shadow-2xs"
               >
                 Review
               </button>
@@ -800,7 +800,7 @@ export default function BrokerAgents() {
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
-                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
+                  <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-mono text-slate-400 bg-[#F8FAFC] border border-[#E2E8F0] rounded">
                     ⌘K
                   </kbd>
                 </div>
@@ -837,7 +837,7 @@ export default function BrokerAgents() {
                             setStatusFilter('ALL');
                             setRoleFilter('ALL');
                           }}
-                          className="text-[11px] font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#0F766E] hover:underline cursor-pointer"
                         >
                           Reset
                         </button>
@@ -846,7 +846,7 @@ export default function BrokerAgents() {
 
                     {/* Status Selector */}
                     <div className="space-y-1">
-                      <label htmlFor="roster-status-filter" className="text-[11px] font-semibold text-[#64748B]">
+                      <label htmlFor="roster-status-filter" className="text-xs font-semibold text-[#64748B]">
                         Status
                       </label>
                       <select
@@ -868,7 +868,7 @@ export default function BrokerAgents() {
 
                     {/* Role Selector */}
                     <div className="space-y-1">
-                      <label htmlFor="roster-role-filter" className="text-[11px] font-semibold text-[#64748B]">
+                      <label htmlFor="roster-role-filter" className="text-xs font-semibold text-[#64748B]">
                         Role
                       </label>
                       <select
@@ -990,12 +990,12 @@ export default function BrokerAgents() {
 
                       <div className="pt-2 border-t border-[#F1F5F9] grid grid-cols-2 gap-2 text-xs">
                         <div>
-                          <span className="text-[10px] text-[#64748B] uppercase font-semibold block">Contact</span>
+                          <span className="text-xs text-[#64748B] uppercase font-semibold block">Contact</span>
                           <p className="text-[#1E293B] font-medium">{ag.phone || 'Not provided'}</p>
-                          <p className="text-[#64748B] text-[11px] truncate">{ag.email}</p>
+                          <p className="text-[#64748B] text-xs truncate">{ag.email}</p>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#64748B] uppercase font-semibold block">License Status</span>
+                          <span className="text-xs text-[#64748B] uppercase font-semibold block">License Status</span>
                           <div className="mt-0.5">{renderLicenseBadge(ag.license_status)}</div>
                         </div>
                       </div>
@@ -1010,7 +1010,7 @@ export default function BrokerAgents() {
                             <button
                               type="button"
                               onClick={() => navigate(`/broker/agents/${ag.id}`)}
-                              className="px-3 py-1 bg-[#FF8559] hover:bg-[#F07144] text-white text-xs font-semibold rounded-lg shadow-2xs"
+                              className="px-3 py-1 bg-[#F68E61] hover:bg-[#E5794A] text-white text-xs font-semibold rounded-lg shadow-2xs"
                             >
                               Review
                             </button>

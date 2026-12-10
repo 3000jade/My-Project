@@ -53,7 +53,7 @@ export const NEARBY_CATEGORIES = [
     value: 'custom',
     label: 'Custom',
     groupLabel: 'Other Landmarks',
-    pinColor: '#FF8559',
+    pinColor: '#F68E61',
     badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
     example: 'e.g. St. James Parish / Village Gate',
   },

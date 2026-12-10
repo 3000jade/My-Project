@@ -8,6 +8,7 @@ import { LoginLockoutService } from '../services/loginLockout.service';
 import { InvitationService } from '../services/invitation.service';
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import { AuthenticatedRequest, invalidateAuthCache } from '../middleware/auth.middleware';
+import { verifyWelcomeCredentialToken } from '../utils/credentialToken.utils';
 import type { ApiResponse } from '../types/api';
 
 export class AuthController {
@@ -1111,6 +1112,33 @@ export class AuthController {
       success: true,
       data: { revokedCount },
       message: 'All device sessions revoked.',
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  /**
+   * Public token verification for newly created accounts to reveal & copy their temporary password
+   * GET /api/auth/welcome-credentials/:token
+   */
+  public static async getWelcomeCredentials(req: Request, res: Response<ApiResponse>): Promise<void> {
+    const rawToken = Array.isArray(req.params.token) ? req.params.token[0] : req.params.token;
+    const verification = verifyWelcomeCredentialToken(rawToken);
+
+    if (!verification.valid) {
+      const isExpired = verification.reason === 'expired';
+      res.status(isExpired ? 410 : 400).json({
+        success: false,
+        error: isExpired
+          ? 'This credential link has expired. Please use Forgot Password on the Sign In page or contact your administrator.'
+          : 'This credential link is invalid.',
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: verification.data,
       timestamp: new Date().toISOString(),
     });
   }

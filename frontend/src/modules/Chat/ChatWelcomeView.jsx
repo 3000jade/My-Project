@@ -87,7 +87,7 @@ export default function ChatWelcomeView({ activeListing = null, onSelectPrompt, 
   };
 
   return (
-    <Card className="w-full min-w-0 bg-white border-[#E2E8F0] border-t-2 border-t-[#0F766E] shadow-xs rounded-xl">
+    <Card className="w-full min-w-0 bg-white border-[#E2E8F0] shadow-xs rounded-xl">
       <CardHeader className="flex flex-col items-center text-center gap-2 space-y-0 p-4 sm:p-4 pb-2 sm:pb-2">
         <div className="flex flex-col items-center gap-2 max-w-full min-w-0">
           <div className="size-10 shrink-0 rounded-xl bg-[#CCFBF1] text-[#0F766E] flex items-center justify-center">
@@ -121,7 +121,7 @@ export default function ChatWelcomeView({ activeListing = null, onSelectPrompt, 
                 variant={isAgentTile ? 'ghost' : 'outline'}
                 className={
                   isAgentTile
-                    ? 'h-full min-h-11 w-full justify-start gap-2 whitespace-normal px-4 py-2 text-left text-xs font-semibold normal-case tracking-normal bg-[#FF8559] text-white hover:bg-[#F07144] hover:text-white shadow-xs'
+                    ? 'h-full min-h-11 w-full justify-start gap-2 whitespace-normal px-4 py-2 text-left text-xs font-semibold normal-case tracking-normal bg-[#F68E61] text-white hover:bg-[#E5794A] hover:text-white shadow-xs'
                     : 'h-full min-h-11 w-full justify-start gap-2 whitespace-normal px-4 py-2 text-left text-xs font-medium normal-case tracking-normal text-[#1E293B] border-[#E2E8F0] hover:border-[#0F766E] hover:bg-[#CCFBF1]/30'
                 }
                 onClick={() => handleTileClick(tile)}

@@ -95,7 +95,7 @@ export default function BrokerInviteModal({ isOpen, onClose, onSuccess }) {
             <p>{inviteError}</p>
             {inviteError.toLowerCase().includes('already exists') && (
               <div className="mt-2.5 pt-2 border-t border-red-200 flex items-center justify-between gap-3">
-                <span className="text-[11px] text-red-800">
+                <span className="text-xs text-red-800">
                   Active pending invite found. Generate fresh 72h onboarding token?
                 </span>
                 <button

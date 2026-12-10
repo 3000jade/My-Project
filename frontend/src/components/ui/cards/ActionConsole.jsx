@@ -16,7 +16,7 @@ export default function ActionConsole({ logs }) {
           onClick={() => setIsOpen(false)}
           className="text-zinc-500 hover:text-zinc-300 transition-colors"
         >
-          <span className="material-symbols-outlined text-[16px]">close</span>
+          <span className="material-symbols-outlined text-base">close</span>
         </button>
       </div>
       <div className="p-4 max-h-[300px] overflow-y-auto custom-scrollbar flex flex-col gap-3">

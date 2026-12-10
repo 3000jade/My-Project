@@ -138,7 +138,7 @@ export default function SessionManagementPanel() {
                     {session.userAgent || 'Web Browser'}
                   </span>
                   {session.isCurrent && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
                       <IconCheck className="w-3 h-3" /> Current Device
                     </span>
                   )}

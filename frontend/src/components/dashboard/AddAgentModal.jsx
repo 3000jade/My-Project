@@ -221,7 +221,7 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
                 <div className="w-10 h-10 rounded-lg bg-teal-50 border border-teal-200 flex items-center justify-center text-[#0F766E]">
                   <UserPlus className="size-5" />
                 </div>
-                <Badge variant="default" className="text-[10px]">
+                <Badge variant="default" className="text-xs">
                   Quick Add
                 </Badge>
               </div>
@@ -250,7 +250,7 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
                 <div className="w-10 h-10 rounded-lg bg-slate-100 border border-[#E2E8F0] flex items-center justify-center text-[#1E293B]">
                   <MailPlus className="size-5" />
                 </div>
-                <Badge variant="secondary" className="text-[10px]">
+                <Badge variant="secondary" className="text-xs">
                   Email Link
                 </Badge>
               </div>
@@ -366,7 +366,7 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
             </div>
           </div>
 
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-slate-50 border border-[#E2E8F0] text-[11px] text-[#64748B]">
+          <div className="flex items-start gap-2 p-3 rounded-lg bg-slate-50 border border-[#E2E8F0] text-xs text-[#64748B]">
             <Info className="size-4 text-[#0F766E] shrink-0 mt-0.5" />
             <span>
               New agents start as Pending and can set their password on the login page.
@@ -382,7 +382,7 @@ export default function AddAgentModal({ isOpen, onClose, onInviteSuccess, onCrea
               <p>{inviteError}</p>
               {inviteError.toLowerCase().includes('already exists') && (
                 <div className="mt-2.5 pt-2 border-t border-red-200 flex items-center justify-between gap-3">
-                  <span className="text-[11px] text-red-800">
+                  <span className="text-xs text-red-800">
                     An invite is already pending. Send a new 3-day link?
                   </span>
                   <button

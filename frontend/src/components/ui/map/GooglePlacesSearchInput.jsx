@@ -197,7 +197,7 @@ export default function GooglePlacesSearchInput({
                     {item.mainText || item.description}
                   </p>
                   {item.secondaryText && (
-                    <p className="text-[11px] text-[#64748B] leading-tight line-clamp-1 mt-0.5">
+                    <p className="text-xs text-[#64748B] leading-tight line-clamp-1 mt-0.5">
                       {item.secondaryText}
                     </p>
                   )}

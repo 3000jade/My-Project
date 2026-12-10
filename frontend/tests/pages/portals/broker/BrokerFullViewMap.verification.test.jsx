@@ -22,3 +22,4 @@ describe('BrokerFullViewMap Verification (FR-5.6, UX-5.1)', () => {
     expect(screen.getByPlaceholderText(/search/i)).toBeInTheDocument();
   });
 });
+

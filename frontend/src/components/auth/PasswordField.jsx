@@ -96,12 +96,12 @@ export default function PasswordField({
                 }`}
               />
             ))}
-            <span className="text-[10px] uppercase font-mono font-bold text-[#64748B] ml-1">
+            <span className="text-xs uppercase font-mono font-bold text-[#64748B] ml-1">
               {strengthLabels[metCount]}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div className="grid grid-cols-2 gap-1.5 text-xs">
             {rules.map((rule) => (
               <div
                 key={rule.id}

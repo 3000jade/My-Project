@@ -74,7 +74,12 @@ export default function SmartAuthFlow() {
   const location = useLocation();
   const { user, loading, login, googleLogin } = useAuth();
 
-  const [emailInput, setEmailInput] = useState(() => getRememberedEmail());
+  const [emailInput, setEmailInput] = useState(() => {
+    const rawSearch =
+      location.search || (typeof window !== 'undefined' ? window.location.search : '');
+    const emailParam = new URLSearchParams(rawSearch).get('email');
+    return (emailParam && emailParam.trim()) || getRememberedEmail();
+  });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);

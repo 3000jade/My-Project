@@ -15,7 +15,7 @@ export default function MetricCard({
     if (!Icon) return null;
     if (isValidElement(Icon)) return Icon;
     if (typeof Icon === 'string') {
-      return <span className="material-symbols-outlined text-[18px]">{Icon}</span>;
+      return <span className="material-symbols-outlined text-lg">{Icon}</span>;
     }
     const IconComponent = Icon;
     return <IconComponent className="w-4 h-4" />;

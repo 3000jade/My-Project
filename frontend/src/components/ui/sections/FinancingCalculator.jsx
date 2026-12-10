@@ -62,7 +62,7 @@ export default function FinancingCalculator({
       {/* Header & Promo Callout */}
       <div className={`flex ${variant === 'compact' ? 'flex-col gap-4' : 'flex-col sm:flex-row sm:items-center'} justify-between pb-6 border-b border-[#D8DFDF]`}>
         <div>
-          <span className="text-[10px] uppercase tracking-[0.18em] text-[#5C6768] font-bold font-sans">Pricing & Payment Plans</span>
+          <span className="text-xs uppercase tracking-[0.18em] text-[#5C6768] font-bold font-sans">Pricing & Payment Plans</span>
           <h3 className="font-display text-3xl sm:text-4xl font-light text-[#0D4446] mt-1">
             ₱{totalContractPrice.toLocaleString()}
           </h3>
@@ -70,8 +70,8 @@ export default function FinancingCalculator({
         </div>
 
         {/* Architectural Editorial Callout (Replaces generic AI flame badge) */}
-        <div className="border-l-2 border-[#E76F51] pl-4 py-1">
-          <span className="text-[10px] font-bold text-[#E76F51] uppercase tracking-[0.18em] font-sans block">
+        <div className="border-l-2 border-[#F68E61] pl-4 py-1">
+          <span className="text-xs font-bold text-[#F68E61] uppercase tracking-[0.18em] font-sans block">
             Promo Cash-Out
           </span>
           <p className="font-display text-xl font-normal text-[#0D4446] mt-0.5">
@@ -85,7 +85,7 @@ export default function FinancingCalculator({
 
       {/* Scheme Selector Tabs */}
       <div className="mt-6">
-        <label className="block text-[10px] font-bold uppercase tracking-[0.16em] text-[#5C6768] mb-3 font-sans">
+        <label className="block text-xs font-bold uppercase tracking-[0.16em] text-[#5C6768] mb-3 font-sans">
           Select Financing Method
         </label>
         <div className={`grid ${variant === 'compact' ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-4'} gap-2`}>
@@ -105,7 +105,7 @@ export default function FinancingCalculator({
               }`}
             >
               <span className="truncate w-full">{scheme.label}</span>
-              {scheme.rate > 0 && <span className="text-[10px] font-mono opacity-80">{scheme.rate}% p.a.</span>}
+              {scheme.rate > 0 && <span className="text-xs font-mono opacity-80">{scheme.rate}% p.a.</span>}
             </button>
           ))}
         </div>
@@ -117,13 +117,13 @@ export default function FinancingCalculator({
         <div className="mt-6 bg-[#F4F5F4] border border-[#0D4446]/20 rounded-2xl p-6 text-[#0D4446]">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 font-sans">Spot Cash Discount (8%)</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 font-sans">Spot Cash Discount (8%)</p>
               <p className="font-display text-2xl font-normal text-emerald-700 mt-1">
                 - ₱{calculation.discount.toLocaleString()}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0D4446] font-sans">Net Cash Payable</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#0D4446] font-sans">Net Cash Payable</p>
               <p className="font-display text-3xl font-normal text-[#0D4446] mt-1">
                 ₱{calculation.netPayable.toLocaleString()}
               </p>
@@ -138,7 +138,7 @@ export default function FinancingCalculator({
           <div className={`grid ${variant === 'compact' ? 'grid-cols-1 gap-6' : 'grid-cols-1 md:grid-cols-2 gap-4'}`}>
             {/* Down Payment Option */}
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6768] mb-2 font-sans">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#5C6768] mb-2 font-sans">
                 Down Payment: {downPaymentPercent}% (₱{calculation.downPaymentAmount.toLocaleString()})
               </label>
               <div className="flex items-center gap-2">
@@ -161,7 +161,7 @@ export default function FinancingCalculator({
 
             {/* Loan Term Option */}
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#5C6768] mb-2 font-sans">
+              <label className="block text-xs font-bold uppercase tracking-wider text-[#5C6768] mb-2 font-sans">
                 Loan Term: {calculation.effectiveTermYears} Years
               </label>
               <div className="flex items-center gap-2">
@@ -188,7 +188,7 @@ export default function FinancingCalculator({
           {/* Monthly Amortization Output Box */}
           <div className={`bg-[#FBFBF9] border border-[#D8DFDF] rounded-2xl p-6 flex flex-col ${variant === 'compact' ? 'gap-4' : 'md:flex-row md:items-center justify-between gap-4'} shadow-sm`}>
             <div>
-              <span className="text-[10px] uppercase tracking-[0.16em] font-bold text-[#E76F51] font-sans">
+              <span className="text-xs uppercase tracking-[0.16em] font-bold text-[#F68E61] font-sans">
                 Est. Monthly Amortization
               </span>
               <div className="flex items-baseline gap-2 mt-1">

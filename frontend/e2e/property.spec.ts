@@ -23,8 +23,14 @@ test.describe('Property Flow', () => {
     // Wait for animations/virtualizer to settle
     await page.waitForTimeout(1000);
     
-    // Use evaluate to avoid detached from DOM issues due to re-renders
-    await cardElement.evaluate((node) => node.click());
+    // Click the View Details button on the first property card (or double-click card)
+    const viewDetailsBtn = page.getByRole('button', { name: /View Details|View Past Sale/i }).first();
+    if (await viewDetailsBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await viewDetailsBtn.click();
+    } else {
+      await cardElement.click();
+      await cardElement.click();
+    }
 
     // Verify URL changed to a property details page (e.g., /properties/some-id)
     await expect(page).toHaveURL(/.*properties\/.+/);

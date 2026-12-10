@@ -66,7 +66,7 @@ export default function AiQualificationPanel({
           <span className="material-symbols-outlined text-[#0F766E] text-2xl">psychology</span>
           <div>
             <h3 className="text-sm font-bold text-[#1E293B]">AI Client Summary Report</h3>
-            <p className="text-[11px] text-[#64748B]">
+            <p className="text-xs text-[#64748B]">
               Structured lead qualification synthesized from conversation history
             </p>
           </div>
@@ -76,7 +76,7 @@ export default function AiQualificationPanel({
           {aiSummary?.generationStatus && (
             <span
               data-testid="ai-summary-status-badge"
-              className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
+              className={`px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
                 aiSummary.generationStatus === 'outdated'
                   ? 'bg-amber-100 text-amber-800 border border-amber-300'
                   : aiSummary.generationStatus === 'ready'
@@ -104,7 +104,7 @@ export default function AiQualificationPanel({
         <div className="space-y-4 text-xs">
           {overviewText && (
             <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-1">
+              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-1">
                 1. Client Overview
               </span>
               <p className="text-[#1E293B] font-medium leading-relaxed">{overviewText}</p>
@@ -112,10 +112,10 @@ export default function AiQualificationPanel({
           )}
 
           <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-            <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-2">
+            <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-2">
               2. Property Requirements &amp; Criteria
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div>
                 <span className="text-[#64748B]">Target Property:</span>{' '}
                 <strong className="text-[#1E293B]">{targetProperty?.value || 'Not specified'}</strong>
@@ -150,16 +150,16 @@ export default function AiQualificationPanel({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-1">
+              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-1">
                 3. Timeline &amp; Urgency
               </span>
-              <p className="text-[11px]">
+              <p className="text-xs">
                 <span className="text-[#64748B]">Timeframe:</span>{' '}
                 <strong>{timeframe?.value || 'Not specified'}</strong>
                 <CitationChip citation={timeframe} onCiteMessage={onCiteMessage} />
               </p>
               {urgencyLevel && (
-                <p className="text-[11px] mt-1">
+                <p className="text-xs mt-1">
                   <span className="text-[#64748B]">Urgency Level:</span>{' '}
                   <span className="uppercase font-bold text-amber-700">{urgencyLevel}</span>
                 </p>
@@ -167,16 +167,16 @@ export default function AiQualificationPanel({
             </div>
 
             <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-1">
+              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-1">
                 4. Readiness &amp; Intent
               </span>
-              <p className="text-[11px]">
+              <p className="text-xs">
                 <span className="text-[#64748B]">Financing / Intent:</span>{' '}
                 <strong>{financing?.value || 'Not specified'}</strong>
                 <CitationChip citation={financing} onCiteMessage={onCiteMessage} />
               </p>
               {decisionMakers?.value && (
-                <p className="text-[11px] mt-1">
+                <p className="text-xs mt-1">
                   <span className="text-[#64748B]">Decision Makers:</span>{' '}
                   <span>{decisionMakers.value}</span>
                 </p>
@@ -186,10 +186,10 @@ export default function AiQualificationPanel({
 
           {questions.length > 0 && (
             <div className="p-3 bg-[#F8FAFC] rounded-lg border border-[#E2E8F0]">
-              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-1">
+              <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-1">
                 5. Key Questions &amp; Client Inquiries
               </span>
-              <ul className="list-disc pl-4 space-y-1 text-[11px]">
+              <ul className="list-disc pl-4 space-y-1 text-xs">
                 {questions.map((q, idx) => (
                   <li key={idx} className="text-[#1E293B]">
                     {q.question}
@@ -202,14 +202,14 @@ export default function AiQualificationPanel({
           {nextAction && (
             <div className="p-3 bg-teal-50/60 rounded-lg border border-teal-200 flex items-start justify-between gap-2">
               <div>
-                <span className="font-bold text-[#0F766E] uppercase tracking-wider text-[10px] block mb-0.5">
+                <span className="font-bold text-[#0F766E] uppercase tracking-wider text-xs block mb-0.5">
                   6. Recommended Next Action
                 </span>
                 <p className="text-xs font-bold text-[#0F766E]">{nextAction}</p>
-                {nextRationale && <p className="text-[11px] text-[#64748B] mt-0.5">{nextRationale}</p>}
+                {nextRationale && <p className="text-xs text-[#64748B] mt-0.5">{nextRationale}</p>}
               </div>
               {nextPriority && (
-                <span className="px-2 py-0.5 bg-[#0F766E] text-white rounded text-[10px] font-bold uppercase tracking-wider shrink-0">
+                <span className="px-2 py-0.5 bg-[#0F766E] text-white rounded text-xs font-bold uppercase tracking-wider shrink-0">
                   {nextPriority}
                 </span>
               )}

@@ -43,7 +43,7 @@ export default function StatusBadge({ status, className = '' }) {
     INACTIVE: 'bg-slate-50 text-slate-600 border-slate-200',
     UNPUBLISHED: 'bg-slate-100 text-slate-600 border-slate-200',
 
-    // Alert / Cancelled / Rejected (Coral / Alert #FF8559 tokens)
+    // Alert / Cancelled / Rejected (Coral / Alert #F68E61 tokens)
     REJECTED: 'bg-rose-50 text-rose-700 border-rose-200',
     CANCELLED: 'bg-rose-50 text-rose-700 border-rose-200',
     CANCELED: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -54,7 +54,7 @@ export default function StatusBadge({ status, className = '' }) {
   const style = statusStyles[normalized] || 'bg-slate-50 text-slate-700 border-slate-200';
 
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border ${style} ${className}`.trim()}>
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold tracking-wider uppercase border ${style} ${className}`.trim()}>
       {normalized === 'ARCHIVED' ? (
         <Archive className="w-3 h-3 mr-1.5 shrink-0" />
       ) : (

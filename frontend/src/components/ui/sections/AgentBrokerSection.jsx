@@ -5,7 +5,7 @@ export default function AgentBrokerSection() {
         
         {/* Header */}
         <div className="mb-12">
-          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
+          <span className="text-xs font-bold uppercase tracking-[0.1em] text-[#1b4d4b] font-sans">
             EXCLUSIVE REPRESENTATION
           </span>
           <h2 className="text-3xl md:text-4xl font-semibold text-[#0f1722] tracking-tight font-sans mt-1">
@@ -41,15 +41,15 @@ export default function AgentBrokerSection() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-2 border-y border-[#e5e5df] py-4">
                 <div>
                   <span className="text-2xl font-bold text-[#1b4d4b] font-sans block">$1.4B+</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 font-sans">Career Sales Volume</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans">Career Sales Volume</span>
                 </div>
                 <div>
                   <span className="text-2xl font-bold text-[#1b4d4b] font-sans block">18+ Yrs</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 font-sans">Ultra-Prime Experience</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans">Ultra-Prime Experience</span>
                 </div>
                 <div>
                   <span className="text-2xl font-bold text-[#1b4d4b] font-sans block">99.4%</span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 font-sans">List-to-Sale Ratio</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500 font-sans">List-to-Sale Ratio</span>
                 </div>
               </div>
 
@@ -58,14 +58,14 @@ export default function AgentBrokerSection() {
                   href="tel:+13105550192"
                   className="h-[54px] px-6 bg-[#1b4d4b] hover:bg-[#123635] text-white font-sans font-semibold text-xs tracking-wider uppercase rounded-[4px] transition-colors flex items-center gap-2"
                 >
-                  <span className="material-symbols-outlined text-[18px]">call</span>
+                  <span className="material-symbols-outlined text-lg">call</span>
                   Direct: +1 (310) 555-0192
                 </a>
                 <a
                   href="mailto:sterling@cpkerby.com"
                   className="h-[54px] px-6 bg-[#f9f9f7] hover:bg-[#eeeeec] text-[#0f1722] border border-[#e5e5df] font-sans font-semibold text-xs tracking-wider uppercase rounded-[4px] transition-colors flex items-center gap-2"
                 >
-                  <span className="material-symbols-outlined text-[18px]">mail</span>
+                  <span className="material-symbols-outlined text-lg">mail</span>
                   sterling@cpkerby.com
                 </a>
               </div>

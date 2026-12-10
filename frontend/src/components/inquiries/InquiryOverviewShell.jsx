@@ -115,7 +115,7 @@ export default function InquiryOverviewShell({
               size="sm"
               onClick={() => setQuickViewItem(row)}
               aria-label={`Quick view inquiry ${row.client_name || row.property_title || row.id}`}
-              className="min-h-11 sm:min-h-9 px-2.5 gap-1"
+              className="min-h-11 sm:min-h-9 px-3 gap-1"
             >
               <Eye className="size-3.5" />
               <span className="hidden sm:inline">Quick View</span>
@@ -175,23 +175,25 @@ export default function InquiryOverviewShell({
 
       <div className="flex flex-col gap-4">
         {queueTabs.length > 0 && onTabChange && (
-          <Tabs
-            value={activeTab ?? queueTabs[0]?.value ?? 'ALL'}
-            onValueChange={onTabChange}
-            data-testid={tabsTestId}
-          >
-            <TabsList className="w-full justify-start flex-wrap h-auto p-0 gap-4 bg-transparent border-b border-outline rounded-none">
-              {queueTabs.map((tab) => (
-                <TabsTrigger
-                  key={tab.value}
-                  value={tab.value}
-                  className="relative min-h-10 px-2.5 pb-2.5 pt-1 text-xs font-semibold rounded-t-lg bg-transparent shadow-none text-on-surface-variant hover:text-on-surface data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:text-primary after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full data-[state=active]:after:bg-primary"
-                >
-                  {tab.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <div className="w-full min-w-0 overflow-x-auto pb-1">
+            <Tabs
+              value={activeTab ?? queueTabs[0]?.value ?? 'ALL'}
+              onValueChange={onTabChange}
+              data-testid={tabsTestId}
+            >
+              <TabsList className="inline-flex w-max min-w-full sm:min-w-0 sm:w-auto items-center justify-start gap-1 h-auto p-1 rounded-xl bg-surface-variant border border-outline">
+                {queueTabs.map((tab) => (
+                  <TabsTrigger
+                    key={tab.value}
+                    value={tab.value}
+                    className="min-h-11 px-4 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
+                  >
+                    {tab.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         )}
         {viewMode === 'table' && filterToolbarEl}
 
@@ -199,19 +201,19 @@ export default function InquiryOverviewShell({
           viewMode === 'split' ? (
             <div
               data-testid="split-inbox-skeleton"
-              className="grid grid-cols-1 lg:grid-cols-12 h-[calc(100dvh-10.5rem)] min-h-96 rounded-xl border border-outline bg-surface overflow-hidden lg:divide-x lg:divide-outline animate-pulse motion-reduce:animate-none"
+              className="grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-12rem)] min-h-96 rounded-xl border border-outline bg-surface overflow-hidden md:divide-x md:divide-outline animate-pulse motion-reduce:animate-none"
             >
-              <div className="lg:col-span-4 xl:col-span-3 p-4 flex flex-col gap-3">
-                <div className="h-9 rounded-lg bg-slate-200/70" />
+              <div className="md:col-span-5 xl:col-span-3 p-4 flex flex-col gap-4">
+                <div className="h-10 rounded-lg bg-slate-200/70" />
                 <div className="h-16 rounded-lg bg-slate-200/60" />
                 <div className="h-16 rounded-lg bg-slate-200/60" />
                 <div className="h-16 rounded-lg bg-slate-200/60" />
               </div>
-              <div className="hidden lg:flex lg:col-span-5 xl:col-span-6 p-4 flex-col justify-between">
+              <div className="hidden md:flex md:col-span-7 xl:col-span-6 p-4 flex-col justify-between">
                 <div className="h-10 rounded-lg bg-slate-200/70" />
                 <div className="h-12 rounded-lg bg-slate-200/60" />
               </div>
-              <div className="hidden lg:flex lg:col-span-3 p-4 flex-col gap-3">
+              <div className="hidden xl:flex xl:col-span-3 p-4 flex-col gap-4">
                 <div className="h-24 rounded-lg bg-slate-200/60" />
                 <div className="h-10 rounded-lg bg-slate-200/70" />
               </div>

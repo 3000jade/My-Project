@@ -7,7 +7,7 @@ export const REVIEW_STATUS_META = Object.freeze({
   },
   needs_revision: {
     label: 'Needs Revision',
-    dotClass: 'bg-[#FF8559]',
+    dotClass: 'bg-[#F68E61]',
     textClass: 'text-[#DC2626]',
     badgeClass: 'bg-red-50 text-red-600 border-red-200',
   },

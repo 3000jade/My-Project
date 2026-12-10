@@ -23,6 +23,7 @@ export default function DeletePropertyModal({
   if (!isOpen) return null;
 
   const isBatch = Boolean(selectedCount > 1 || (!property && selectedCount > 0));
+  const listingWord = selectedCount === 1 ? 'Listing' : 'Listings';
   const title = property?.title || property?.name || 'Untitled Listing';
   const priceDisplay = property
     ? typeof property.price === 'number'
@@ -41,7 +42,7 @@ export default function DeletePropertyModal({
           <div>
             <AlertDialogTitle className="text-lg font-bold text-[#1E293B]">
               {isBatch
-                ? `Permanently Delete ${selectedCount} Listings?`
+                ? `Permanently Delete ${selectedCount} ${listingWord}?`
                 : 'Permanently Delete Listing?'}
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-[#64748B] mt-1 leading-relaxed">
@@ -67,7 +68,7 @@ export default function DeletePropertyModal({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-[10px] font-mono font-semibold text-[#0F766E] block truncate">
+              <span className="text-xs font-mono font-semibold text-[#0F766E] block truncate">
                 {property.listingKey || property.id || 'HSR-LISTING'}
               </span>
               <h4 className="text-xs font-bold text-[#1E293B] truncate">{title}</h4>
@@ -82,7 +83,7 @@ export default function DeletePropertyModal({
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>Caution: Irreversible Deletion</span>
           </div>
-          <p className="text-[11px] text-amber-700 leading-normal">
+          <p className="text-xs text-amber-700 leading-normal">
             If this listing has past client inquiries, active leads, or historical sales value you wish to preserve for compliance, choose <strong>Archive</strong> instead.
           </p>
         </div>
@@ -112,13 +113,13 @@ export default function DeletePropertyModal({
           >
             {isDeleting ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 motion-safe:animate-spin" />
                 <span>Deleting...</span>
               </>
             ) : (
               <>
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{isBatch ? `Delete ${selectedCount} Listings` : 'Delete Permanently'}</span>
+                <span>{isBatch ? `Delete ${selectedCount} ${listingWord}` : 'Delete Permanently'}</span>
               </>
             )}
           </Button>

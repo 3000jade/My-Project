@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Link } from 'react-router-dom';
+import { ArrowRight, Handshake } from 'lucide-react';
+import { PageContainer } from '@/components/ui/layout/LayoutPrimitives';
 import cmsService from '@/services/cmsService';
 import {
   HOMEPAGE_CMS_SLUGS,
@@ -30,85 +32,106 @@ function getSafeHttpUrl(url) {
   }
 }
 
-function PartnerMarqueeRow({ title, cmsItems, fallbackMocks, fallbackAlt, animateX, wrapperClassName }) {
+function PartnerMarqueeRow({
+  title,
+  cmsItems,
+  fallbackMocks,
+  fallbackAlt,
+  animateX,
+  wrapperClassName,
+  shouldReduceMotion,
+}) {
   const hasCms = cmsItems.length > 0;
   const stripItems = hasCms
     ? repeatForMarquee(cmsItems, 6)
     : fallbackMocks;
-  const doubledStrip = [...stripItems, ...stripItems];
+  const itemsToRender = shouldReduceMotion ? stripItems : [...stripItems, ...stripItems];
+
+  const renderCard = (item, idx, isGrid) => {
+    const sizeClasses = isGrid
+      ? 'w-full h-24 sm:h-28'
+      : 'w-36 h-24 sm:w-44 sm:h-28 lg:w-48 lg:h-32 shrink-0';
+    const cardClassName = `${sizeClasses} border border-outline rounded-lg bg-surface flex items-center justify-center p-4 hover:border-primary transition-colors`;
+
+    if (!hasCms) {
+      return (
+        <div
+          key={`${item.id}-${idx}`}
+          role="img"
+          aria-label={fallbackAlt}
+          className={cardClassName}
+        >
+          <span className="text-xs font-medium text-on-surface-variant uppercase tracking-wide">
+            Logo
+          </span>
+        </div>
+      );
+    }
+
+    const safeUrl = getSafeHttpUrl(item.payload?.website_url);
+    const cardInner = item.media_url ? (
+      <img
+        src={item.media_url}
+        alt={item.title || fallbackAlt}
+        className="max-h-16 sm:max-h-20 max-w-full object-contain"
+      />
+    ) : (
+      <span className="text-sm font-semibold text-on-surface text-center line-clamp-2">
+        {item.title || 'Logo'}
+      </span>
+    );
+
+    if (safeUrl) {
+      return (
+        <a
+          key={`${item.id}-${idx}`}
+          href={safeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={item.title}
+          title={item.title}
+          className={`${cardClassName} focus-visible:outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20`}
+        >
+          {cardInner}
+        </a>
+      );
+    }
+
+    return (
+      <div key={`${item.id}-${idx}`} className={cardClassName}>
+        {cardInner}
+      </div>
+    );
+  };
 
   return (
     <div className={wrapperClassName}>
-      <h3 className="text-lg font-bold text-[#0F766E] mb-6 uppercase tracking-widest pl-2">
+      <h3 className="text-base sm:text-lg font-bold text-primary mb-6 uppercase tracking-widest">
         {title}
       </h3>
-      <div className="w-full inline-flex flex-nowrap overflow-hidden [mask-image:_linear-gradient(to_right,transparent_0,_black_128px,_black_calc(100%-128px),transparent_100%)]">
-        <motion.div
-          className="flex items-center gap-6 pr-6"
-          animate={{ x: animateX }}
-          transition={{ repeat: Infinity, duration: 25, ease: 'linear' }}
-        >
-          {doubledStrip.map((item, idx) => {
-            if (!hasCms) {
-              return (
-                <div
-                  key={`${item.id}-${idx}`}
-                  role="img"
-                  aria-label={fallbackAlt}
-                  className="w-48 h-32 shrink-0 border border-[#E2E8F0] rounded-[5px] bg-white flex items-center justify-center p-4 hover:border-[#0D4446] transition-colors"
-                >
-                  <span className="text-xs font-medium text-[#94A3B8] uppercase tracking-wide">
-                    Logo
-                  </span>
-                </div>
-              );
-            }
-
-            const safeUrl = getSafeHttpUrl(item.payload?.website_url);
-            const cardInner = item.media_url ? (
-              <img
-                src={item.media_url}
-                alt={item.title || fallbackAlt}
-                className="max-h-20 max-w-full object-contain"
-              />
-            ) : (
-              <span className="text-sm font-semibold text-[#1E293B] text-center line-clamp-2">
-                {item.title || 'Logo'}
-              </span>
-            );
-
-            const cardClassName =
-              'w-48 h-32 shrink-0 border border-[#E2E8F0] rounded-[5px] bg-white flex items-center justify-center p-4 hover:border-[#0D4446] transition-colors';
-
-            if (safeUrl) {
-              return (
-                <a
-                  key={`${item.id}-${idx}`}
-                  href={safeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={item.title}
-                  title={item.title}
-                  className={`${cardClassName} focus-visible:outline-none focus-visible:border-[#0F766E] focus-visible:ring-2 focus-visible:ring-[#0F766E]/20`}
-                >
-                  {cardInner}
-                </a>
-              );
-            }
-
-            return (
-              <div key={`${item.id}-${idx}`} className={cardClassName}>
-                {cardInner}
-              </div>
-            );
-          })}
-        </motion.div>
-      </div>
+      {shouldReduceMotion ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {itemsToRender.map((item, idx) => renderCard(item, idx, true))}
+        </div>
+      ) : (
+        <div className="relative w-full overflow-hidden">
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-6 sm:w-12 lg:w-20 bg-gradient-to-r from-background to-transparent z-10" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-6 sm:w-12 lg:w-20 bg-gradient-to-l from-background to-transparent z-10" />
+          <motion.div
+            className="flex items-center gap-4 md:gap-6 pr-4 md:pr-6 w-max"
+            animate={{ x: animateX }}
+            transition={{ repeat: Infinity, duration: 25, ease: 'linear' }}
+          >
+            {itemsToRender.map((item, idx) => renderCard(item, idx, false))}
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default function PartnersSection() {
+  const shouldReduceMotion = useReducedMotion();
   const [cmsPartners, setCmsPartners] = useState([]);
   const [sectionData, setSectionData] = useState(DEFAULT_PARTNERS_SECTION);
 
@@ -142,35 +165,33 @@ export default function PartnersSection() {
   return (
     <section
       id="partners-section"
-      className="w-full bg-[#F8FAFC] py-16 md:py-24 border-b border-[#E2E8F0] relative z-20 font-sans text-[#1E293B] overflow-hidden"
+      className="w-full bg-background py-12 md:py-16 lg:py-24 border-b border-outline relative z-20 font-sans text-on-surface overflow-hidden"
     >
-      <div className="relative z-10 w-full max-w-[1560px] mx-auto px-5 md:px-10 lg:px-16">
-        
+      <PageContainer variant="public" className="relative z-10">
+
         {/* Header Block */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8 mb-16">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 md:gap-8 mb-10 md:mb-14">
           <div className="space-y-3 max-w-2xl">
             <div className="flex items-center gap-3">
-              <span className="w-6 h-[2px] bg-[#0F766E]" />
-              <span className="text-xs font-bold tracking-[0.25em] text-[#0F766E] uppercase">
+              <span className="w-6 h-0.5 bg-primary" />
+              <span className="text-xs font-bold tracking-widest text-primary uppercase">
                 {sectionData.subtitle || 'Subtitle'}
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#1E293B] tracking-tight leading-tight">
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-on-surface tracking-tight leading-tight">
               {sectionData.title || 'Section Title'}
             </h2>
-            <p className="text-sm sm:text-base text-[#64748B] font-normal leading-relaxed">
+            <p className="text-sm sm:text-base text-on-surface-variant font-normal leading-relaxed">
               {sectionData.description || 'Section description.'}
             </p>
           </div>
-          
+
           <Link
             to="/contact"
-            className="self-start lg:self-auto h-[48px] px-6 rounded-full border border-[#0F766E]/30 text-[#0F766E] hover:bg-[#0F766E]/5 text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer group shrink-0"
+            className="min-h-12 h-12 w-full sm:w-auto px-6 rounded-full border border-primary/30 text-primary hover:bg-primary/5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             <span>Learn About Partnerships</span>
-            <span className="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">
-              arrow_forward
-            </span>
+            <ArrowRight className="size-4 group-hover:translate-x-1 transition-transform" aria-hidden="true" />
           </Link>
         </div>
 
@@ -181,22 +202,21 @@ export default function PartnersSection() {
           fallbackMocks={DEVELOPER_MOCKS}
           fallbackAlt="Partner developer logo"
           animateX={['0%', '-50%']}
-          wrapperClassName="mb-16"
+          wrapperClassName="mb-12 md:mb-16"
+          shouldReduceMotion={shouldReduceMotion}
         />
 
         {/* Partnership Impact Banner */}
-        <div className="bg-white/95 rounded-[5px] border border-[#e5e5df] p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-[0_4px_24px_rgba(0,0,0,0.03)]">
+        <div className="bg-surface rounded-xl border border-outline p-6 md:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xs">
           <div className="flex items-center gap-4 text-left">
-            <span className="w-12 h-12 rounded-full bg-[#0D4446]/10 text-[#0D4446] flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[24px]">
-                handshake
-              </span>
+            <span className="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Handshake className="size-6" aria-hidden="true" />
             </span>
             <div>
-              <h4 className="font-bold text-sm sm:text-base text-[#0f1722]">
+              <h4 className="font-bold text-sm sm:text-base text-on-surface">
                 Banner Title
               </h4>
-              <p className="text-xs sm:text-[13px] text-[#5a6472] mt-0.5">
+              <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
                 Banner description.
               </p>
             </div>
@@ -204,16 +224,14 @@ export default function PartnersSection() {
 
           <Link
             to="/contact"
-            className="h-[48px] px-7 rounded-full bg-[#0D4446] hover:bg-[#082b2d] text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shrink-0 shadow-sm"
+            className="min-h-12 h-12 w-full sm:w-auto px-7 rounded-full bg-primary hover:bg-primary-hover text-white text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer shrink-0 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
           >
             <span>Inquire for Accreditation</span>
-            <span className="material-symbols-outlined text-[16px]">
-              arrow_forward
-            </span>
+            <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
 
-      </div>
+      </PageContainer>
     </section>
   );
 }

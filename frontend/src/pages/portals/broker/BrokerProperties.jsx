@@ -124,7 +124,7 @@ const BROKER_STATUS_STYLES = {
   AGENT_DECLINED: { label: 'Agent Declined', pill: 'bg-red-50 text-red-600 border-red-200', dot: 'bg-red-500' },
   PUBLISHED: { label: 'Published', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
   RESERVED: { label: 'Reserved', pill: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
-  UNPUBLISHED: { label: 'Off Market', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-[#FF8559]' },
+  UNPUBLISHED: { label: 'Off Market', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-[#F68E61]' },
   CLOSED: { label: 'Closed', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-500' },
   ARCHIVED: { label: 'Archived', pill: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
 };
@@ -132,8 +132,8 @@ const BROKER_STATUS_STYLES = {
 const BROKER_QUICK_STATUS_OPTIONS = [
   { key: 'PUBLISHED', label: 'Published', dot: 'bg-emerald-500', payload: { status: 'available', standard_status: 'Active', standardStatus: 'Active', is_published: true } },
   { key: 'DRAFT', label: 'Draft', dot: 'bg-blue-500', payload: { status: 'pending', standard_status: 'Draft', standardStatus: 'Draft', is_published: false } },
-  { key: 'RESERVED', label: 'Reserved', dot: 'bg-indigo-500', payload: { status: 'reserved', standard_status: 'Pending', standardStatus: 'Pending' } },
-  { key: 'UNPUBLISHED', label: 'Off Market', dot: 'bg-orange-500', payload: { status: 'inactive', standard_status: 'Inactive', standardStatus: 'Inactive', is_published: false } },
+  { key: 'RESERVED', label: 'Reserved', dot: 'bg-indigo-500' },
+  { key: 'UNPUBLISHED', label: 'Off Market', dot: 'bg-orange-500', payload: { status: 'pending', standard_status: 'Hold', standardStatus: 'Hold', is_published: false } },
   { key: 'CLOSED', label: 'Closed / Sold', dot: 'bg-slate-500' },
   { key: 'ARCHIVED', label: 'Archive', dot: 'bg-slate-400' },
 ];
@@ -163,11 +163,11 @@ function getBrokerDisplayStatus(p) {
   if (std === 'ACTION REQUIRED' || std === 'ACTION_REQUIRED') return 'AGENT_DECLINED';
   if (std === 'ARCHIVED' || s === 'ARCHIVED') return 'ARCHIVED';
   if (std === 'CLOSED' || s === 'SOLD') return 'CLOSED';
-  if (s === 'INACTIVE' || std === 'INACTIVE' || std === 'HOLD' || std === 'CANCELED' || std === 'CANCELLED' || std === 'EXPIRED' || p.is_published === false || p.isPublished === false) {
-    return 'UNPUBLISHED';
-  }
   if (std === 'ACTIVE UNDER CONTRACT' || std === 'RESERVED' || std === 'PENDING' || s === 'RESERVED') {
     return 'RESERVED';
+  }
+  if (s === 'INACTIVE' || std === 'INACTIVE' || std === 'HOLD' || std === 'CANCELED' || std === 'CANCELLED' || std === 'EXPIRED' || p.is_published === false || p.isPublished === false) {
+    return 'UNPUBLISHED';
   }
   return 'PUBLISHED';
 }
@@ -391,15 +391,19 @@ export default function BrokerProperties() {
       const normalized = normalizeProperty({
         ...row,
         ...(typeof updatedProp === 'object' ? updatedProp : {}),
-        ...(fallbackStd && nextPub === undefined ? { status: 'available' } : {}),
-        ...(nextPub === false ? { status: 'pending' } : {}),
+        ...(updatedProp?.status !== undefined
+          ? { status: updatedProp.status }
+          : fallbackStd && nextPub === undefined
+            ? { status: 'available' }
+            : {}),
         standard_status: nextStd,
         standardStatus: nextStd,
         ...(nextPub !== undefined ? { is_published: Boolean(nextPub), isPublished: Boolean(nextPub) } : {}),
       });
       setProperties(prev => prev.map(p => ((p.id || p.listingKey) === targetId ? normalized : p)));
+      return normalized;
     }
-    return nextPub === false;
+    return null;
   };
 
   const handleReactivateClick = async (row) => {
@@ -410,7 +414,8 @@ export default function BrokerProperties() {
         standard_status: 'Active',
         standardStatus: 'Active',
       });
-      const heldForConfirmation = syncUpdatedPropertyRow(row, res, 'Active');
+      const updatedRow = syncUpdatedPropertyRow(row, res, 'Active');
+      const heldForConfirmation = updatedRow ? (updatedRow.is_published === false || updatedRow.isPublished === false) : false;
       showToast(
         heldForConfirmation
           ? `Listing "${row.title}" updated — waiting for agent confirmation.`
@@ -425,6 +430,16 @@ export default function BrokerProperties() {
     const currentStatus = getBrokerDisplayStatus(row);
     if (optionKey === currentStatus) return;
 
+    if (optionKey === 'RESERVED') {
+      const targetId = row.id || row.listingKey;
+      setStatusUpdatingId(targetId);
+      try {
+        await handleReserveClick(row);
+      } finally {
+        setStatusUpdatingId(null);
+      }
+      return;
+    }
     if (optionKey === 'CLOSED') {
       setMarkSoldTarget(row);
       return;
@@ -441,8 +456,17 @@ export default function BrokerProperties() {
     setStatusUpdatingId(targetId);
     try {
       const res = await propertyService.updateProperty(targetId, option.payload);
-      syncUpdatedPropertyRow(row, res, option.payload.standardStatus);
-      showToast(`Listing "${row.title}" status updated to ${option.label}.`);
+      const updatedRow = syncUpdatedPropertyRow(row, res, option.payload.standardStatus);
+      const actualStatus = updatedRow ? getBrokerDisplayStatus(updatedRow) : option.key;
+      if (optionKey === 'PUBLISHED' && actualStatus !== 'PUBLISHED') {
+        showToast(
+          actualStatus === 'AWAITING_AGENT'
+            ? `Listing "${row.title}" cannot be published yet — waiting for agent confirmation.`
+            : `Listing "${row.title}" needs a confirmed agent or broker assignment before publishing.`
+        );
+      } else {
+        showToast(`Listing "${row.title}" status updated to ${option.label}.`);
+      }
     } catch (err) {
       showToast(err.message || 'Failed to update listing status.');
     } finally {
@@ -513,7 +537,7 @@ export default function BrokerProperties() {
         showToast(`Partial failure: ${failedCount} listing(s) failed to archive.`, 'destructive');
         return;
       }
-      showToast(`${succeededIds.size} listings archived successfully.`);
+      showToast(`${succeededIds.size} ${succeededIds.size === 1 ? 'listing' : 'listings'} archived successfully.`);
       setSelectedKeys(new Set());
       setIsArchiveModalOpen(false);
       setBatchArchiveMode(false);
@@ -548,7 +572,7 @@ export default function BrokerProperties() {
         showToast(`Partial failure: ${failedCount} listing(s) failed to delete.`, 'destructive');
         return;
       }
-      showToast(`${succeededIds.size} listings permanently deleted.`);
+      showToast(`${succeededIds.size} ${succeededIds.size === 1 ? 'listing' : 'listings'} permanently deleted.`);
       setSelectedKeys(new Set());
       setIsDeleteModalOpen(false);
       setBatchDeleteMode(false);
@@ -893,7 +917,8 @@ export default function BrokerProperties() {
         standardStatus: 'Active',
         status: 'available'
       });
-      const heldForConfirmation = syncUpdatedPropertyRow(row, res);
+      const updatedRow = syncUpdatedPropertyRow(row, res);
+      const heldForConfirmation = updatedRow ? (updatedRow.is_published === false || updatedRow.isPublished === false) : false;
       showToast(
         heldForConfirmation
           ? `Approved "${row.title}" — waiting for agent confirmation.`
@@ -1260,36 +1285,34 @@ export default function BrokerProperties() {
         return (
           <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isUpdating}
-                    data-testid={`status-dropdown-trigger-${rowId}`}
-                    aria-label={`Change status from ${cfg.label}`}
-                    className="h-auto p-0 rounded-full hover:bg-transparent focus-visible:ring-2 focus-visible:ring-primary/20"
-                  />
-                }
-              >
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'normal-case tracking-normal gap-1.5 px-2.5 py-1 text-xs font-semibold border transition-opacity hover:opacity-90 cursor-pointer',
-                    cfg.pill
-                  )}
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isUpdating}
+                  data-testid={`status-dropdown-trigger-${rowId}`}
+                  aria-label={`Change status from ${cfg.label}`}
+                  className="h-auto p-0 rounded-full hover:bg-transparent focus-visible:ring-2 focus-visible:ring-primary/20"
                 >
-                  {isUpdating ? (
-                    <Spinner className="size-3.5" />
-                  ) : displayStatus === 'ARCHIVED' ? (
-                    <Archive className="size-3.5 shrink-0" />
-                  ) : (
-                    <span className={cn('size-2 rounded-full shrink-0', cfg.dot)} />
-                  )}
-                  <span>{cfg.label}</span>
-                  <ChevronDown className="size-3.5 opacity-75 shrink-0" />
-                </Badge>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      'normal-case tracking-normal gap-1.5 px-2.5 py-1 text-xs font-semibold border transition-opacity hover:opacity-90 cursor-pointer',
+                      cfg.pill
+                    )}
+                  >
+                    {isUpdating ? (
+                      <Spinner className="size-3.5" />
+                    ) : displayStatus === 'ARCHIVED' ? (
+                      <Archive className="size-3.5 shrink-0" />
+                    ) : (
+                      <span className={cn('size-2 rounded-full shrink-0', cfg.dot)} />
+                    )}
+                    <span>{cfg.label}</span>
+                    <ChevronDown className="size-3.5 opacity-75 shrink-0" />
+                  </Badge>
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48 p-1.5 rounded-xl border-outline shadow-xl">
                 {BROKER_QUICK_STATUS_OPTIONS.map((opt) => {
@@ -1557,7 +1580,7 @@ export default function BrokerProperties() {
         return (
           <div className="flex flex-wrap gap-1.5">
             {keys.map((k) => (
-              <span key={k} className="px-2 py-0.5 rounded text-xs font-sans bg-[#FF8559]/10 text-[#FF8559] border border-[#FF8559]/20">
+              <span key={k} className="px-2 py-0.5 rounded text-xs font-sans bg-[#F68E61]/10 text-[#F68E61] border border-[#F68E61]/20">
                 {k}
               </span>
             ))}
@@ -1659,9 +1682,9 @@ export default function BrokerProperties() {
         </div>
         <div className="px-4 py-3 bg-surface-variant border-t border-outline flex items-center justify-between text-xs text-on-surface-variant">
           <div className="flex items-center gap-2.5 text-xs">
-            <span>{prop.bedrooms ?? 0} beds</span>
+            <span>{prop.bedrooms_total ?? prop.bedroomsTotal ?? prop.bedrooms ?? prop.beds ?? prop.specs?.bedroomsTotal ?? prop.specs?.beds ?? 0} beds</span>
             <span>&bull;</span>
-            <span>{prop.bathrooms ?? 0} baths</span>
+            <span>{prop.bathrooms_total_integer ?? prop.bathroomsTotalInteger ?? prop.bathrooms ?? prop.baths ?? prop.specs?.bathroomsTotalInteger ?? prop.specs?.baths ?? 0} baths</span>
           </div>
           <Button
             type="button"
@@ -2099,24 +2122,35 @@ export default function BrokerProperties() {
           setReassignProp(null);
         }}
         property={reassignProp}
-        onSuccess={(propId, newAgentId) => {
-          setProperties(prev => prev.map(p => {
-            if ((p.id || p.listingKey) === propId) {
-              return {
-                ...p,
-                agent_id: newAgentId,
-                agentId: newAgentId,
-                assignment_status: 'PENDING_CONFIRMATION',
-                assignmentStatus: 'PENDING_CONFIRMATION',
-                standard_status: 'Pending Confirmation',
-                standardStatus: 'Pending Confirmation',
-                assignment_declined_reason: null,
-                assignmentDeclinedReason: null
-              };
-            }
-            return p;
-          }));
-          showToast('Listing successfully reassigned. Waiting for new agent confirmation.');
+        onSuccess={(propId, newAgentId, updatedProp) => {
+          const targetRow = properties.find((p) => (p.id || p.listingKey) === propId);
+          const synced = targetRow && updatedProp ? syncUpdatedPropertyRow(targetRow, updatedProp) : null;
+          const nextAsg = String(synced?.assignmentStatus || synced?.assignment_status || 'PENDING_CONFIRMATION').toUpperCase();
+          if (!synced) {
+            setProperties(prev => prev.map(p => {
+              if ((p.id || p.listingKey) === propId) {
+                return {
+                  ...p,
+                  agent_id: newAgentId,
+                  agentId: newAgentId,
+                  list_agent_key: newAgentId,
+                  listAgentKey: newAgentId,
+                  assignment_status: 'PENDING_CONFIRMATION',
+                  assignmentStatus: 'PENDING_CONFIRMATION',
+                  standard_status: 'Pending Confirmation',
+                  standardStatus: 'Pending Confirmation',
+                  assignment_declined_reason: null,
+                  assignmentDeclinedReason: null
+                };
+              }
+              return p;
+            }));
+          }
+          showToast(
+            nextAsg === 'ACCEPTED'
+              ? 'Listing reassigned and confirmed immediately.'
+              : 'Listing successfully reassigned. Waiting for new agent confirmation.'
+          );
         }}
       />
       {/* Edit Details Dialog */}
@@ -2168,7 +2202,7 @@ export default function BrokerProperties() {
                         <div key={`${c.field}-${idx}`} className="px-3 py-2 text-xs flex flex-col gap-0.5 bg-white">
                           <span className="font-semibold text-[#1E293B]">{c.field}</span>
                           <span className="text-[#64748B]">
-                            {String(c.from ?? 'â€”')} â†’ <span className="text-[#0F766E] font-medium">{String(c.to ?? 'â€”')}</span>
+                            {String(c.from ?? '—')} → <span className="text-[#0F766E] font-medium">{String(c.to ?? '—')}</span>
                           </span>
                         </div>
                       ))}
@@ -2286,7 +2320,7 @@ export default function BrokerProperties() {
                       <div key={`${c.field}-${idx}`} className="px-2.5 py-1.5 flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#1E293B]">{c.field}</span>
                         <span className="text-[#64748B]">
-                          {String(c.from ?? 'â€”')} â†’ <span className="text-[#0F766E] font-medium">{String(c.to ?? 'â€”')}</span>
+                          {String(c.from ?? '—')} → <span className="text-[#0F766E] font-medium">{String(c.to ?? '—')}</span>
                         </span>
                       </div>
                     ))}
@@ -2308,7 +2342,7 @@ export default function BrokerProperties() {
                       <p className="text-[#475569]">
                         By <span className="font-semibold text-[#1E293B]">{ev.actorName || 'Broker / System'}</span>
                         {ev.actorRole ? ` (${ev.actorRole})` : ''}
-                        {ev.outcome ? ` â€¢ ${ev.outcome}` : ''}
+                        {ev.outcome ? ` • ${ev.outcome}` : ''}
                       </p>
                       {ev.reason && <p className="text-[#64748B]">{ev.reason}</p>}
                       {renderAuditChanges(ev.newValues?.changes)}

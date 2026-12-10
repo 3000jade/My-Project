@@ -32,19 +32,19 @@ export default function NeighborhoodCard({ neighborhood, onClick }) {
         
         <div className="grid grid-cols-2 gap-y-4 gap-x-2">
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest block mb-1">Avg Price/sqm</span>
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-widest block mb-1">Avg Price/sqm</span>
             <span className="text-sm text-[#174849] font-bold font-sans">{neighborhood.metrics.avgPricePerSqm}</span>
           </div>
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest block mb-1">Appreciation (5Y)</span>
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-widest block mb-1">Appreciation (5Y)</span>
             <span className="text-sm text-[#FB8E5D] font-bold font-sans">{neighborhood.metrics.appreciation}</span>
           </div>
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest block mb-1">Walk Score</span>
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-widest block mb-1">Walk Score</span>
             <span className="text-sm text-[#174849] font-bold font-sans">{neighborhood.metrics.walkScore}/100</span>
           </div>
           <div>
-            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest block mb-1">School Rating</span>
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-widest block mb-1">School Rating</span>
             <span className="text-sm text-[#174849] font-bold font-sans">{neighborhood.metrics.schoolRating}</span>
           </div>
         </div>
