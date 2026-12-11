@@ -14,7 +14,7 @@ function readStoredAuthToken() {
 
 function buildAdminUsersWsUrl(token) {
   if (typeof window === 'undefined') return '';
-  const apiUrl = import.meta.env.VITE_API_URL;
+  const apiUrl = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL;
   let baseOrigin = window.location.origin;
 
   if (typeof apiUrl === 'string' && /^https?:\/\//i.test(apiUrl.trim())) {

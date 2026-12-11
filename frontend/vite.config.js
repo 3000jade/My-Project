@@ -23,8 +23,16 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/ws': {
-        target: 'ws://localhost:5000',
+        target: 'http://127.0.0.1:5000',
         ws: true,
+        configure(proxy) {
+          proxy.on('error', (err) => {
+            if (err?.code === 'ECONNABORTED' || err?.code === 'ECONNRESET') return;
+          });
+          proxy.on('proxyReqWs', (_proxyReq, _req, socket) => {
+            socket.on('error', () => {});
+          });
+        },
       },
     },
   },
