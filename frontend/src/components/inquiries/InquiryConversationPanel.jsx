@@ -341,10 +341,13 @@ export default function InquiryConversationPanel({
           client_name: formData.fullName || inquiry.name || 'Client',
           client_email: formData.email || inquiry.email || '',
           client_phone: formData.mobile || inquiry.phone || '+63 900 000 0000',
-          property_id: String(formData.propertyId || inquiry.property_id || '1'),
-          property_title: formData.propertyTitle || inquiry.property_title || 'Property Viewing',
+          property_id:
+            formData.propertyId || inquiry.property_id
+              ? String(formData.propertyId || inquiry.property_id)
+              : null,
+          property_title: formData.propertyTitle || inquiry.property_title || 'General Appointment',
           property_address: formData.propertyLocation || '',
-          location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || '',
+          location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || 'To be confirmed',
           agent_id: formData.agentId || inquiry.agent_id || null,
           agent_name: formData.agentName || inquiry.agent_name || 'Unassigned Queue',
           appointment_date: formData.scheduleDate,

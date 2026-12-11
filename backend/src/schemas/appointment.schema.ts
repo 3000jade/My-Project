@@ -8,7 +8,7 @@ export const createAppointmentSchema = z.object({
   inquiry_id: z.string().optional().nullable(),
   status: z.enum(['REQUESTED', 'PENDING_APPROVAL', 'CONFIRMED']).optional(),
   brokerage_id: z.string().optional(),
-  property_id: z.string().min(1, 'Property ID is required'),
+  property_id: z.string().optional().nullable(),
   property_title: z.string().optional(),
   property_address: z.string().optional().nullable(),
   agent_id: z.string().optional().nullable(),

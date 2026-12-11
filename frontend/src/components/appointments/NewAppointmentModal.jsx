@@ -70,6 +70,7 @@ export default function NewAppointmentModal({
   const [date, setDate] = useState('');
   const [time, setTime] = useState('10:00');
   const [duration, setDuration] = useState(60);
+  const [viewingType, setViewingType] = useState('Site Visit');
   const [notes, setNotes] = useState('');
   const [brokerInitialStatus, setBrokerInitialStatus] = useState('CONFIRMED');
   const [submitError, setSubmitError] = useState('');
@@ -91,8 +92,22 @@ export default function NewAppointmentModal({
         .getProperties({ limit: 50 })
         .then((res) => {
           if (!active) return;
-          const list = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-          setFetchedProperties(list);
+          const raw = Array.isArray(res?.properties)
+            ? res.properties
+            : Array.isArray(res?.items)
+              ? res.items
+              : Array.isArray(res?.data)
+                ? res.data
+                : Array.isArray(res)
+                  ? res
+                  : [];
+          setFetchedProperties(
+            raw.filter(
+              (p) =>
+                String(p?.status || '').toLowerCase() !== 'sold' &&
+                p?.standardStatus !== 'Closed'
+            )
+          );
         })
         .catch(() => {});
     }
@@ -182,6 +197,7 @@ export default function NewAppointmentModal({
       setDate(initialDate || '');
       setTime('10:00');
       setDuration(60);
+      setViewingType('Site Visit');
       setClientModalOpen(false);
       setPropertyModalOpen(false);
       setAgentModalOpen(false);
@@ -203,7 +219,7 @@ export default function NewAppointmentModal({
             newClient.phone.trim()
         );
 
-  const canProceedStep1 = hasValidClient && Boolean(selectedProperty);
+  const canProceedStep1 = hasValidClient;
   const canSubmitStep2 = Boolean(date && time);
 
   const clientDisplayName = isClient
@@ -237,12 +253,11 @@ export default function NewAppointmentModal({
       };
     }
 
-    const mappedType =
-      prefillInquiry?.inquiry_type === 'DOCUMENTATION_RESERVATION'
-        ? 'Document Signing'
-        : prefillInquiry?.inquiry_type === 'CONSULTATION'
-          ? 'Online Consultation'
-          : 'Site Visit';
+    const mappedType = isClient
+      ? viewingType
+      : prefillInquiry?.inquiry_type === 'CONSULTATION'
+        ? 'Online Consultation'
+        : 'Site Visit';
 
     setSubmitting(true);
     setSubmitError('');
@@ -253,22 +268,22 @@ export default function NewAppointmentModal({
           ? brokerInitialStatus
           : 'CONFIRMED';
       const resolvedAgentId = isClient
-        ? selectedProperty?.agent_id || null
+        ? selectedProperty?.agent_id || selectedProperty?.listAgentKey || null
         : isBroker
           ? selectedAgent?.id || null
           : currentUserId || selectedAgent?.id || null;
       const resolvedAgentName = isClient
-        ? selectedProperty?.agent_name || 'Unassigned Queue'
+        ? selectedProperty?.agent_name || selectedProperty?.agentName || 'Assigned Consultant'
         : selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue';
       const created = await appointmentService.createAppointment({
         client_id: isClient ? currentUser?.id || currentUserId || null : resolvedClient?.id || null,
         client_name: resolvedClient?.full_name || clientDisplayName,
         client_email: resolvedClient?.email || clientDisplayEmail,
         client_phone: clientDisplayPhone || resolvedClient?.phone || '',
-        property_id: String(selectedProperty.id),
-        property_title: selectedProperty.title,
-        property_address: selectedProperty.location || selectedProperty.city || '',
-        location: selectedProperty.location || selectedProperty.city || '',
+        property_id: selectedProperty?.id ? String(selectedProperty.id) : null,
+        property_title: selectedProperty?.title || 'General Appointment',
+        property_address: selectedProperty?.location || selectedProperty?.city || '',
+        location: selectedProperty?.location || selectedProperty?.city || 'To be confirmed',
         agent_id: resolvedAgentId,
         agent_name: resolvedAgentName,
         appointment_date: date,
@@ -286,9 +301,11 @@ export default function NewAppointmentModal({
         is_new_client: isNew,
         client_email: created.client_email,
         status: targetStatus,
-        property_title: created.property_title || selectedProperty.title,
+        property_title: created.property_title || selectedProperty?.title || 'General Appointment',
         appointment_date: created.appointment_date || date,
         appointment_time: created.appointment_time || time,
+        appointment_type: created.appointment_type || mappedType,
+        agent_name: created.agent_name || resolvedAgentName,
       };
       setApprovalBundle(bundle);
       setStep(3);
@@ -363,32 +380,107 @@ export default function NewAppointmentModal({
                 />
               )}
 
-              <SelectionTriggerButton
-                label="Property"
-                icon={Building2}
-                hasValue={Boolean(selectedProperty)}
-                placeholder="Browse and select a property..."
-                title={selectedProperty?.title || ''}
-                subtitle={
-                  selectedProperty
-                    ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price_raw ?? selectedProperty.price)}`
-                    : ''
-                }
-                thumbnailUrl={getPropertyThumbnail(selectedProperty)}
-                onClick={() => setPropertyModalOpen(true)}
-              />
+              <div className="flex flex-col gap-1.5">
+                <SelectionTriggerButton
+                  label="Property (Optional)"
+                  icon={Building2}
+                  hasValue={Boolean(selectedProperty)}
+                  placeholder="Optional — browse and select a property..."
+                  title={selectedProperty?.title || ''}
+                  subtitle={
+                    selectedProperty
+                      ? `${selectedProperty.location} · ${formatPesoShort(selectedProperty.price_raw ?? selectedProperty.price)}`
+                      : ''
+                  }
+                  thumbnailUrl={getPropertyThumbnail(selectedProperty)}
+                  onClick={() => setPropertyModalOpen(true)}
+                />
+                {selectedProperty && (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedProperty(null)}
+                      className="h-8 px-2 text-xs text-on-surface-variant hover:text-on-surface"
+                    >
+                      Clear property
+                    </Button>
+                  </div>
+                )}
+              </div>
 
               {isClient && (
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="client-apt-phone">Contact Phone</Label>
-                  <Input
-                    id="client-apt-phone"
-                    type="tel"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="+63 9XX XXX XXXX"
-                    required
-                  />
+                <div className="flex flex-col gap-4">
+                  <div className="rounded-xl border border-outline bg-surface-variant/40 p-4 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                        Your Contact Details
+                      </span>
+                      <Badge variant="outline" className="text-xs bg-surface">
+                        Auto-filled
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                      <div className="min-w-0">
+                        <span className="text-xs text-on-surface-variant block">Full Name</span>
+                        <span className="font-semibold text-on-surface truncate block">
+                          {clientDisplayName}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs text-on-surface-variant block">Email Address</span>
+                        <span className="font-medium text-on-surface truncate block">
+                          {clientDisplayEmail || 'Not set'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      <Label htmlFor="client-apt-phone" className="text-xs font-semibold text-on-surface">
+                        Contact Phone
+                      </Label>
+                      <Input
+                        id="client-apt-phone"
+                        type="tel"
+                        value={clientPhone}
+                        onChange={(e) => setClientPhone(e.target.value)}
+                        placeholder="+63 9XX XXX XXXX"
+                        className="h-11 bg-surface"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <Label className="text-sm font-medium text-on-surface">Viewing Type</Label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        variant={viewingType === 'Site Visit' ? 'default' : 'outline'}
+                        onClick={() => setViewingType('Site Visit')}
+                        className="min-h-11 text-sm font-medium"
+                      >
+                        In-Person Site Visit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={viewingType === 'Online Consultation' ? 'default' : 'outline'}
+                        onClick={() => setViewingType('Online Consultation')}
+                        className="min-h-11 text-sm font-medium"
+                      >
+                        Virtual Tour
+                      </Button>
+                    </div>
+                  </div>
+
+                  {selectedProperty && (
+                    <div className="rounded-lg border border-outline bg-surface px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-on-surface-variant">Listing Consultant</span>
+                      <span className="font-semibold text-on-surface">
+                        {selectedProperty.agent_name || selectedProperty.agentName || 'Human Shelter Consultant'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -437,14 +529,28 @@ export default function NewAppointmentModal({
                 </div>
                 <div>
                   <span className="text-on-surface-variant block">Property</span>
-                  <span className="font-medium text-on-surface">{selectedProperty?.title}</span>
-                </div>
-                <div>
-                  <span className="text-on-surface-variant block">Agent</span>
                   <span className="font-medium text-on-surface">
-                    {selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue'}
+                    {selectedProperty?.title || 'No property selected (General)'}
                   </span>
                 </div>
+                <div>
+                  <span className="text-on-surface-variant block">
+                    {isClient ? 'Consultant' : 'Agent'}
+                  </span>
+                  <span className="font-medium text-on-surface">
+                    {isClient
+                      ? selectedProperty?.agent_name || selectedProperty?.agentName || 'Assigned Consultant'
+                      : selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue'}
+                  </span>
+                </div>
+                {isClient && (
+                  <div>
+                    <span className="text-on-surface-variant block">Viewing Type</span>
+                    <Badge variant="outline" className="text-xs py-0 h-5 bg-surface font-medium">
+                      {viewingType === 'Online Consultation' ? 'Virtual Tour' : 'In-Person Site Visit'}
+                    </Badge>
+                  </div>
+                )}
                 {prefillInquiry?.inquiry_type && (
                   <div>
                     <span className="text-on-surface-variant block">Inquiry Type</span>
@@ -471,7 +577,11 @@ export default function NewAppointmentModal({
                   id="new-apt-notes"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Gate pass instructions, parking notes, or buyer requests..."
+                  placeholder={
+                    isClient
+                      ? 'Gate pass details, questions for the consultant, or special requests...'
+                      : 'Gate pass instructions, parking notes, or buyer requests...'
+                  }
                 />
               </div>
 
@@ -522,16 +632,38 @@ export default function NewAppointmentModal({
           {step === 3 && approvalBundle && (
             <div className="flex flex-col gap-4">
               {isClient ? (
-                <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
-                  <ShieldCheck className="size-4 text-emerald-600" />
-                  <AlertDescription>
-                    Viewing request submitted for{' '}
-                    <strong>{approvalBundle.property_title}</strong> on{' '}
-                    <strong>{approvalBundle.appointment_date}</strong> at{' '}
-                    <strong>{approvalBundle.appointment_time}</strong>. You can track its status
-                    right here in your appointments.
-                  </AlertDescription>
-                </Alert>
+                <div className="flex flex-col gap-3">
+                  <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900">
+                    <ShieldCheck className="size-4 text-emerald-600" />
+                    <AlertDescription>
+                      Your viewing request has been submitted and is awaiting consultant confirmation.
+                    </AlertDescription>
+                  </Alert>
+                  <div className="rounded-xl border border-outline bg-surface-variant/40 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <span className="text-xs text-on-surface-variant block">Property</span>
+                      <span className="font-semibold text-on-surface">{approvalBundle.property_title}</span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-on-surface-variant block">Viewing Type</span>
+                      <span className="font-medium text-on-surface">
+                        {approvalBundle.appointment_type === 'Online Consultation'
+                          ? 'Virtual Tour'
+                          : 'In-Person Site Visit'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-on-surface-variant block">Date &amp; Time</span>
+                      <span className="font-medium text-on-surface tabular-nums">
+                        {approvalBundle.appointment_date} at {approvalBundle.appointment_time}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-on-surface-variant block">Consultant</span>
+                      <span className="font-medium text-on-surface">{approvalBundle.agent_name}</span>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <>
                   <Alert
@@ -631,6 +763,7 @@ export default function NewAppointmentModal({
         onOpenChange={setPropertyModalOpen}
         properties={effectiveProperties}
         selectedPropertyId={selectedProperty?.id || ''}
+        allowNone
         onSelect={setSelectedProperty}
       />
 
