@@ -7,12 +7,15 @@ export interface StreamSubscriber {
   role: string;
   socket: WebSocket;
   inquiryIds?: Set<string>;
+  email?: string;
 }
 
 export interface InquiryStreamPayload {
   inquiryId: string;
   agentId?: string | null;
   previousAgentId?: string | null;
+  clientId?: string | null;
+  clientEmail?: string | null;
   [key: string]: unknown;
 }
 
@@ -66,7 +69,7 @@ export function publishPresenceEvent(payload: {
 }
 
 export function shouldDeliverInquiryEvent(
-  subscriber: Pick<StreamSubscriber, 'userId' | 'role' | 'inquiryIds'>,
+  subscriber: Pick<StreamSubscriber, 'userId' | 'role' | 'inquiryIds' | 'email'>,
   payload: InquiryStreamPayload,
   event?: string
 ): boolean {
@@ -81,7 +84,14 @@ export function shouldDeliverInquiryEvent(
   }
   if (subscriber.role === 'client') {
     if (event && !VISITOR_SAFE_EVENTS.has(event)) return false;
-    return Boolean(payload.inquiryId && subscriber.inquiryIds?.has(String(payload.inquiryId)));
+    const matchesId = Boolean(payload.inquiryId && subscriber.inquiryIds?.has(String(payload.inquiryId)));
+    const matchesClientId = Boolean(payload.clientId && String(payload.clientId) === String(subscriber.userId));
+    const matchesClientEmail = Boolean(
+      payload.clientEmail &&
+      subscriber.email &&
+      String(payload.clientEmail).trim().toLowerCase() === String(subscriber.email).trim().toLowerCase()
+    );
+    return matchesId || matchesClientId || matchesClientEmail;
   }
   return false;
 }
@@ -90,12 +100,13 @@ export function subscribeInquiryStream(
   userId: string,
   role: string,
   socket: WebSocket,
-  inquiryIds?: Set<string>
+  inquiryIds?: Set<string>,
+  email?: string
 ): () => void {
   const id = `${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   sendFrame(socket, JSON.stringify({ event: 'connected', data: { ok: true } }));
 
-  const subscriber: StreamSubscriber = { id, userId, role, socket, inquiryIds };
+  const subscriber: StreamSubscriber = { id, userId, role, socket, inquiryIds, email };
   subscribers.set(id, subscriber);
   if (role === 'agent') {
     AgentPresenceService.setStreamConnected(userId, true);

@@ -1468,6 +1468,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:assigned', {
       inquiryId,
       agentId,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       agentName: assignedAgentName,
       operationalStatus: item.operationalStatus,
     });
@@ -1798,6 +1800,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:message', {
       inquiryId,
       agentId: item.agentId || item.agent_id || (item as any).assigned_agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       operationalStatus: item.operationalStatus,
       message: newMsg,
     });
@@ -2071,6 +2075,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:message', {
       inquiryId: item.id,
       agentId: item.agentId || item.agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       operationalStatus: item.operationalStatus,
       chatSession: session,
       connectedBy: {
@@ -2224,6 +2230,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:typing', {
       inquiryId: item.id,
       agentId: item.agentId || item.agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       senderRole: actor.actorRole,
       senderName: actor.actorName,
       isTyping: Boolean(isTyping),
@@ -2321,6 +2329,8 @@ export class InquiryService {
     publishInquiryEvent('chat_closed', {
       inquiryId: item.id,
       agentId: item.agentId || item.agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       sessionId: session.id,
       chatSession: session,
       endedBy: { name: actor.actorName, role: actor.actorRole },
@@ -2940,6 +2950,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:status', {
       inquiryId,
       agentId: item.agentId || item.agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       status: item.status,
       preferred_date: item.preferredDate || appointmentData.appointmentTime,
     });
@@ -3093,6 +3105,8 @@ export class InquiryService {
     publishInquiryEvent('inquiry:status', {
       inquiryId: id,
       agentId: item.agentId || item.agent_id || null,
+      clientId: item.clientId || item.client_id || null,
+      clientEmail: item.email || null,
       status: item.status,
       preferred_date: item.preferredDate || (item as any).preferred_date || null,
     });

@@ -165,7 +165,7 @@ export function initInquiriesWebSocket(server: http.Server): WebSocketServer {
     }
 
     wss?.handleUpgrade(req, socket, head, (ws) => {
-      subscribeInquiryStream(user.id, user.role, ws, clientInquiryIds);
+      subscribeInquiryStream(user.id, user.role, ws, clientInquiryIds, user.email);
     });
   });
 

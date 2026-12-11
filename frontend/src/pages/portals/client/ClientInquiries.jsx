@@ -31,6 +31,11 @@ export default function ClientInquiries() {
   const [activeInquiryId, setActiveInquiryId] = useState(routeInquiryId || null);
   const [typingByInquiryId, setTypingByInquiryId] = useState({});
   const typingTimersRef = useRef({});
+  const inquiriesRef = useRef(inquiries);
+  useEffect(() => {
+    inquiriesRef.current = inquiries;
+  }, [inquiries]);
+  const loadInquiriesRef = useRef(null);
 
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
@@ -105,16 +110,12 @@ export default function ClientInquiries() {
   }, []);
 
   useEffect(() => {
+    loadInquiriesRef.current = loadInquiries;
     loadInquiries();
   }, [loadInquiries]);
 
-  const inquiryIdsSignature = inquiries.map((i) => String(i.id)).sort().join(',');
-
   useEffect(() => {
-    if (
-      inquiries.length === 0 ||
-      typeof chatService.subscribeClientInquiriesStream !== 'function'
-    ) {
+    if (typeof chatService.subscribeClientInquiriesStream !== 'function') {
       return;
     }
     const unsubscribe = chatService.subscribeClientInquiriesStream({
@@ -135,26 +136,53 @@ export default function ClientInquiries() {
             return next;
           });
         }
+        const existsLocally = inquiriesRef.current.some((inq) => String(inq.id) === targetId);
+        if (!existsLocally) {
+          loadInquiriesRef.current?.();
+          return;
+        }
+        setInquiries((prev) => {
+          const targetIndex = prev.findIndex((inq) => String(inq.id) === targetId);
+          if (targetIndex === -1) return prev;
+          const inq = prev[targetIndex];
+          const existing = Array.isArray(inq.messages) ? inq.messages : [];
+          const nextSession =
+            payload.chatSession ||
+            (msg.sender === 'agent' || msg.sender === 'broker' || msg.sender === 'system'
+              ? { ...(inq.chat_session || {}), status: 'ongoing' }
+              : inq.chat_session);
+          if (
+            (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
+            (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
+          ) {
+            return prev.map((item, idx) =>
+              idx === targetIndex ? { ...item, chat_session: nextSession } : item
+            );
+          }
+          const updated = {
+            ...inq,
+            chat_session: nextSession,
+            updated_at: msg.created_at || msg.timestamp || new Date().toISOString(),
+            last_message: msg.content || inq.last_message,
+            messages: [...existing, msg],
+          };
+          const rest = prev.filter((_, idx) => idx !== targetIndex);
+          return [updated, ...rest];
+        });
+      },
+      onChatClosed: (payload) => {
+        const targetId = String(payload?.inquiryId || '');
+        if (!targetId) return;
+        const msg = payload?.message || null;
         setInquiries((prev) =>
           prev.map((inq) => {
             if (String(inq.id) !== targetId) return inq;
             const existing = Array.isArray(inq.messages) ? inq.messages : [];
-            const nextSession =
-              payload.chatSession ||
-              (msg.sender === 'agent' || msg.sender === 'broker' || msg.sender === 'system'
-                ? { ...(inq.chat_session || {}), status: 'ongoing' }
-                : inq.chat_session);
-            if (
-              (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
-              (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
-            ) {
-              return { ...inq, chat_session: nextSession };
-            }
+            const hasMsg = msg?.id && existing.some((m) => m.id && String(m.id) === String(msg.id));
             return {
               ...inq,
-              chat_session: nextSession,
-              last_message: msg.content || inq.last_message,
-              messages: [...existing, msg],
+              chat_session: payload.chatSession || { ...(inq.chat_session || {}), status: 'ended' },
+              ...(msg && !hasMsg ? { messages: [...existing, msg] } : {}),
             };
           })
         );
@@ -222,7 +250,7 @@ export default function ClientInquiries() {
       },
     });
     return () => unsubscribe?.();
-  }, [inquiryIdsSignature]);
+  }, []);
 
   const activeInquiry = inquiries.find((i) => String(i.id) === String(activeInquiryId)) || null;
   const isActiveWaiting = activeInquiry && resolveInquirySessionStatus(activeInquiry) === 'waiting';

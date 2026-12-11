@@ -397,7 +397,12 @@ export class InquiryController {
 
       const user = (req as any).user;
       const senderRole = user?.role || 'client';
-      const senderName = user?.full_name || user?.name || (senderRole === 'client' ? 'Client' : 'Agent');
+      const senderName =
+        user?.fullName ||
+        user?.profile?.full_name ||
+        user?.full_name ||
+        user?.name ||
+        (senderRole === 'client' ? 'Client' : senderRole === 'broker' ? 'Broker' : 'Agent');
 
       const message = await InquiryService.addMessage(id, {
         senderId: user?.id,
@@ -531,7 +536,12 @@ export class InquiryController {
         {
           actorId: user?.id,
           actorRole: user?.role || 'client',
-          actorName: user?.full_name || user?.name || (user?.role === 'client' ? 'Client' : 'Consultant'),
+          actorName:
+            user?.fullName ||
+            user?.profile?.full_name ||
+            user?.full_name ||
+            user?.name ||
+            (user?.role === 'client' ? 'Client' : user?.role === 'broker' ? 'Broker' : 'Consultant'),
           actorEmail: user?.email,
         },
         Boolean(req.body?.isTyping)

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Building2, Clock } from 'lucide-react';
 import StatusBadge from '../../../components/dashboard/StatusBadge';
@@ -34,39 +34,101 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   const [sendingReply, setSendingReply] = useState(false);
   const [connectingSession, setConnectingSession] = useState(false);
   const [joiningBroker, setJoiningBroker] = useState(false);
+  const loadInquiriesRef = useRef(null);
+  const inquiriesRef = useRef(inquiries);
+  useEffect(() => {
+    inquiriesRef.current = inquiries;
+  }, [inquiries]);
+
   const handleIncomingMessage = useCallback((payload) => {
     const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
     const msg = payload?.message;
     if (!targetId || !msg) return;
+
+    const currentMatch = inquiriesRef.current.find((inq) => String(inq.id) === targetId);
+    if (!currentMatch) {
+      loadInquiriesRef.current?.();
+      return;
+    }
+
     const submissionAtt = (Array.isArray(msg.attachments) ? msg.attachments : []).find(
       (a) => a?.type === 'inquiry_form_submission'
     );
     const submittedFd = submissionAtt?.formData || {};
 
+    setInquiries((prev) => {
+      const targetIndex = prev.findIndex((inq) => String(inq.id) === targetId);
+      if (targetIndex === -1) return prev;
+      const inq = prev[targetIndex];
+      const existing = Array.isArray(inq.messages) ? inq.messages : [];
+      const nextSession =
+        payload.chatSession ||
+        (msg.sender === 'agent' || msg.sender === 'broker' || msg.sender === 'system'
+          ? { ...(inq.chat_session || {}), status: 'ongoing' }
+          : inq.chat_session);
+      if (
+        (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
+        (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
+      ) {
+        return prev.map((item, idx) =>
+          idx === targetIndex ? { ...item, chat_session: nextSession } : item
+        );
+      }
+      const updated = {
+        ...inq,
+        ...(submittedFd.fullName ? { client_name: submittedFd.fullName } : {}),
+        ...(submittedFd.email ? { client_email: submittedFd.email } : {}),
+        ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
+        ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
+        ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
+        ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
+        chat_session: nextSession,
+        updated_at: msg.created_at || msg.timestamp || new Date().toISOString(),
+        last_message: msg.content || inq.last_message,
+        ...(payload.operationalStatus ? { operational_status: payload.operationalStatus } : {}),
+        messages: [...existing, msg],
+      };
+      const rest = prev.filter((_, idx) => idx !== targetIndex);
+      return [updated, ...rest];
+    });
+  }, []);
+
+  const handleChatClosed = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    if (!targetId) return;
+    const msg = payload?.message || null;
     setInquiries((prev) =>
       prev.map((inq) => {
         if (String(inq.id) !== targetId) return inq;
         const existing = Array.isArray(inq.messages) ? inq.messages : [];
-        if (
-          (msg.id && existing.some((m) => m.id && String(m.id) === String(msg.id))) ||
-          (msg.requestId && existing.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)))
-        ) {
-          return inq;
-        }
+        const hasMsg = msg?.id && existing.some((m) => m.id && String(m.id) === String(msg.id));
         return {
           ...inq,
-          ...(submittedFd.fullName ? { client_name: submittedFd.fullName } : {}),
-          ...(submittedFd.email ? { client_email: submittedFd.email } : {}),
-          ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
-          ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
-          ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
-          ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
-          last_message: msg.content || inq.last_message,
-          ...(payload.operationalStatus ? { operational_status: payload.operationalStatus } : {}),
-          messages: [...existing, msg],
+          chat_session: payload.chatSession || { ...(inq.chat_session || {}), status: 'ended' },
+          ...(msg && !hasMsg ? { messages: [...existing, msg] } : {}),
         };
       })
     );
+  }, []);
+
+  const handleBrokerJoined = useCallback((payload) => {
+    const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
+    if (!targetId) return;
+    setInquiries((prev) =>
+      prev.map((inq) =>
+        String(inq.id) === targetId
+          ? {
+              ...inq,
+              broker_invite: payload.brokerInvite || { status: 'joined' },
+              ...(payload.chatSession ? { chat_session: payload.chatSession } : {}),
+            }
+          : inq
+      )
+    );
+  }, []);
+
+  const handleInquiryAssignmentChange = useCallback(() => {
+    loadInquiriesRef.current?.();
   }, []);
 
   const handleBrokerInvited = useCallback(
@@ -129,8 +191,13 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   }, []);
 
   const { typingByInquiryId, handleTypingChange } = useStaffInquiryTyping({
+    viewerRole: 'broker',
     onMessage: handleIncomingMessage,
     onBrokerInvited: handleBrokerInvited,
+    onBrokerJoined: handleBrokerJoined,
+    onInquiryAssigned: handleInquiryAssignmentChange,
+    onAgentReassigned: handleInquiryAssignmentChange,
+    onChatClosed: handleChatClosed,
     onPresence: handlePresence,
     onStatusChange: handleStatusChange,
   });
@@ -268,6 +335,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   }, [toast]);
 
   useEffect(() => {
+    loadInquiriesRef.current = loadInquiries;
     loadInquiries();
   }, [loadInquiries]);
 

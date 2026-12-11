@@ -3,8 +3,8 @@ import { connectInquiriesSocket } from '../services/inquiriesSocket';
 import { inquiryService } from '../services/inquiryService';
 
 /**
- * Subscribes to the staff WebSocket (/ws/inquiries) for live client typing,
- * messages, assignments, broker joins, presence, and status changes.
+ * Subscribes to the staff WebSocket (/ws/inquiries) for live typing,
+ * messages, assignments, broker joins, chat closes, presence, and status changes.
  */
 export function useStaffInquiryTyping(options = {}) {
   const [typingByInquiryId, setTypingByInquiryId] = useState({});
@@ -37,20 +37,30 @@ export function useStaffInquiryTyping(options = {}) {
         const targetId = payload?.inquiryId ? String(payload.inquiryId) : null;
         if (!targetId) return;
 
-        if (event === 'inquiry:typing' && payload.senderRole === 'client') {
+        const viewerRole = String(callbacksRef.current?.viewerRole || 'agent').toLowerCase();
+
+        if (event === 'inquiry:typing') {
+          const senderRole = String(payload.senderRole || '').toLowerCase();
+          if (senderRole && senderRole === viewerRole) return;
           if (payload.isTyping) {
-            const label = payload.senderName || 'Client';
+            const label =
+              payload.senderName ||
+              (senderRole === 'broker' ? 'Broker' : senderRole === 'agent' ? 'Agent' : 'Client');
             setTypingByInquiryId((prev) => ({ ...prev, [targetId]: label }));
             if (timersRef.current[targetId]) clearTimeout(timersRef.current[targetId]);
             timersRef.current[targetId] = setTimeout(() => clearTyping(targetId), 3000);
           } else {
             clearTyping(targetId);
           }
-        } else if (event === 'inquiry:message') {
-          if (payload?.message?.sender === 'client') {
+        } else if (event === 'inquiry:message' || event === 'message') {
+          const msgSender = String(payload?.message?.sender || '').toLowerCase();
+          if (msgSender && msgSender !== viewerRole) {
             clearTyping(targetId);
           }
           callbacksRef.current?.onMessage?.(payload);
+        } else if (event === 'chat_closed') {
+          clearTyping(targetId);
+          callbacksRef.current?.onChatClosed?.(payload);
         } else if (event === 'inquiry:assigned') {
           callbacksRef.current?.onInquiryAssigned?.(payload);
         } else if (event === 'agent_reassigned') {
