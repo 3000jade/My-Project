@@ -335,27 +335,43 @@ export default function InquiryConversationPanel({
       const appointmentType =
         normalizedMode === 'ONLINE' ? 'Online Consultation' : 'Site Visit';
       try {
-        await appointmentService.createAppointment({
-          inquiry_id: inquiry.id,
-          client_id: inquiry.client_id || null,
-          client_name: formData.fullName || inquiry.name || 'Client',
-          client_email: formData.email || inquiry.email || '',
-          client_phone: formData.mobile || inquiry.phone || '+63 900 000 0000',
-          property_id:
-            formData.propertyId || inquiry.property_id
-              ? String(formData.propertyId || inquiry.property_id)
-              : null,
-          property_title: formData.propertyTitle || inquiry.property_title || 'General Appointment',
-          property_address: formData.propertyLocation || '',
-          location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || 'To be confirmed',
-          agent_id: formData.agentId || inquiry.agent_id || null,
-          agent_name: formData.agentName || inquiry.agent_name || 'Unassigned Queue',
-          appointment_date: formData.scheduleDate,
-          appointment_time: formData.scheduleTime || '10:00',
-          appointment_type: appointmentType,
-          notes: formData.notes || '',
-          status: 'CONFIRMED',
-        });
+        const existingList = await appointmentService.getAppointments().catch(() => []);
+        const matchingPending = (Array.isArray(existingList) ? existingList : []).find(
+          (a) =>
+            String(a.inquiry_id || '') === String(inquiry.id) &&
+            (a.status === 'REQUESTED' || a.status === 'PENDING_APPROVAL')
+        );
+        if (matchingPending) {
+          await appointmentService.updateAppointment(matchingPending.id, {
+            status: 'CONFIRMED',
+            appointment_date: formData.scheduleDate,
+            appointment_time: formData.scheduleTime || matchingPending.appointment_time || '10:00',
+            appointment_type: appointmentType,
+            notes: formData.notes || matchingPending.notes || '',
+          });
+        } else {
+          await appointmentService.createAppointment({
+            inquiry_id: inquiry.id,
+            client_id: inquiry.client_id || null,
+            client_name: formData.fullName || inquiry.name || 'Client',
+            client_email: formData.email || inquiry.email || '',
+            client_phone: formData.mobile || inquiry.phone || '+63 900 000 0000',
+            property_id:
+              formData.propertyId || inquiry.property_id
+                ? String(formData.propertyId || inquiry.property_id)
+                : null,
+            property_title: formData.propertyTitle || inquiry.property_title || 'General Appointment',
+            property_address: formData.propertyLocation || '',
+            location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || 'To be confirmed',
+            agent_id: formData.agentId || inquiry.agent_id || null,
+            agent_name: formData.agentName || inquiry.agent_name || 'Unassigned Queue',
+            appointment_date: formData.scheduleDate,
+            appointment_time: formData.scheduleTime || '10:00',
+            appointment_type: appointmentType,
+            notes: formData.notes || '',
+            status: 'CONFIRMED',
+          });
+        }
       } catch (err) {
         console.error('[InquiryConversationPanel] Failed to sync approved schedule to appointments:', err);
       }
@@ -431,6 +447,7 @@ export default function InquiryConversationPanel({
   };
   const sessionStatus = resolveInquirySessionStatus(inquiry);
   const hasAssignedAgent = Boolean(inquiry.agent_id || inquiry.agent_name);
+  const isAgentOnline = Boolean(inquiry.agent_online);
   const isWaitingForConnect = sessionStatus === 'waiting';
   const requiresTakeoverConfirm =
     viewerRole === 'broker' && Boolean(inquiry.agent_name) && isWaitingForConnect;
@@ -1043,9 +1060,7 @@ export default function InquiryConversationPanel({
                               const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
                               const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
                               const inquiryForms = msgAttachments.filter((a) => a?.type === 'inquiry_form');
-                              const invoiceCards = msgAttachments.filter(
-                                (a) => a?.type === 'reservation_invoice'
-                              );
+                              const invoiceCards = [];
                               const hasFormStatusEvent = msgAttachments.some(
                                 (a) =>
                                   a?.type === 'inquiry_form_submission' ||

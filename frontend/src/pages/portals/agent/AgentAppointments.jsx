@@ -54,18 +54,25 @@ export default function AgentAppointments() {
         />
 
         <Dialog open={schedulingOpen} onOpenChange={setSchedulingOpen}>
-          <DialogContent className="w-11/12 max-w-4xl max-h-svh overflow-y-auto p-6 sm:p-8 gap-5">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-xl">
-                <Settings className="size-5 text-primary" />
-                My Scheduling Settings
-              </DialogTitle>
-            </DialogHeader>
+          <DialogContent
+            data-lenis-prevent="true"
+            className="w-11/12 max-w-3xl max-h-[88svh] flex flex-col overflow-hidden p-0 gap-0 bg-surface border border-outline"
+          >
+            <div className="shrink-0 px-6 py-4 border-b border-outline">
+              <DialogHeader className="pr-10">
+                <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-on-surface">
+                  <Settings className="size-4 text-primary shrink-0" aria-hidden="true" />
+                  My Scheduling Settings
+                </DialogTitle>
+              </DialogHeader>
+            </div>
 
             <AvailabilitySchedulePanel
+              embedded
               agentId={userId}
               agentName={userName}
               appointments={appointments}
+              onClose={() => setSchedulingOpen(false)}
             />
           </DialogContent>
         </Dialog>

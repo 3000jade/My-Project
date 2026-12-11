@@ -272,6 +272,90 @@ export class AppointmentController {
 
       const updated = await AppointmentService.updateAppointment(id, req.body, user);
 
+      // Fire non-blocking in-app notifications when an appointment is rescheduled or cancelled
+      if (updated) {
+        const wasRescheduled =
+          updated.appointment_date !== existing.appointment_date ||
+          updated.appointment_time !== existing.appointment_time ||
+          updated.duration_minutes !== existing.duration_minutes;
+        const wasCancelled =
+          existing.status !== 'CANCELLED' && updated.status === 'CANCELLED';
+        const actorRole = user?.role || 'agent';
+        const brokerId = updated.brokerage_id || existing.brokerage_id || null;
+
+        if (wasCancelled) {
+          const reasonSuffix = updated.cancellation_reason
+            ? ` Reason: ${updated.cancellation_reason}`
+            : '';
+          const cancelMsg = `Appointment for ${updated.property_title} (${updated.appointment_date} at ${updated.appointment_time}) was cancelled.${reasonSuffix}`;
+          if (actorRole !== 'client' && updated.client_id) {
+            void NotificationService.createNotification({
+              title: 'Appointment Cancelled',
+              message: cancelMsg,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.client_id,
+              role: 'client',
+            }).catch(() => {});
+          }
+          if (actorRole !== 'agent' && updated.agent_id) {
+            void NotificationService.createNotification({
+              title: 'Appointment Cancelled',
+              message: `${updated.client_name}'s viewing for ${updated.property_title} (${updated.appointment_date} at ${updated.appointment_time}) was cancelled.${reasonSuffix}`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.agent_id,
+              role: 'agent',
+            }).catch(() => {});
+          }
+          if (actorRole !== 'broker' && brokerId) {
+            void NotificationService.createNotification({
+              title: 'Appointment Cancelled',
+              message: `${updated.client_name}'s viewing for ${updated.property_title} (${updated.appointment_date} at ${updated.appointment_time}) was cancelled.${reasonSuffix}`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: brokerId,
+              role: 'broker',
+            }).catch(() => {});
+          }
+        } else if (wasRescheduled) {
+          const reasonSuffix = updated.reschedule_reason
+            ? ` Note: ${updated.reschedule_reason}`
+            : '';
+          const reschedMsg = `Appointment for ${updated.property_title} moved to ${updated.appointment_date} at ${updated.appointment_time}.${reasonSuffix}`;
+          if (actorRole !== 'client' && updated.client_id) {
+            void NotificationService.createNotification({
+              title: 'Appointment Rescheduled',
+              message: reschedMsg,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.client_id,
+              role: 'client',
+            }).catch(() => {});
+          }
+          if (actorRole !== 'agent' && updated.agent_id) {
+            void NotificationService.createNotification({
+              title: 'Appointment Rescheduled',
+              message: `${updated.client_name}'s viewing for ${updated.property_title} moved to ${updated.appointment_date} at ${updated.appointment_time}.${reasonSuffix}`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.agent_id,
+              role: 'agent',
+            }).catch(() => {});
+          }
+          if (actorRole !== 'broker' && brokerId) {
+            void NotificationService.createNotification({
+              title: 'Appointment Rescheduled',
+              message: `${updated.client_name}'s viewing for ${updated.property_title} moved to ${updated.appointment_date} at ${updated.appointment_time}.${reasonSuffix}`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: brokerId,
+              role: 'broker',
+            }).catch(() => {});
+          }
+        }
+      }
+
       res.status(200).json({
         success: true,
         data:

@@ -3,9 +3,9 @@ import { Settings } from 'lucide-react';
 import { Toaster, useToast } from '@/components/ui/toast';
 import { useDashboardHeaderTitle } from '@/components/dashboard/DashboardLayout';
 import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
-import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -79,47 +79,55 @@ export default function BrokerAppointments() {
         />
 
         <Dialog open={schedulingOpen} onOpenChange={setSchedulingOpen}>
-          <DialogContent className="w-11/12 max-w-4xl max-h-svh overflow-y-auto p-6 sm:p-8 gap-5">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-xl">
-                <Settings className="size-5 text-primary" />
-                Agent Scheduling Settings
-              </DialogTitle>
-            </DialogHeader>
+          <DialogContent
+            data-lenis-prevent="true"
+            className="w-11/12 max-w-3xl max-h-[88svh] flex flex-col overflow-hidden p-0 gap-0 bg-surface border border-outline"
+          >
+            <div className="shrink-0 px-6 py-4 border-b border-outline flex flex-col gap-3">
+              <DialogHeader className="pr-10">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <DialogTitle className="flex items-center gap-2 text-lg font-semibold text-on-surface">
+                    <Settings className="size-4 text-primary shrink-0" aria-hidden="true" />
+                    Agent Scheduling Settings
+                  </DialogTitle>
+                  <Badge variant="outline" className="font-normal text-xs text-on-surface-variant">
+                    Manila Time (UTC+8) · 15m buffer
+                  </Badge>
+                </div>
+              </DialogHeader>
 
-            <SectionStack gap="4">
-              <Card className="border-outline bg-surface">
-                <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center gap-4">
-                  <Label htmlFor="broker-sched-agent" className="shrink-0">
-                    Select Agent
-                  </Label>
-                  <NativeSelect
-                    id="broker-sched-agent"
-                    value={selectedAgentId}
-                    onChange={(e) => setSelectedAgentId(e.target.value)}
-                    className="w-full sm:w-80"
-                  >
-                    {agents.length === 0 ? (
-                      <NativeSelectOption value="">No agents available</NativeSelectOption>
-                    ) : (
-                      agents.map((a) => (
-                        <NativeSelectOption key={a.id} value={a.id}>
-                          {a.full_name || a.name || a.email}
-                        </NativeSelectOption>
-                      ))
-                    )}
-                  </NativeSelect>
-                </CardContent>
-              </Card>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <Label htmlFor="broker-sched-agent" className="text-xs font-medium text-on-surface-variant shrink-0">
+                  Agent
+                </Label>
+                <NativeSelect
+                  id="broker-sched-agent"
+                  value={selectedAgentId}
+                  onChange={(e) => setSelectedAgentId(e.target.value)}
+                  className="w-full sm:w-80 h-10"
+                >
+                  {agents.length === 0 ? (
+                    <NativeSelectOption value="">No agents available</NativeSelectOption>
+                  ) : (
+                    agents.map((a) => (
+                      <NativeSelectOption key={a.id} value={a.id}>
+                        {a.full_name || a.name || a.email}
+                      </NativeSelectOption>
+                    ))
+                  )}
+                </NativeSelect>
+              </div>
+            </div>
 
-              <AvailabilitySchedulePanel
-                agentId={selectedAgentId}
-                agentName={selectedAgent?.full_name || selectedAgent?.name || ''}
-                appointments={appointments.filter(
-                  (a) => String(a.agent_id || '') === String(selectedAgentId)
-                )}
-              />
-            </SectionStack>
+            <AvailabilitySchedulePanel
+              embedded
+              agentId={selectedAgentId}
+              agentName={selectedAgent?.full_name || selectedAgent?.name || ''}
+              appointments={appointments.filter(
+                (a) => String(a.agent_id || '') === String(selectedAgentId)
+              )}
+              onClose={() => setSchedulingOpen(false)}
+            />
           </DialogContent>
         </Dialog>
       </SectionStack>

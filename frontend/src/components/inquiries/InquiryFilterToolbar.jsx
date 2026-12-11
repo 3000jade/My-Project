@@ -1,13 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
   Search,
   X,
-  SlidersHorizontal,
   RotateCcw,
 } from 'lucide-react';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { Label } from '../ui/label';
 import { Kbd } from '../ui/kbd';
 import {
   InputGroup,
@@ -15,11 +13,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from '../ui/input-group';
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from '../ui/popover';
 import {
   Select,
   SelectTrigger,
@@ -52,7 +45,6 @@ export default function InquiryFilterToolbar({
   onResetFilters,
   layout = 'stacked',
 }) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const searchInputRef = useRef(null);
 
   useEffect(() => {
@@ -120,99 +112,29 @@ export default function InquiryFilterToolbar({
           </InputGroupAddon>
         </InputGroup>
 
-        {/* Filters Popover + Sort Controls */}
-        {(filters.length > 0 || onSortChange) && (
+        {/* Sort Control */}
+        {onSortChange && (
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 ${layout === 'inline' ? 'shrink-0' : ''
+            className={`flex flex-wrap items-center justify-end gap-2 ${layout === 'inline' ? 'shrink-0' : ''
               }`}
           >
-            {filters.length > 0 && (
-              <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-10 rounded-xl gap-2 normal-case tracking-normal font-medium"
-                    />
-                  }
-                >
-                  <SlidersHorizontal className="size-3.5" />
-                  <span>Filters</span>
-                  {activeCount > 0 && (
-                    <Badge variant="primary" className="px-1.5 py-0 text-xs tabular-nums">
-                      {activeCount}
-                    </Badge>
-                  )}
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-72 rounded-xl border border-outline bg-surface p-4 shadow-lg">
-                  <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-on-surface">
-                        Filter Inquiries
-                      </span>
-                      {activeCount > 0 && onResetFilters && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            onResetFilters();
-                            setFiltersOpen(false);
-                          }}
-                          className="h-7 px-2 text-xs normal-case tracking-normal"
-                        >
-                          Reset
-                        </Button>
-                      )}
-                    </div>
-
-                    {filters.map((filter, idx) => (
-                      <div key={idx} className="flex flex-col gap-2">
-                        <Label className="text-xs font-semibold text-on-surface-variant">
-                          {filter.label || filter.placeholder || `Filter ${idx + 1}`}
-                        </Label>
-                        <Select value={filter.value} onValueChange={filter.onChange}>
-                          <SelectTrigger className="w-full h-10 rounded-lg border border-outline bg-surface px-3 text-xs">
-                            <SelectValue placeholder={filter.placeholder || 'All'} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectGroup>
-                              {filter.options.map((opt) => (
-                                <SelectItem key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )}
-
-            {onSortChange && (
-              <Select value={sortBy} onValueChange={onSortChange}>
-                <SelectTrigger
-                  aria-label="Sort inquiries"
-                  className="h-10 min-w-36 rounded-xl border border-outline bg-surface px-3 text-xs font-medium"
-                >
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {SORT_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            )}
+            <Select value={sortBy} onValueChange={onSortChange}>
+              <SelectTrigger
+                aria-label="Sort inquiries"
+                className="h-10 min-w-36 rounded-xl border border-outline bg-surface px-3 text-xs font-medium"
+              >
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {SORT_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
         )}
       </div>

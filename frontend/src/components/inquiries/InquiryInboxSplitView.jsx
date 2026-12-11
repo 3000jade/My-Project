@@ -18,13 +18,11 @@ import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
 function resolveApprovalBadge(status) {
   const s = String(status || '').toUpperCase();
-  if (s === 'CONFIRMED' || s === 'COMPLETED') {
-    return { label: s === 'COMPLETED' ? 'Completed' : 'Confirmed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-  }
-  if (s === 'CANCELLED' || s === 'NO_SHOW') {
-    return { label: s === 'NO_SHOW' ? 'No Show' : 'Cancelled', className: 'bg-red-50 text-red-700 border-red-200' };
-  }
-  return { label: 'Requested', className: 'bg-amber-50 text-amber-800 border-amber-200' };
+  if (!s) return null;
+  if (s === 'CONFIRMED' || s === 'COMPLETED' || s === 'APPROVED') return 'Approved';
+  if (s === 'CANCELLED' || s === 'NO_SHOW' || s === 'REJECTED') return 'Rejected';
+  if (s === 'REQUESTED' || s === 'PENDING' || s === 'PENDING_APPROVAL') return 'Pending Review';
+  return null;
 }
 import {
   Badge,
@@ -703,9 +701,21 @@ export default function InquiryInboxSplitView({
                 threadSessionStatus === 'waiting'
                   ? (viewerRole !== 'client' ? formatWaitBadge(item.created_at, viewerRole) : 'Waiting')
                   : null;
+              const staffSenderMsg = Array.isArray(item.messages)
+                ? item.messages.find(
+                    (m) =>
+                      (m?.sender === 'agent' || m?.sender === 'broker') &&
+                      (m?.sender_name || m?.senderName)
+                  )
+                : null;
               const displayTitle =
                 viewerRole === 'client'
-                  ? item.property_title || 'Property Inquiry'
+                  ? item.agent_name ||
+                    item.broker_name ||
+                    item.broker_invite?.brokerName ||
+                    staffSenderMsg?.sender_name ||
+                    staffSenderMsg?.senderName ||
+                    'Managing Broker'
                   : item.client_name || 'Client Inquiry';
 
               return (

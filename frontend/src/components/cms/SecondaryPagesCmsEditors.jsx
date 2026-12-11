@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import CmsMediaField from '@/components/cms/CmsMediaField';
+import { salesDepartmentPhoto } from '@/mockData/mockAbout';
 
 function findPage(contents, slug) {
   return (contents || []).find(
@@ -59,6 +60,13 @@ export function AboutCmsEditor({
       aboutPage?.summary ||
       'Since 1989, Human Shelter has been selling homes and building dreams across the Philippines.',
     body: aboutPage?.body || '',
+    media_url: aboutPage?.media_url || salesDepartmentPhoto.image,
+    teamHeading: aboutPage?.payload?.teamHeading || 'Human Shelter Realty Team',
+    teamIntro:
+      aboutPage?.payload?.teamIntro ||
+      'Meet the dedicated sales, business development, accounting, marketing, and logistics professionals serving Filipino families across our branches.',
+    bannerTitle: aboutPage?.payload?.bannerTitle || salesDepartmentPhoto.title,
+    bannerSubtitle: aboutPage?.payload?.bannerSubtitle || salesDepartmentPhoto.subtitle,
   });
   const [newStaff, setNewStaff] = useState({
     title: '',
@@ -73,6 +81,13 @@ export function AboutCmsEditor({
       title: aboutPage.title || 'Selling Homes, Building Dreams.',
       summary: aboutPage.summary || '',
       body: aboutPage.body || '',
+      media_url: aboutPage.media_url || salesDepartmentPhoto.image,
+      teamHeading: aboutPage.payload?.teamHeading || 'Human Shelter Realty Team',
+      teamIntro:
+        aboutPage.payload?.teamIntro ||
+        'Meet the dedicated sales, business development, accounting, marketing, and logistics professionals serving Filipino families across our branches.',
+      bannerTitle: aboutPage.payload?.bannerTitle || salesDepartmentPhoto.title,
+      bannerSubtitle: aboutPage.payload?.bannerSubtitle || salesDepartmentPhoto.subtitle,
     });
   }, [aboutPage]);
 
@@ -129,6 +144,54 @@ export function AboutCmsEditor({
               className="bg-surface border-outline"
             />
           </div>
+          <div className="pt-4 border-t border-outline space-y-4">
+            <h3 className="text-sm font-semibold text-on-surface">Team Section &amp; Group Banner</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="about-team-heading">Team Section Heading</Label>
+                <Input
+                  id="about-team-heading"
+                  value={form.teamHeading}
+                  onChange={(e) => setForm((p) => ({ ...p, teamHeading: e.target.value }))}
+                  className="h-11 bg-surface border-outline"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="about-banner-title">Group Banner Title</Label>
+                <Input
+                  id="about-banner-title"
+                  value={form.bannerTitle}
+                  onChange={(e) => setForm((p) => ({ ...p, bannerTitle: e.target.value }))}
+                  className="h-11 bg-surface border-outline"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="about-team-intro">Team Section Intro</Label>
+              <Textarea
+                id="about-team-intro"
+                rows={2}
+                value={form.teamIntro}
+                onChange={(e) => setForm((p) => ({ ...p, teamIntro: e.target.value }))}
+                className="bg-surface border-outline"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="about-banner-subtitle">Group Banner Subtitle</Label>
+              <Input
+                id="about-banner-subtitle"
+                value={form.bannerSubtitle}
+                onChange={(e) => setForm((p) => ({ ...p, bannerSubtitle: e.target.value }))}
+                className="h-11 bg-surface border-outline"
+              />
+            </div>
+            <CmsMediaField
+              id="about-banner-photo"
+              label="Group Banner Photo"
+              value={form.media_url}
+              onChange={(url) => setForm((p) => ({ ...p, media_url: url }))}
+            />
+          </div>
         </CardContent>
         <CardFooter className="justify-end border-t border-outline pt-4">
           <SaveButton
@@ -139,6 +202,14 @@ export function AboutCmsEditor({
                 title: form.title,
                 summary: form.summary,
                 body: form.body || null,
+                media_url: form.media_url?.trim() || null,
+                payload: {
+                  ...(aboutPage?.payload || {}),
+                  teamHeading: form.teamHeading.trim(),
+                  teamIntro: form.teamIntro.trim(),
+                  bannerTitle: form.bannerTitle.trim(),
+                  bannerSubtitle: form.bannerSubtitle.trim(),
+                },
               })
             }
           />

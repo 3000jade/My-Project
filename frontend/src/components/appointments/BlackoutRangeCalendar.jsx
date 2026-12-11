@@ -38,56 +38,55 @@ export default function BlackoutRangeCalendar({
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-outline bg-surface p-4">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-6 flex justify-center rounded-lg border border-outline p-2">
-          <Calendar
-            mode="range"
-            selected={range}
-            onSelect={setRange}
-          />
-        </div>
+    <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-start">
+      <div className="flex justify-center rounded-xl border border-outline bg-surface p-2">
+        <Calendar
+          mode="range"
+          selected={range}
+          onSelect={setRange}
+        />
+      </div>
 
-        <div className="lg:col-span-6 flex flex-col gap-4">
-          <div className="text-sm text-on-surface">
-            {startStr ? (
-              <span>
-                Selected range: <strong className="tabular-nums">{startStr}</strong> to{' '}
-                <strong className="tabular-nums">{endStr}</strong>
-              </span>
-            ) : (
-              <span className="text-on-surface-variant">
-                Click a start date and end date on the calendar to block off time.
-              </span>
-            )}
-          </div>
-
-          {overlappingCount > 0 && (
-            <Alert variant="destructive" role="alert">
-              <AlertTriangle className="size-4" />
-              <AlertDescription>
-                {overlappingCount} active appointment{overlappingCount === 1 ? '' : 's'} fall inside these dates. They will be flagged as conflicts when saved.
-              </AlertDescription>
-            </Alert>
+      <div className="flex flex-col gap-3 min-w-0">
+        <div className="text-sm text-on-surface">
+          {startStr ? (
+            <span>
+              Selected range: <strong className="tabular-nums">{startStr}</strong> to{' '}
+              <strong className="tabular-nums">{endStr}</strong>
+            </span>
+          ) : (
+            <span className="text-on-surface-variant">
+              Click a start date and end date on the calendar to block off time.
+            </span>
           )}
-
-          <Input
-            aria-label="Blackout reason"
-            placeholder="Reason (e.g., Annual Leave, Holiday)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!startStr}
-            onClick={handleAdd}
-            className="gap-1 self-start"
-          >
-            <Plus className="size-4" /> Add Blackout Range
-          </Button>
         </div>
+
+        {overlappingCount > 0 && (
+          <Alert variant="destructive" role="alert">
+            <AlertTriangle className="size-4" />
+            <AlertDescription>
+              {overlappingCount} active appointment{overlappingCount === 1 ? '' : 's'} fall inside these dates. They will be flagged as conflicts when saved.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        <Input
+          aria-label="Blackout reason"
+          placeholder="Reason (e.g., Annual Leave, Holiday)"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          className="h-10"
+        />
+
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!startStr}
+          onClick={handleAdd}
+          className="gap-1.5 self-start min-h-10"
+        >
+          <Plus className="size-4" /> Add Blackout Range
+        </Button>
       </div>
     </div>
   );

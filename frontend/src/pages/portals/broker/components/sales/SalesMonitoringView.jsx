@@ -32,7 +32,7 @@ import { saleService } from '@/services/saleService';
 import DecisionSignalsPanel from './DecisionSignalsPanel';
 import LocationDemandTable from './LocationDemandTable';
 import SalesTargetDialog from './SalesTargetDialog';
-import { downloadMonitoringCsv } from './salesExportUtils';
+import { downloadMonitoringCsv, printMonitoringReportA4 } from './salesExportUtils';
 
 function formatPesoCompact(amount) {
   const value = Number(amount || 0);
@@ -87,7 +87,14 @@ export default function SalesMonitoringView() {
   };
 
   const handlePrintReport = () => {
-    window.print();
+    const ok = printMonitoringReportA4(data);
+    if (!ok) {
+      toast({
+        title: 'Pop-up Blocked',
+        description: 'Please allow pop-ups in your browser to print or save the A4 PDF.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const kpis = data?.kpis || {};
@@ -99,7 +106,7 @@ export default function SalesMonitoringView() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-2 flex-wrap">
           <Select value={period} onValueChange={setPeriod}>
-            <SelectTrigger className="w-44 h-11 bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800">
+            <SelectTrigger className="w-44 h-11 bg-surface border-outline">
               <SelectValue placeholder="Select period" />
             </SelectTrigger>
             <SelectContent>
@@ -111,7 +118,7 @@ export default function SalesMonitoringView() {
           </Select>
 
           {data?.periodKey && (
-            <span className="text-xs font-medium text-[#64748B] dark:text-slate-400 px-2">
+            <span className="text-xs font-medium text-on-surface-variant px-2 tabular-nums">
               Period: {data.periodKey}
             </span>
           )}
@@ -123,9 +130,9 @@ export default function SalesMonitoringView() {
             variant="outline"
             onClick={() => loadMonitoring(period)}
             disabled={loading}
-            className="h-11 gap-2 border-[#E2E8F0] dark:border-slate-800"
+            className="h-11 gap-2 border-outline"
           >
-            <RefreshCw className={`size-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+            <RefreshCw className={`size-4 ${loading ? 'motion-safe:animate-spin' : ''}`} />
             <span>Refresh</span>
           </Button>
 
@@ -135,7 +142,7 @@ export default function SalesMonitoringView() {
                 type="button"
                 variant="outline"
                 disabled={!data || loading}
-                className="h-11 gap-2 border-[#E2E8F0] dark:border-slate-800"
+                className="h-11 gap-2 border-outline"
               >
                 <Download className="size-4" />
                 <span>Export</span>
@@ -148,7 +155,7 @@ export default function SalesMonitoringView() {
               </DropdownMenuItem>
               <DropdownMenuItem onClick={handlePrintReport} className="gap-2 cursor-pointer">
                 <Printer className="size-4" />
-                <span>Print Report</span>
+                <span>Print A4 PDF</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -157,7 +164,7 @@ export default function SalesMonitoringView() {
             type="button"
             onClick={() => setTargetDialogOpen(true)}
             disabled={!canSetTarget || loading}
-            className="h-11 gap-2 bg-[#0F766E] hover:bg-[#115E59] text-white"
+            className="h-11 gap-2"
           >
             <Target className="size-4" />
             <span>Set Target</span>

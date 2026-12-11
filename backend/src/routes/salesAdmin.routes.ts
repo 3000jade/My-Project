@@ -11,16 +11,17 @@ import {
 const router = Router();
 
 router.use(requireAuth);
-router.use(requireRole(['sales_admin', 'admin']));
 
-router.get('/overview', SalesAdminController.getOverview);
+router.get('/overview', requireRole(['sales_admin', 'admin']), SalesAdminController.getOverview);
 router.get(
   '/analytics',
+  requireRole(['sales_admin', 'admin']),
   validateQuery(salesAdminAnalyticsQuerySchema),
   SalesAdminController.getAnalytics
 );
 router.get(
   '/reports',
+  requireRole(['broker', 'sales_admin', 'admin']),
   validateQuery(salesAdminReportQuerySchema),
   SalesAdminController.getReports
 );

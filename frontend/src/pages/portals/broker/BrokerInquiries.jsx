@@ -395,6 +395,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
 
   const scopedInquiries = inquiries.filter((inq) => {
     if (isOverviewScope) return true;
+    if (initialSelectedId && String(inq.id) === String(initialSelectedId)) return true;
     const hasAgent = Boolean(inq.agent_id);
     const isSelf = hasAgent && user?.id && String(inq.agent_id) === String(user.id);
     return isTeamScope ? hasAgent && !isSelf : !hasAgent || isSelf;

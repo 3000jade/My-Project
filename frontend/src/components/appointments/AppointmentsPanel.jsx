@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   BookmarkCheck,
   Calendar,
@@ -38,16 +38,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import EmptyState from '@/components/dashboard/EmptyState';
 import { ACTION_LABELS } from '@/constants/uiLabels';
 import { appointmentService } from '@/services/appointmentService';
@@ -56,7 +46,8 @@ import AppointmentRowActionMenu from './AppointmentRowActionMenu';
 import AppointmentDetailSheet from './AppointmentDetailSheet';
 import ClientAppointmentCardList from './ClientAppointmentCardList';
 import AppointmentWeekCalendar from './AppointmentWeekCalendar';
-import VisualSlotPicker from './VisualSlotPicker';
+import CancelAppointmentModal from './CancelAppointmentModal';
+import RescheduleAppointmentModal from './RescheduleAppointmentModal';
 import NewAppointmentModal from './NewAppointmentModal';
 import VisualReassignModal from './VisualReassignModal';
 
@@ -141,11 +132,23 @@ export default function AppointmentsPanel({
 
   // Dialog & Sheet states
   const [detailTarget, setDetailTarget] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedAppointmentId = searchParams.get('appointmentId');
+
+  useEffect(() => {
+    if (!requestedAppointmentId || !Array.isArray(appointments) || appointments.length === 0) return;
+    const matched = appointments.find((a) => String(a.id) === String(requestedAppointmentId));
+    if (matched) {
+      setDetailTarget(matched);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('appointmentId');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [requestedAppointmentId, appointments, searchParams, setSearchParams]);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
-  const [rescheduleForm, setRescheduleForm] = useState({ date: '', time: '10:00', duration: 60, reason: '' });
   const [reassignTarget, setReassignTarget] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialDate, setCreateInitialDate] = useState('');
@@ -215,19 +218,22 @@ export default function AppointmentsPanel({
     }
   };
 
-  const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    setBusyId(cancelTarget.id);
+  const handleConfirmCancel = async ({ appointment, cancellation_reason }) => {
+    if (!appointment) return;
+    setBusyId(appointment.id);
     setActionError('');
     try {
-      await appointmentService.updateAppointment(cancelTarget.id, { status: 'CANCELLED' });
-      toast({ title: 'Appointment Cancelled' });
+      await appointmentService.updateAppointment(appointment.id, {
+        status: 'CANCELLED',
+        cancellation_reason,
+      });
+      toast({
+        title: 'Appointment Cancelled',
+        description: 'The other participant has been notified.',
+      });
       setCancelTarget(null);
       setDetailTarget(null);
       if (onRefresh) await onRefresh();
-    } catch (err) {
-      setActionError(err?.response?.data?.error || err?.message || 'Could not cancel appointment.');
-      setCancelTarget(null);
     } finally {
       setBusyId(null);
     }
@@ -237,31 +243,31 @@ export default function AppointmentsPanel({
     setActionError('');
     setDetailTarget(null);
     setRescheduleTarget(apt);
-    setRescheduleForm({
-      date: apt.appointment_date || '',
-      time: '10:00',
-      duration: Number(apt.duration_minutes) || 60,
-      reason: '',
-    });
   };
 
-  const handleRescheduleSubmit = async (e) => {
-    e.preventDefault();
-    if (!rescheduleTarget || !rescheduleForm.date) return;
-    setBusyId(rescheduleTarget.id);
+  const handleRescheduleConfirm = async ({
+    appointment,
+    appointment_date,
+    appointment_time,
+    duration_minutes,
+    reschedule_reason,
+  }) => {
+    if (!appointment) return;
+    setBusyId(appointment.id);
     setActionError('');
     try {
-      await appointmentService.updateAppointment(rescheduleTarget.id, {
-        appointment_date: rescheduleForm.date,
-        appointment_time: rescheduleForm.time,
-        duration_minutes: rescheduleForm.duration,
-        reschedule_reason: rescheduleForm.reason.trim() || undefined,
+      await appointmentService.updateAppointment(appointment.id, {
+        appointment_date,
+        appointment_time,
+        duration_minutes,
+        reschedule_reason,
       });
-      toast({ title: 'Appointment Rescheduled' });
+      toast({
+        title: 'Appointment Rescheduled',
+        description: `Moved to ${appointment_date} at ${appointment_time}.`,
+      });
       setRescheduleTarget(null);
       if (onRefresh) await onRefresh();
-    } catch (err) {
-      setActionError(err?.response?.data?.error || err?.message || 'Could not reschedule appointment.');
     } finally {
       setBusyId(null);
     }
@@ -637,64 +643,22 @@ export default function AppointmentsPanel({
         }}
       />
 
-      {/* Cancel Confirmation AlertDialog */}
-      <AlertDialog open={Boolean(cancelTarget)} onOpenChange={(open) => !open && setCancelTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this appointment?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will mark the viewing for {cancelTarget?.property_title} as cancelled and stop pending reminders.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep Appointment</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmCancel}>
-              {ACTION_LABELS.cancel} Appointment
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Cancel Confirmation Modal (with Required Reason & 2h Client Cutoff) */}
+      <CancelAppointmentModal
+        appointment={cancelTarget}
+        role={role}
+        onOpenChange={(open) => !open && setCancelTarget(null)}
+        onConfirm={handleConfirmCancel}
+      />
 
-      {/* Reschedule Dialog */}
-      <Dialog open={Boolean(rescheduleTarget)} onOpenChange={(open) => !open && setRescheduleTarget(null)}>
-        <DialogContent
-          data-lenis-prevent="true"
-          className="max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar"
-        >
-          <DialogHeader>
-            <DialogTitle>Reschedule Appointment</DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleRescheduleSubmit} className="flex flex-col gap-4">
-            <VisualSlotPicker
-              date={rescheduleForm.date}
-              time={rescheduleForm.time}
-              duration={rescheduleForm.duration}
-              onChangeDate={(d) => setRescheduleForm((p) => ({ ...p, date: d }))}
-              onChangeTime={(t) => setRescheduleForm((p) => ({ ...p, time: t }))}
-              onChangeDuration={(dur) => setRescheduleForm((p) => ({ ...p, duration: dur }))}
-              existingAppointments={appointments}
-              excludeAppointmentId={rescheduleTarget?.id}
-            />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="resched-reason">Reason (optional)</Label>
-              <Input
-                id="resched-reason"
-                value={rescheduleForm.reason}
-                onChange={(e) => setRescheduleForm((p) => ({ ...p, reason: e.target.value }))}
-                placeholder="e.g., Client requested afternoon slot"
-              />
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setRescheduleTarget(null)}>
-                {ACTION_LABELS.cancel}
-              </Button>
-              <Button type="submit" disabled={!rescheduleForm.date || !rescheduleForm.time}>
-                {ACTION_LABELS.save}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {/* Reschedule Appointment Modal (Actual Time Pre-fill, Agent Availability & 2h Cutoff) */}
+      <RescheduleAppointmentModal
+        appointment={rescheduleTarget}
+        role={role}
+        appointments={appointments}
+        onOpenChange={(open) => !open && setRescheduleTarget(null)}
+        onConfirm={handleRescheduleConfirm}
+      />
 
       {/* Shared Visual Reassign Modal (Agent + Property, Broker only) */}
       <VisualReassignModal

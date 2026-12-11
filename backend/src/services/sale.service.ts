@@ -29,6 +29,23 @@ export interface SaleItem {
   created_at: string;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function toNullableUuid(val: unknown): string | null {
+  const s = String(val || '').trim();
+  return UUID_REGEX.test(s) ? s : null;
+}
+
+export function buildSupabaseSalePayload(sale: SaleItem): Record<string, any> {
+  return {
+    ...sale,
+    property_id: toNullableUuid(sale.property_id),
+    agent_id: toNullableUuid(sale.agent_id),
+    broker_id: toNullableUuid(sale.broker_id),
+    inquiry_id: toNullableUuid(sale.inquiry_id),
+  };
+}
+
 export interface SalesPipelineMetrics {
   totalDeals: number;
   activePipelineCount: number;
@@ -394,14 +411,15 @@ export class SaleService {
 
     if (isSupabaseConfigured) {
       try {
+        const dbRow = buildSupabaseSalePayload(newSale);
         let insertRes = await supabaseAdmin
           .from('sales')
-          .insert([newSale])
+          .insert([dbRow])
           .select()
           .single();
 
         if (insertRes.error && insertRes.error.code === 'PGRST204') {
-          const fallbackRow = { ...newSale } as Record<string, any>;
+          const fallbackRow = { ...dbRow };
           delete fallbackRow.payment_method;
           delete fallbackRow.inquiry_id;
           insertRes = await supabaseAdmin
@@ -411,7 +429,9 @@ export class SaleService {
             .single();
         }
 
-        if (!insertRes.error && insertRes.data) {
+        if (insertRes.error) {
+          logger.warn('[SaleService] Supabase createSale insert error:', insertRes.error.message);
+        } else if (insertRes.data) {
           return normalizeSaleRecord({
             ...insertRes.data,
             payment_method: insertRes.data.payment_method ?? newSale.payment_method,

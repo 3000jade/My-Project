@@ -278,19 +278,18 @@ export default function DashboardHeader({
     }
   };
 
-  const handleNotificationClick = async (n) => {
+  const handleNotificationClick = (n) => {
+    const targetPath = getNotificationTargetPath(n, role);
+    setShowNotifications(false);
+    navigate(targetPath);
     if (!n.is_read) {
       setNotifications((prev) =>
         prev.map((item) => (item.id === n.id ? { ...item, is_read: true } : item))
       );
-      try {
-        await notificationService.markAsRead(n.id, true);
-      } catch (err) {
+      notificationService.markAsRead(n.id, true).catch((err) => {
         console.warn('Failed to mark notification as read:', err.message);
-      }
+      });
     }
-    setShowNotifications(false);
-    navigate(getNotificationTargetPath(n, role));
   };
   handleNotificationClickRef.current = handleNotificationClick;
 

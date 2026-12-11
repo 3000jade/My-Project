@@ -152,14 +152,72 @@ export function formatNotificationTime(dateStr) {
 }
 
 export function getNotificationTargetPath(notification = {}, role = 'broker') {
-  const isAdmin = role === 'admin';
-  const r = isAdmin ? 'broker' : role;
+  const normalizedRole = String(role || 'broker').toLowerCase();
+  const isAdmin = normalizedRole === 'admin';
+  const isSalesAdmin = normalizedRole === 'sales_admin';
+  const baseRole = isSalesAdmin ? 'sales-admin' : isAdmin ? 'admin' : normalizedRole;
   const type = String(notification.type || '').toLowerCase();
-  if (type === 'inquiry') return isAdmin ? '/broker/dashboard' : `/${r}/inquiries`;
-  if (type === 'appointment') return isAdmin ? '/broker/dashboard' : `/${r}/inquiries`;
-  if (type === 'verification') return r === 'broker' ? '/broker/agents' : `/${r}/profile`;
-  if (type === 'sale') return r === 'broker' ? '/broker/sales' : `/${r}/dashboard`;
-  return `/${r}/dashboard`;
+  const rawRecord = String(notification.related_record || '').trim();
+  const relatedId = rawRecord && !/\s/.test(rawRecord) ? rawRecord : '';
+  const summaryText = `${notification.title || ''} ${notification.message || ''}`;
+  const isTransactionAlert =
+    type === 'transaction' ||
+    type === 'reservation' ||
+    type === 'payment' ||
+    /\b(invoice|receipt|refund|reservation deposit|reservation fee|payment verif)/i.test(summaryText);
+
+  if (isTransactionAlert) {
+    const txBase =
+      isSalesAdmin || isAdmin ? '/sales-admin/transactions' : `/${baseRole}/transactions`;
+    return relatedId ? `${txBase}?inquiryId=${encodeURIComponent(relatedId)}` : txBase;
+  }
+
+  if (type === 'appointment') {
+    if (isSalesAdmin) return '/sales-admin/dashboard';
+    if (isAdmin) return '/admin/audit';
+    return relatedId
+      ? `/${baseRole}/appointments?appointmentId=${encodeURIComponent(relatedId)}`
+      : `/${baseRole}/appointments`;
+  }
+
+  if (type === 'inquiry') {
+    if (isSalesAdmin) return '/sales-admin/communication';
+    if (isAdmin) return '/admin/audit';
+    return relatedId
+      ? `/${baseRole}/inquiries/${encodeURIComponent(relatedId)}`
+      : `/${baseRole}/inquiries`;
+  }
+
+  if (type === 'verification') {
+    if (isAdmin) return '/admin/users';
+    if (isSalesAdmin) return '/sales-admin/dashboard';
+    if (baseRole === 'broker') {
+      return relatedId ? `/broker/agents/${encodeURIComponent(relatedId)}` : '/broker/agents';
+    }
+    return `/${baseRole}/profile`;
+  }
+
+  if (type === 'sale') {
+    if (isSalesAdmin || isAdmin) return '/sales-admin/transactions';
+    if (baseRole === 'broker') return '/broker/sales';
+    return `/${baseRole}/transactions`;
+  }
+
+  if (type === 'property') {
+    if (baseRole === 'client') {
+      return relatedId ? `/properties/${encodeURIComponent(relatedId)}` : '/properties';
+    }
+    if (baseRole === 'broker' || baseRole === 'agent') {
+      return relatedId
+        ? `/${baseRole}/properties/${encodeURIComponent(relatedId)}/edit`
+        : `/${baseRole}/properties`;
+    }
+  }
+
+  if (isAdmin) return '/admin/cms';
+  if (isSalesAdmin) return '/sales-admin/dashboard';
+  if (baseRole === 'client') return '/client/inquiries';
+  return `/${baseRole}/dashboard`;
 }
 
 export default notificationService;

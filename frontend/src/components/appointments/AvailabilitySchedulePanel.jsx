@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Trash2 } from 'lucide-react';
+import { Clock, Loader2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,13 @@ const DEFAULT_SCHEDULE = {
   sunday: { enabled: false, start: '10:00', end: '16:00' },
 };
 
-export default function AvailabilitySchedulePanel({ agentId, agentName, appointments = [] }) {
+export default function AvailabilitySchedulePanel({
+  agentId,
+  agentName,
+  appointments = [],
+  embedded = false,
+  onClose,
+}) {
   const [routingAvailability, setRoutingAvailability] = useState('available');
   const [weeklySchedule, setWeeklySchedule] = useState(DEFAULT_SCHEDULE);
   const [blackouts, setBlackouts] = useState([]);
@@ -101,12 +107,167 @@ export default function AvailabilitySchedulePanel({ agentId, agentName, appointm
   };
 
   if (!agentId) {
+    if (embedded) {
+      return (
+        <div className="px-6 py-8 text-sm text-on-surface-variant">
+          Select an agent to configure working hours and blackout dates.
+        </div>
+      );
+    }
     return (
       <Card className="border-outline bg-surface">
         <CardContent className="p-6 text-sm text-on-surface-variant">
           Select an agent to configure working hours and blackout dates.
         </CardContent>
       </Card>
+    );
+  }
+
+  const contentBody = (
+    <div className="flex flex-col gap-6">
+      {error && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading ? (
+        <p className="text-sm text-on-surface-variant py-4">Loading schedule...</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="routing-availability">Booking Status</Label>
+              <NativeSelect
+                id="routing-availability"
+                value={routingAvailability}
+                onChange={(e) => setRoutingAvailability(e.target.value)}
+                className="w-full h-10"
+              >
+                <NativeSelectOption value="available">Available for Bookings</NativeSelectOption>
+                <NativeSelectOption value="paused">Paused</NativeSelectOption>
+                <NativeSelectOption value="vacation">On Vacation (Blocks New Bookings)</NativeSelectOption>
+              </NativeSelect>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="away-message">Away Note (optional)</Label>
+              <Input
+                id="away-message"
+                value={awayMessage}
+                onChange={(e) => setAwayMessage(e.target.value)}
+                placeholder="e.g., Out of office until Monday"
+                className="h-10"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-outline pt-5">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <Label className="text-sm font-semibold text-on-surface">Weekly Working Hours</Label>
+              {!embedded && (
+                <Badge variant="outline" className="font-normal text-xs text-on-surface-variant">
+                  Manila Time (UTC+8) · 15m buffer
+                </Badge>
+              )}
+            </div>
+
+            <WeeklyHoursPresetBar
+              weeklySchedule={weeklySchedule}
+              onApplySchedule={(next) => setWeeklySchedule(next)}
+            />
+
+            <div className="divide-y divide-outline rounded-lg border border-outline bg-surface overflow-hidden">
+              {WEEKDAYS.map(({ key, label }) => {
+                const day = weeklySchedule[key] || { enabled: false, start: '09:00', end: '17:00' };
+                return (
+                  <div
+                    key={key}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-2.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-36">
+                      <Switch
+                        checked={Boolean(day.enabled)}
+                        onCheckedChange={(checked) => updateDay(key, { enabled: checked })}
+                      />
+                      <span className="text-sm font-medium text-on-surface">{label}</span>
+                    </div>
+                    {day.enabled ? (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="time"
+                          aria-label={`${label} start time`}
+                          value={day.start}
+                          onChange={(e) => updateDay(key, { start: e.target.value })}
+                          className="w-32 h-9 tabular-nums"
+                        />
+                        <span className="text-xs text-on-surface-variant">to</span>
+                        <Input
+                          type="time"
+                          aria-label={`${label} end time`}
+                          value={day.end}
+                          onChange={(e) => updateDay(key, { end: e.target.value })}
+                          className="w-32 h-9 tabular-nums"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-xs text-on-surface-variant">Unavailable</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-outline pt-5">
+            <Label className="text-sm font-semibold text-on-surface">Blackout Dates</Label>
+            <BlackoutRangeCalendar appointments={appointments} onAddBlackout={addBlackout} />
+            {blackouts.length > 0 && (
+              <div className="flex flex-col gap-2">
+                {blackouts.map((b, idx) => (
+                  <div
+                    key={`${b.start}-${b.end}-${idx}`}
+                    className="flex items-center justify-between rounded-lg border border-outline bg-surface-variant/30 px-4 py-2 text-sm"
+                  >
+                    <span className="tabular-nums">
+                      {b.start} to {b.end} — {b.reason || 'Blocked'}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Remove blackout"
+                      onClick={() => setBlackouts((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar px-6 py-5">
+          {contentBody}
+        </div>
+        <div className="shrink-0 px-6 py-4 border-t border-outline bg-surface flex items-center justify-end gap-2">
+          {onClose && (
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="min-h-11">
+              {ACTION_LABELS.cancel}
+            </Button>
+          )}
+          <Button type="button" onClick={handleSave} disabled={saving || loading} className="min-h-11">
+            {saving && <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" />}
+            {saving ? 'Saving...' : ACTION_LABELS.save}
+          </Button>
+        </div>
+      </>
     );
   }
 
@@ -123,116 +284,13 @@ export default function AvailabilitySchedulePanel({ agentId, agentName, appointm
       </CardHeader>
 
       <CardContent className="p-6 flex flex-col gap-6">
-        {error && (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {loading ? (
-          <p className="text-sm text-on-surface-variant">Loading schedule...</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="routing-availability">Booking Status</Label>
-                <NativeSelect
-                  id="routing-availability"
-                  value={routingAvailability}
-                  onChange={(e) => setRoutingAvailability(e.target.value)}
-                  className="w-full"
-                >
-                  <NativeSelectOption value="available">Available for Bookings</NativeSelectOption>
-                  <NativeSelectOption value="paused">Paused</NativeSelectOption>
-                  <NativeSelectOption value="vacation">On Vacation (Blocks New Bookings)</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="away-message">Away Note (optional)</Label>
-                <Input
-                  id="away-message"
-                  value={awayMessage}
-                  onChange={(e) => setAwayMessage(e.target.value)}
-                  placeholder="e.g., Out of office until Monday"
-                />
-              </div>
-            </div>
-
-            <WeeklyHoursPresetBar
-              weeklySchedule={weeklySchedule}
-              onApplySchedule={(next) => setWeeklySchedule(next)}
-            />
-
-            <div className="flex flex-col gap-2">
-              {WEEKDAYS.map(({ key, label }) => {
-                const day = weeklySchedule[key] || { enabled: false, start: '09:00', end: '17:00' };
-                return (
-                  <div
-                    key={key}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-outline p-4"
-                  >
-                    <div className="flex items-center gap-4 min-w-36">
-                      <Switch
-                        checked={Boolean(day.enabled)}
-                        onCheckedChange={(checked) => updateDay(key, { enabled: checked })}
-                      />
-                      <span className="text-sm font-medium text-on-surface">{label}</span>
-                    </div>
-                    {day.enabled ? (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          type="time"
-                          value={day.start}
-                          onChange={(e) => updateDay(key, { start: e.target.value })}
-                          className="w-32"
-                        />
-                        <span className="text-xs text-on-surface-variant">to</span>
-                        <Input
-                          type="time"
-                          value={day.end}
-                          onChange={(e) => updateDay(key, { end: e.target.value })}
-                          className="w-32"
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-xs text-on-surface-variant">Unavailable</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col gap-4 border-t border-outline pt-4">
-              <Label className="text-sm font-semibold">Blackout Dates</Label>
-              <BlackoutRangeCalendar appointments={appointments} onAddBlackout={addBlackout} />
-              {blackouts.map((b, idx) => (
-                <div
-                  key={`${b.start}-${b.end}-${idx}`}
-                  className="flex items-center justify-between rounded-md border border-outline px-4 py-2 text-sm"
-                >
-                  <span>
-                    {b.start} to {b.end} — {b.reason || 'Blocked'}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Remove blackout"
-                    onClick={() => setBlackouts((prev) => prev.filter((_, i) => i !== idx))}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end">
-              <Button type="button" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving...' : ACTION_LABELS.save}
-              </Button>
-            </div>
-          </>
-        )}
+        {contentBody}
+        <div className="flex justify-end pt-2 border-t border-outline">
+          <Button type="button" onClick={handleSave} disabled={saving || loading} className="min-h-11">
+            {saving && <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" />}
+            {saving ? 'Saving...' : ACTION_LABELS.save}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

@@ -6,6 +6,7 @@ import { AgentPresenceService } from './agentPresence.service';
 import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
 import { InquirySummaryService } from './inquirySummary.service';
+import { AppointmentService } from './appointment.service';
 import type {
   InquiryBusinessStatus,
   InquiryOperationalStatus,
@@ -557,6 +558,37 @@ export class InquiryService {
       message: `${newInquiry.name} inquired regarding ${newInquiry.propertyTitle}.`,
       channels: ['system', 'email'],
     });
+
+    // Auto-sync fresh tour/viewing inquiries into /broker/appointments as REQUESTED.
+    // Guarded by data.status !== 'scheduled' to prevent recursion when AppointmentService creates a linked inquiry.
+    const normalizedPreferredDate =
+      typeof newInquiry.preferredDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(newInquiry.preferredDate.trim())
+        ? newInquiry.preferredDate.trim().slice(0, 10)
+        : '';
+    if (data.status !== 'scheduled' && (newInquiry.type === 'tour' || Boolean(normalizedPreferredDate))) {
+      try {
+        const apptDate = normalizedPreferredDate || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        await AppointmentService.createAppointment({
+          inquiry_id: newInquiry.id,
+          brokerage_id: newInquiry.brokerId || undefined,
+          client_id: newInquiry.clientId || null,
+          client_name: newInquiry.name || 'Client',
+          client_email: newInquiry.email || 'client@estate.ph',
+          client_phone: newInquiry.phone || '+63 900 000 0000',
+          property_id: newInquiry.propertyId || undefined,
+          property_title: newInquiry.propertyTitle || 'General Appointment',
+          agent_id: newInquiry.agentId || null,
+          agent_name: newInquiry.agentName || 'Unassigned Queue',
+          appointment_date: apptDate,
+          appointment_time: '10:00',
+          appointment_type: 'Site Visit',
+          notes: newInquiry.message || '',
+          status: 'REQUESTED',
+        });
+      } catch (err: any) {
+        logger.warn('[InquiryService] Auto-sync tour inquiry to appointment warning:', err?.message);
+      }
+    }
 
     return newInquiry;
   }
@@ -1657,6 +1689,45 @@ export class InquiryService {
         }
         if (att.formType === 'reservation') {
           item.status = 'reserved';
+        }
+        if (att.formType === 'schedule' && typeof fd.scheduleDate === 'string' && fd.scheduleDate.trim()) {
+          const scheduleDate = fd.scheduleDate.trim().slice(0, 10);
+          try {
+            const existing = await AppointmentService.listAppointments({});
+            const alreadySynced = existing.some(
+              (a) =>
+                String(a.inquiry_id || '') === String(inquiryId) &&
+                String(a.appointment_date || '').slice(0, 10) === scheduleDate &&
+                a.status !== 'CANCELLED' &&
+                a.status !== 'REJECTED'
+            );
+            if (!alreadySynced) {
+              const normalizedMode = String(fd.viewingMode || '').toUpperCase();
+              const appointmentType =
+                normalizedMode === 'ONLINE' ? 'Online Consultation' : 'Site Visit';
+              await AppointmentService.createAppointment({
+                inquiry_id: inquiryId,
+                brokerage_id: item.brokerId || undefined,
+                client_id: item.clientId || item.client_id || null,
+                client_name: fd.fullName || item.name || 'Client',
+                client_email: fd.email || item.email || 'client@estate.ph',
+                client_phone: fd.mobile || item.phone || '+63 900 000 0000',
+                property_id: fd.propertyId || item.propertyId || item.property_id || undefined,
+                property_title: fd.propertyTitle || item.propertyTitle || 'General Appointment',
+                property_address: fd.propertyLocation || '',
+                location: fd.propertyLocation || fd.propertyTitle || item.propertyTitle || 'To be confirmed',
+                agent_id: fd.agentId || item.agentId || item.agent_id || null,
+                agent_name: fd.agentName || item.agentName || 'Unassigned Queue',
+                appointment_date: scheduleDate,
+                appointment_time: fd.scheduleTime || '10:00',
+                appointment_type: appointmentType,
+                notes: fd.scheduleNotes || fd.notes || '',
+                status: 'REQUESTED',
+              });
+            }
+          } catch (err: any) {
+            logger.warn('[InquiryService] Auto-sync schedule form to appointment warning:', err?.message);
+          }
         }
         await AuditService.recordEvent({
           inquiryId,

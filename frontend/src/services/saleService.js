@@ -67,10 +67,10 @@ export const saleService = {
       const rawList = Array.isArray(response?.data)
         ? response.data
         : (Array.isArray(response?.data?.data) ? response.data.data : (Array.isArray(response) ? response : null));
-      if (rawList && rawList.length > 0) {
+      if (Array.isArray(rawList)) {
         return rawList.map(normalizeSale);
       }
-      return inMemoryFallbackSales.map(normalizeSale);
+      return [];
     } catch (err) {
       console.warn('[saleService] getSales fallback:', err.message);
       let results = inMemoryFallbackSales.map(normalizeSale);

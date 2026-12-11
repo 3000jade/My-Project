@@ -285,14 +285,14 @@ export default function VisualSlotPicker({
   }, [dayBookings, startMins, endMins]);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+    <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 items-start">
       {/* Left: Calendar Interface */}
-      <div className="md:col-span-6 flex flex-col gap-2">
+      <div className="flex flex-col gap-2">
         <Label className="flex items-center gap-1.5">
           <CalendarIcon className="size-3.5 text-primary" />
           Select Date
         </Label>
-        <div className="rounded-xl border border-outline bg-surface p-3 flex justify-center">
+        <div className="rounded-xl border border-outline bg-surface p-2 flex justify-center">
           <Calendar
             mode="single"
             selected={selectedDateObj}
@@ -303,7 +303,7 @@ export default function VisualSlotPicker({
       </div>
 
       {/* Right: Numeric Date + High-UX Start & End Time Dropdowns */}
-      <div className="md:col-span-6 flex flex-col gap-4">
+      <div className="flex flex-col gap-4 min-w-0">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="slot-date-input">Date (YYYY-MM-DD)</Label>
           <Input

@@ -156,6 +156,23 @@ export default function AppointmentDetailSheet({
             </SheetDescription>
           </SheetHeader>
 
+          {appointment.status === 'CANCELLED' && appointment.cancellation_reason && (
+            <Alert variant="destructive" className="border-red-200 bg-red-50/70 text-red-900">
+              <AlertTriangle className="size-4 text-red-700" aria-hidden="true" />
+              <AlertTitle className="text-xs font-semibold">Cancellation Reason</AlertTitle>
+              <AlertDescription className="text-xs leading-relaxed">
+                {appointment.cancellation_reason}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {isActive && appointment.reschedule_reason && (
+            <div className="rounded-lg border border-primary/25 bg-teal-50/60 p-3 flex flex-col gap-0.5 text-xs">
+              <span className="font-semibold text-primary">Latest Reschedule Note</span>
+              <p className="text-on-surface leading-relaxed">{appointment.reschedule_reason}</p>
+            </div>
+          )}
+
           {appointment.has_conflict && isActive && (
             <Alert variant="destructive" role="alert">
               <AlertTriangle className="size-4" />
@@ -428,12 +445,19 @@ export default function AppointmentDetailSheet({
                 </span>
                 <div className="flex flex-col gap-2 border-l border-outline pl-4">
                   {appointment.activity_history.map((entry, idx) => (
-                    <div key={entry.id || idx} className="text-xs text-on-surface-variant">
-                      <span className="font-medium text-on-surface capitalize">
-                        {String(entry.action || 'updated').replace(/_/g, ' ')}
-                      </span>
-                      {entry.new_status ? ` → ${entry.new_status}` : ''}
-                      {entry.timestamp ? ` · ${new Date(entry.timestamp).toLocaleString()}` : ''}
+                    <div key={entry.id || idx} className="text-xs text-on-surface-variant flex flex-col gap-0.5">
+                      <div>
+                        <span className="font-medium text-on-surface capitalize">
+                          {String(entry.action || 'updated').replace(/_/g, ' ')}
+                        </span>
+                        {entry.new_status ? ` → ${entry.new_status}` : ''}
+                        {entry.timestamp ? ` · ${new Date(entry.timestamp).toLocaleString()}` : ''}
+                      </div>
+                      {entry.reason && (
+                        <p className="text-xs text-on-surface-variant pl-2 border-l-2 border-outline">
+                          {entry.reason}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>

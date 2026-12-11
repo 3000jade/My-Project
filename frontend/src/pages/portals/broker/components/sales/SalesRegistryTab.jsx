@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import SearchAndFilterBar from '@/components/dashboard/SearchAndFilterBar';
 import StatusBadge from '@/components/dashboard/StatusBadge';
 import DataTable from '@/components/dashboard/DataTable';
@@ -10,33 +11,39 @@ import {
   DialogDescription,
   DialogFooter,
   Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
   CardContent,
-  CardFooter,
-  KpiCard,
   useToast,
 } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import {
-  Eye,
-  RefreshCw,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import {
   AlertCircle,
-  TrendingUp,
-  CheckCircle2,
-  Clock,
-  ShieldCheck,
-  Plus,
+  ArrowUpRight,
+  Building2,
+  Download,
+  Eye,
+  Printer,
+  RefreshCw,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/dashboard/skeletons';
-import MarkSoldModal from '@/components/properties/MarkSoldModal';
 import { saleService } from '@/services/saleService';
 import { agentService } from '@/services/agentService';
-import { propertyService } from '@/services/propertyService';
+import { exportRowsToCsv } from '@/services/salesAdminService';
+import { printStructuredReportA4 } from './salesExportUtils';
+
+function formatPhp(amount) {
+  return `₱${(Number(amount) || 0).toLocaleString('en-PH')}`;
+}
 
 export default function SalesRegistryTab() {
   const { toast } = useToast();
@@ -45,26 +52,6 @@ export default function SalesRegistryTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [updating, setUpdating] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [availableProperties, setAvailableProperties] = useState([]);
-  const [loadingProperties, setLoadingProperties] = useState(false);
-  const [propertyForSale, setPropertyForSale] = useState(null);
-
-  const openRecordSalePicker = async () => {
-    setPickerOpen(true);
-    setLoadingProperties(true);
-    try {
-      const res = await propertyService.getProperties({ limit: 200 });
-      const list = Array.isArray(res) ? res : res?.properties || res?.items || res?.data || [];
-      setAvailableProperties(
-        list.filter((p) => String(p?.status || '').toLowerCase() !== 'sold' && p?.standardStatus !== 'Closed')
-      );
-    } catch {
-      setAvailableProperties([]);
-    } finally {
-      setLoadingProperties(false);
-    }
-  };
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -83,12 +70,12 @@ export default function SalesRegistryTab() {
       setAgents(Array.isArray(agentsData) ? agentsData : []);
     } catch (err) {
       const msg = err.message
-        ? `Failed to load firm sales registry: ${err.message}`
-        : 'Failed to load firm sales registry.';
+        ? `Failed to load property sales: ${err.message}`
+        : 'Failed to load property sales.';
       setError(msg);
       toast({
         title: 'Error Loading Sales',
-        description: 'Could not synchronize sales transactions.',
+        description: 'Could not load property sales records.',
         variant: 'destructive',
       });
     } finally {
@@ -100,23 +87,33 @@ export default function SalesRegistryTab() {
     loadData();
   }, [loadData]);
 
-  const filtered = sales.filter((s) => {
-    const propertyTitle = s.property_title || '';
-    const clientName = s.client_name || '';
-    const propertyLocation = s.property_location || '';
-    const matchesSearch =
-      propertyTitle.toLowerCase().includes(search.toLowerCase()) ||
-      clientName.toLowerCase().includes(search.toLowerCase()) ||
-      propertyLocation.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus =
-      statusFilter === 'ALL' || (s.status || '').toUpperCase() === statusFilter.toUpperCase();
-    const matchesAgent = agentFilter === 'ALL' || s.agent_id === agentFilter;
-    return matchesSearch && matchesStatus && matchesAgent;
-  });
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sales.filter((s) => {
+      const propertyTitle = (s.property_title || '').toLowerCase();
+      const clientName = (s.client_name || '').toLowerCase();
+      const propertyLocation = (s.property_location || '').toLowerCase();
+      const agentName = (s.agent_name || '').toLowerCase();
+      const matchesSearch =
+        !q ||
+        propertyTitle.includes(q) ||
+        clientName.includes(q) ||
+        propertyLocation.includes(q) ||
+        agentName.includes(q);
+      const matchesStatus =
+        statusFilter === 'ALL' || (s.status || '').toUpperCase() === statusFilter.toUpperCase();
+      const matchesAgent = agentFilter === 'ALL' || s.agent_id === agentFilter;
+      return matchesSearch && matchesStatus && matchesAgent;
+    });
+  }, [sales, search, statusFilter, agentFilter]);
 
-  const totalClosedValuation = filtered
-    .filter((s) => (s.status || '').toUpperCase() === 'COMPLETED')
-    .reduce((acc, s) => acc + (Number(s.property_value) || 0), 0);
+  const totalClosedValuation = useMemo(
+    () =>
+      filtered
+        .filter((s) => (s.status || '').toUpperCase() === 'COMPLETED')
+        .reduce((acc, s) => acc + (Number(s.property_value) || 0), 0),
+    [filtered]
+  );
 
   const handleUpdateStatus = async (id, newStatus) => {
     setUpdating(true);
@@ -128,25 +125,71 @@ export default function SalesRegistryTab() {
       }
       toast({
         title: 'Status Updated',
-        description: `Conveyance record marked as ${newStatus}.`,
+        description: `Property sale marked as ${newStatus}.`,
         variant: 'success',
       });
     } catch (err) {
-      console.warn('Failed to update sales status:', err.message);
-      setSales((prev) => prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s)));
       toast({
-        title: 'Status Updated Locally',
-        description: `Conveyance status changed to ${newStatus}.`,
-        variant: 'primary',
+        title: 'Update Failed',
+        description: err?.message || 'Unable to update sale status.',
+        variant: 'destructive',
       });
     } finally {
       setUpdating(false);
     }
   };
 
-  const completedCount = filtered.filter((s) => s.status === 'COMPLETED').length;
-  const pendingCount = filtered.filter((s) => s.status === 'PENDING').length;
-  const cancelledCount = filtered.filter((s) => s.status === 'CANCELLED').length;
+  const handleExportCsv = () => {
+    if (filtered.length === 0) return;
+    const dateStamp = new Date().toISOString().split('T')[0];
+    exportRowsToCsv(
+      `property-sales-${dateStamp}.csv`,
+      filtered.map((row) => ({
+        Property: row.property_title,
+        Location: row.property_location,
+        Buyer: row.client_name,
+        Agent: row.agent_name,
+        'Sale Date': row.sale_date,
+        'Valuation (PHP)': Number(row.property_value) || 0,
+        'Commission (PHP)': Number(row.gross_commission) || 0,
+        Status: row.status,
+      }))
+    );
+    toast({
+      title: 'CSV Exported',
+      description: 'Property sales table downloaded.',
+      variant: 'success',
+    });
+  };
+
+  const handlePrintA4 = () => {
+    const ok = printStructuredReportA4({
+      title: 'Property Sales Registry',
+      subtitle: `${filtered.length} ${filtered.length === 1 ? 'property' : 'properties'} · Closed volume ${formatPhp(totalClosedValuation)} · Generated ${new Date().toLocaleDateString('en-PH')}`,
+      columns: [
+        { key: 'property_title', label: 'Property' },
+        { key: 'property_location', label: 'Location' },
+        { key: 'client_name', label: 'Buyer' },
+        { key: 'agent_name', label: 'Agent' },
+        { key: 'sale_date', label: 'Sale Date' },
+        { key: 'property_value', label: 'Valuation' },
+        { key: 'gross_commission', label: 'Commission' },
+        { key: 'status', label: 'Status' },
+      ],
+      rows: filtered,
+      formatCell: (key, val) => {
+        if (key === 'property_value' || key === 'gross_commission') return formatPhp(val);
+        return val || '—';
+      },
+    });
+    if (!ok) {
+      toast({
+        title: 'Pop-up Blocked',
+        description: 'Please allow pop-ups in your browser to print or save the A4 PDF.',
+        variant: 'destructive',
+      });
+    }
+  };
 
   const agentOptions = [
     { label: 'All Consultants', value: 'ALL' },
@@ -157,30 +200,43 @@ export default function SalesRegistryTab() {
     {
       header: 'Property',
       render: (row) => (
-        <div>
-          <p className="font-bold text-[#1E293B] dark:text-slate-100 font-sans">{row.property_title}</p>
-          <p className="text-xs text-[#64748B] dark:text-slate-400 font-sans">{row.property_location}</p>
+        <div className="min-w-0">
+          <p className="font-semibold text-sm text-on-surface truncate">{row.property_title}</p>
+          <p className="text-xs text-on-surface-variant truncate">{row.property_location}</p>
         </div>
       ),
     },
     {
       header: 'Buyer',
-      accessor: 'client_name',
+      render: (row) => <span className="text-sm text-on-surface">{row.client_name || '—'}</span>,
     },
     {
-      header: 'Handling Consultant',
-      accessor: 'agent_name',
+      header: 'Agent',
+      render: (row) => <span className="text-sm text-on-surface-variant">{row.agent_name || '—'}</span>,
     },
     {
-      header: 'Deed Date',
-      accessor: 'sale_date',
+      header: 'Sale Date',
+      render: (row) => <span className="text-sm text-on-surface-variant tabular-nums">{row.sale_date || '—'}</span>,
     },
     {
-      header: 'Recorded Valuation',
+      header: 'Valuation',
       render: (row) => (
-        <span className="font-bold text-[#0F766E] dark:text-teal-400 font-sans tabular-nums">
-          ₱{(Number(row.property_value) || 0).toLocaleString()}
+        <span className="text-sm font-semibold text-primary tabular-nums">
+          {formatPhp(row.property_value)}
         </span>
+      ),
+    },
+    {
+      header: 'Commission',
+      render: (row) => (
+        <div className="tabular-nums">
+          <span className="text-sm font-medium text-on-surface block">
+            {formatPhp(row.gross_commission)}
+          </span>
+          <span className="text-xs text-on-surface-variant">
+            {Number(row.commission_rate ?? 5)}% rate
+          </span>
+        </div>
       ),
     },
     {
@@ -188,56 +244,116 @@ export default function SalesRegistryTab() {
       render: (row) => <StatusBadge status={row.status} />,
     },
     {
-      header: 'Actions',
+      header: 'Action',
       className: 'text-right',
       render: (row) => (
         <Button
           type="button"
+          variant="outline"
           size="sm"
           onClick={(e) => {
             e.stopPropagation();
             setSelectedSale(row);
           }}
-          aria-label="Inspect Record"
-          className="bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold gap-2"
+          aria-label={`Inspect ${row.property_title}`}
+          className="min-h-9 gap-1.5 text-xs font-medium"
         >
-          <Eye className="size-4" />
-          <span>Inspect Record</span>
+          <Eye className="size-3.5" aria-hidden="true" />
+          <span>Inspect</span>
         </Button>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0">
-      <div className="flex items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={loadData}
-          disabled={loading}
-          aria-label="Refresh sales data"
-          className="h-11 px-4 gap-2 border-[#E2E8F0] dark:border-slate-800"
-        >
-          <RefreshCw className={`size-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          <span>Refresh</span>
-        </Button>
-        <Button
-          type="button"
-          onClick={openRecordSalePicker}
-          className="h-11 px-4 gap-2 bg-primary hover:bg-primary-hover text-white font-semibold"
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          <span>Record Sale</span>
-        </Button>
-      </div>
+    <div className="flex flex-col gap-4 w-full min-w-0" data-testid="property-sales-datatable-view">
+      {/* Toolbar */}
+      <Card className="bg-surface border border-outline rounded-xl shadow-none">
+        <CardContent className="p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex-1 min-w-0">
+            <SearchAndFilterBar
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Search property, buyer, location, or agent..."
+              filters={[
+                {
+                  value: statusFilter,
+                  onChange: setStatusFilter,
+                  options: [
+                    { label: 'All Statuses', value: 'ALL' },
+                    { label: 'Completed', value: 'COMPLETED' },
+                    { label: 'Pending', value: 'PENDING' },
+                    { label: 'Cancelled', value: 'CANCELLED' },
+                  ],
+                },
+                {
+                  value: agentFilter,
+                  onChange: setAgentFilter,
+                  options: agentOptions,
+                },
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap shrink-0">
+            <Badge
+              variant="outline"
+              className="h-9 px-3 text-xs font-medium text-on-surface-variant border-outline bg-background tabular-nums"
+            >
+              {filtered.length} {filtered.length === 1 ? 'property' : 'properties'} · {formatPhp(totalClosedValuation)} closed
+            </Badge>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={loadData}
+              disabled={loading}
+              aria-label="Refresh sales data"
+              className="min-h-11 gap-2"
+            >
+              <RefreshCw className={`size-4 ${loading ? 'motion-safe:animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCsv}
+              disabled={loading || filtered.length === 0}
+              className="min-h-11 gap-2"
+            >
+              <Download className="size-4" />
+              <span>Export CSV</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handlePrintA4}
+              disabled={loading || filtered.length === 0}
+              className="min-h-11 gap-2"
+            >
+              <Printer className="size-4" />
+              <span>Print A4 PDF</span>
+            </Button>
+
+            <Button asChild className="min-h-11 gap-2 font-semibold">
+              <Link to="/broker/properties">
+                <Building2 className="size-4" aria-hidden="true" />
+                <span>Go to Properties</span>
+                <ArrowUpRight className="size-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {error && (
         <Alert variant="destructive" className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <AlertCircle className="size-4 shrink-0" />
             <div>
-              <AlertTitle>Synchronization Error</AlertTitle>
+              <AlertTitle>Unable to Load Property Sales</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </div>
           </div>
@@ -247,413 +363,147 @@ export default function SalesRegistryTab() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KpiCard
-          data-testid="broker-card"
-          variant="trend"
-          title="Total Closed Valuation (Filtered)"
-          value={`₱${totalClosedValuation.toLocaleString()}`}
-          icon={TrendingUp}
-          footerText="Verified completed conveyances in current view"
-        />
-
-        <KpiCard
-          variant="progress"
-          title="Filtered Conveyance Records"
-          value={filtered.length}
-          progress={sales.length ? Math.round((filtered.length / sales.length) * 100) : 0}
-          targetLabel={`Out of ${sales.length} total firm records`}
-        />
-
-        <KpiCard
-          variant="breakdown"
-          title="Completed Deals"
-          value={completedCount}
-          segments={[
-            { label: 'Completed', value: completedCount, color: 'emerald' },
-            { label: 'Pending', value: pendingCount, color: 'amber' },
-          ]}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 min-w-0 flex flex-col gap-4">
-          <SearchAndFilterBar
-            searchValue={search}
-            onSearchChange={setSearch}
-            searchPlaceholder="Search by property, client, or location..."
-            filters={[
-              {
-                value: statusFilter,
-                onChange: setStatusFilter,
-                options: [
-                  { label: 'All Statuses', value: 'ALL' },
-                  { label: 'Completed', value: 'COMPLETED' },
-                  { label: 'Pending', value: 'PENDING' },
-                  { label: 'Cancelled', value: 'CANCELLED' },
-                ],
-              },
-              {
-                value: agentFilter,
-                onChange: setAgentFilter,
-                options: agentOptions,
-              },
-            ]}
-          />
-
-          {loading ? (
-            <TableSkeleton rows={5} />
-          ) : (
-            <Card
-              data-testid="broker-card"
-              className="border border-[#E2E8F0] dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs"
-            >
-              <CardHeader className="pb-3 border-b border-[#E2E8F0] dark:border-slate-800 flex flex-row items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base font-bold text-[#1E293B] dark:text-slate-100">
-                    Conveyance Registry
-                  </CardTitle>
-                  <CardDescription className="text-xs text-[#64748B] dark:text-slate-400">
-                    Click any row or Inspect Record to audit deed details and update status.
-                  </CardDescription>
-                </div>
-                <Badge variant="outline" className="tabular-nums text-xs">
-                  {filtered.length} records
-                </Badge>
-              </CardHeader>
-              <CardContent className="p-0">
-                <DataTable
-                  columns={columns}
-                  data={filtered}
-                  onRowClick={(row) => setSelectedSale(row)}
-                />
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div className="lg:col-span-4 flex flex-col gap-6">
-          <Card className="bg-white dark:bg-slate-900 border-[#E2E8F0] dark:border-slate-800 shadow-xs">
-            <CardHeader className="pb-3 border-b border-[#E2E8F0] dark:border-slate-800">
-              <CardTitle className="text-base font-bold text-[#1E293B] dark:text-slate-100">
-                Status Breakdown
-              </CardTitle>
-              <CardDescription className="text-xs text-[#64748B] dark:text-slate-400">
-                Quick filter by conveyance stage
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 flex flex-col gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStatusFilter(statusFilter === 'COMPLETED' ? 'ALL' : 'COMPLETED')}
-                className="w-full h-11 justify-between border-[#E2E8F0] dark:border-slate-800"
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-[#1E293B] dark:text-slate-200">
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                  Completed
-                </span>
-                <Badge variant="outline" className="tabular-nums">
-                  {completedCount}
-                </Badge>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStatusFilter(statusFilter === 'PENDING' ? 'ALL' : 'PENDING')}
-                className="w-full h-11 justify-between border-[#E2E8F0] dark:border-slate-800"
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-[#1E293B] dark:text-slate-200">
-                  <Clock className="size-4 text-amber-600" />
-                  Pending Execution
-                </span>
-                <Badge variant="outline" className="tabular-nums">
-                  {pendingCount}
-                </Badge>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setStatusFilter(statusFilter === 'CANCELLED' ? 'ALL' : 'CANCELLED')}
-                className="w-full h-11 justify-between border-[#E2E8F0] dark:border-slate-800"
-              >
-                <span className="flex items-center gap-2 text-sm font-medium text-[#1E293B] dark:text-slate-200">
-                  <AlertCircle className="size-4 text-red-600" />
-                  Cancelled
-                </span>
-                <Badge variant="outline" className="tabular-nums">
-                  {cancelledCount}
-                </Badge>
-              </Button>
-            </CardContent>
-            <CardFooter className="pt-3 border-t border-[#E2E8F0] dark:border-slate-800 flex items-start gap-2 text-xs text-[#64748B] dark:text-slate-400">
-              <ShieldCheck className="size-4 text-[#0F766E] shrink-0 mt-0.5" />
-              <span>
-                <strong>Compliance Notice:</strong> Sales records serve for supervisory real estate operational monitoring. No banking or payment gateway is processed.
-              </span>
-            </CardFooter>
-          </Card>
-        </div>
-      </div>
-
-      <Dialog
-        open={!!selectedSale}
-        onOpenChange={(open) => {
-          if (!open) setSelectedSale(null);
-        }}
+      {/* Full-Width Property Sales Data Table */}
+      <Card
+        data-testid="broker-sales-table-card"
+        className="bg-surface border border-outline rounded-xl shadow-none overflow-hidden"
       >
-        <DialogContent
-          data-testid="broker-dialog"
-          className="max-w-2xl bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-800 text-[#1E293B] dark:text-slate-100"
-        >
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="p-5" role="status" aria-busy="true" aria-label="Loading property sales">
+              <TableSkeleton rows={6} />
+            </div>
+          ) : filtered.length === 0 ? (
+            <Empty className="p-12">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Building2 className="text-primary" />
+                </EmptyMedia>
+                <EmptyTitle>No property sales recorded yet</EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button asChild className="min-h-11 gap-2">
+                  <Link to="/broker/properties">
+                    <Building2 className="size-4" aria-hidden="true" />
+                    <span>Go to Properties</span>
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            <DataTable
+              columns={columns}
+              data={filtered}
+              onRowClick={(row) => setSelectedSale(row)}
+              emptyMessage="No property sales match your filters."
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Sale Details Inspection Dialog */}
+      <Dialog open={Boolean(selectedSale)} onOpenChange={(open) => !open && setSelectedSale(null)}>
+        <DialogContent className="sm:max-w-lg bg-surface border border-outline rounded-xl p-6 gap-5">
           <DialogHeader>
-            <DialogTitle className="text-xl font-display font-bold text-[#1E293B] dark:text-slate-100">
-              Sales Conveyance Record Audit
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[#64748B] dark:text-slate-400">
-              {selectedSale ? `Audit ID: ${selectedSale.id}` : ''}
-            </DialogDescription>
+            <div className="flex items-start justify-between gap-3 pr-6">
+              <div className="min-w-0">
+                <DialogTitle className="text-lg font-bold text-on-surface truncate">
+                  {selectedSale?.property_title || 'Sale Details'}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-on-surface-variant mt-0.5">
+                  {selectedSale?.property_location || 'Metro Manila'}
+                </DialogDescription>
+              </div>
+              {selectedSale && <StatusBadge status={selectedSale.status} />}
+            </div>
           </DialogHeader>
 
           {selectedSale && (
-            <div className="flex flex-col gap-6 font-sans py-2">
-              <div className="p-4 bg-[#F8FAFC] dark:bg-slate-800/60 rounded-xl flex items-center justify-between border border-[#E2E8F0] dark:border-slate-700">
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400">Transaction Valuation</p>
-                  <p className="text-2xl font-display font-bold text-[#0F766E] dark:text-teal-400 tabular-nums">
-                    ₱{(Number(selectedSale.property_value) || 0).toLocaleString()}
-                  </p>
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">Recorded Valuation</span>
+                  <span className="text-base font-bold text-primary tabular-nums">
+                    {formatPhp(selectedSale.property_value)}
+                  </span>
                 </div>
-                <StatusBadge status={selectedSale.status} />
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">
+                    Gross Commission ({Number(selectedSale.commission_rate ?? 5)}%)
+                  </span>
+                  <span className="text-base font-bold text-on-surface tabular-nums">
+                    {formatPhp(selectedSale.gross_commission)}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">Buyer</span>
+                  <span className="text-sm font-semibold text-on-surface">
+                    {selectedSale.client_name || '—'}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">Handling Agent</span>
+                  <span className="text-sm font-semibold text-on-surface">
+                    {selectedSale.agent_name || '—'}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">Sale Date</span>
+                  <span className="text-sm font-medium text-on-surface tabular-nums">
+                    {selectedSale.sale_date || '—'}
+                  </span>
+                </div>
+                <div className="rounded-lg border border-outline bg-background p-3">
+                  <span className="text-xs text-on-surface-variant block">
+                    Agent Share ({Number(selectedSale.agent_split_percentage ?? 60)}%)
+                  </span>
+                  <span className="text-sm font-semibold text-on-surface tabular-nums">
+                    {formatPhp(selectedSale.agent_net_commission)}
+                  </span>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                    Property
-                  </p>
-                  <p className="font-semibold text-[#1E293B] dark:text-slate-100 mt-1">
-                    {selectedSale.property_title}
-                  </p>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400">
-                    {selectedSale.property_location}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                    Purchasing Client
-                  </p>
-                  <p className="font-semibold text-[#1E293B] dark:text-slate-100 mt-1">
-                    {selectedSale.client_name}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                    Execution Date
-                  </p>
-                  <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
-                    {selectedSale.sale_date}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                    Assigned Consultant
-                  </p>
-                  <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
-                    {selectedSale.agent_name}
-                  </p>
-                </div>
-                {selectedSale.developer_name && (
-                  <div>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                      Developer
-                    </p>
-                    <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
-                      {selectedSale.developer_name}
-                    </p>
-                  </div>
-                )}
-                {selectedSale.payment_method && (
-                  <div>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                      Payment Method
-                    </p>
-                    <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
-                      {selectedSale.payment_method}
-                    </p>
-                  </div>
-                )}
-                <div>
-                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                    Payout Status
-                  </p>
-                  <NativeSelect
-                    aria-label="Update payout status"
-                    disabled={updating}
-                    value={selectedSale.payout_status || 'UNPAID'}
-                    onChange={async (e) => {
-                      const nextPayout = e.target.value;
-                      setUpdating(true);
-                      try {
-                        const updated = await saleService.updateSale(selectedSale.id, {
-                          payout_status: nextPayout,
-                        });
-                        setSelectedSale((prev) => (prev ? { ...prev, ...(updated || {}), payout_status: nextPayout } : prev));
-                        setSales((prev) =>
-                          prev.map((s) =>
-                            s.id === selectedSale.id ? { ...s, ...(updated || {}), payout_status: nextPayout } : s
-                          )
-                        );
-                        toast({
-                          title: 'Payout Status Updated',
-                          description: `Payout marked as ${nextPayout.replace(/_/g, ' ')}.`,
-                        });
-                      } catch (err) {
-                        toast({
-                          title: 'Update Failed',
-                          description: err?.message || 'Could not update payout status.',
-                          variant: 'destructive',
-                        });
-                      } finally {
-                        setUpdating(false);
-                      }
-                    }}
-                    className="h-9 mt-1 w-full rounded-lg border-outline bg-surface text-xs"
-                  >
-                    <NativeSelectOption value="UNPAID">Unpaid</NativeSelectOption>
-                    <NativeSelectOption value="PARTIALLY_RELEASED">Partially Released</NativeSelectOption>
-                    <NativeSelectOption value="PAID">Paid</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-                {selectedSale.proof_of_transaction_url && (
-                  <div>
-                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
-                      Proof of Transaction
-                    </p>
-                    <a
-                      href={selectedSale.proof_of_transaction_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-block font-semibold text-primary hover:underline mt-1"
-                    >
-                      {selectedSale.proof_of_transaction_name || 'View uploaded proof'}
-                    </a>
-                  </div>
-                )}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sale-detail-status" className="text-xs font-medium text-on-surface-variant">
+                  Sale Status
+                </Label>
+                <NativeSelect
+                  id="sale-detail-status"
+                  value={selectedSale.status}
+                  disabled={updating}
+                  onChange={(e) => handleUpdateStatus(selectedSale.id, e.target.value)}
+                  className="h-11"
+                >
+                  <NativeSelectOption value="PENDING">Pending</NativeSelectOption>
+                  <NativeSelectOption value="COMPLETED">Completed</NativeSelectOption>
+                  <NativeSelectOption value="CANCELLED">Cancelled</NativeSelectOption>
+                </NativeSelect>
               </div>
 
-              <div className="pt-4 border-t border-[#E2E8F0] dark:border-slate-800">
-                <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold mb-1">
-                  Audit Notes
-                </p>
-                <p className="text-sm text-[#1E293B] dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-[#E2E8F0] dark:border-slate-700">
-                  {selectedSale.notes || 'No audit notes attached.'}
-                </p>
-              </div>
+              {selectedSale.notes && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-on-surface-variant">Notes</span>
+                  <p className="rounded-lg border border-outline bg-background p-3 text-sm text-on-surface leading-relaxed">
+                    {selectedSale.notes}
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
-          <DialogFooter className="flex items-center gap-2 flex-wrap sm:justify-end pt-4 border-t border-[#E2E8F0] dark:border-slate-800">
-            {selectedSale?.status === 'PENDING' && (
-              <>
-                <Button
-                  type="button"
-                  onClick={() => handleUpdateStatus(selectedSale.id, 'COMPLETED')}
-                  disabled={updating}
-                  className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                >
-                  {updating ? 'Processing...' : 'Mark as Completed'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => handleUpdateStatus(selectedSale.id, 'CANCELLED')}
-                  disabled={updating}
-                  className="text-red-600 hover:bg-red-50 text-xs font-semibold"
-                >
-                  Cancel Conveyance
-                </Button>
-              </>
-            )}
+          <DialogFooter>
             <Button
               type="button"
+              variant="outline"
               onClick={() => setSelectedSale(null)}
-              className="bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-semibold"
+              className="min-h-11"
             >
-              Close Dossier
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Select Property to Record Sale */}
-      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-        <DialogContent className="sm:max-w-lg bg-surface border border-outline rounded-xl p-6">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-on-surface">
-              Select Property to Mark Sold
-            </DialogTitle>
-            <DialogDescription className="text-sm text-on-surface-variant">
-              Choose an active brokerage listing to record its final sale details and Deed of Sale.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="max-h-80 overflow-y-auto flex flex-col gap-2 py-2">
-            {loadingProperties ? (
-              <p className="text-sm text-on-surface-variant py-6 text-center">Loading listings...</p>
-            ) : availableProperties.length === 0 ? (
-              <p className="text-sm text-on-surface-variant py-6 text-center">
-                No active listings available to mark as sold.
-              </p>
-            ) : (
-              availableProperties.map((prop) => (
-                <Button
-                  key={prop.id}
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setPropertyForSale(prop);
-                  }}
-                  className="h-auto py-3 px-4 justify-between text-left border-outline hover:border-primary/40"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm text-on-surface truncate">{prop.title}</p>
-                    <p className="text-xs text-on-surface-variant truncate">
-                      {prop.location?.city || prop.city || 'Metro Manila'}
-                    </p>
-                  </div>
-                  <span className="text-xs font-semibold text-primary tabular-nums shrink-0 ml-3">
-                    {Number(prop.price_raw ?? prop.price ?? 0) > 0
-                      ? `₱${Number(prop.price_raw ?? prop.price).toLocaleString('en-PH')}`
-                      : 'Price TBD'}
-                  </span>
-                </Button>
-              ))
-            )}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPickerOpen(false)} className="h-11">
-              Cancel
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <MarkSoldModal
-        isOpen={Boolean(propertyForSale)}
-        onClose={() => setPropertyForSale(null)}
-        property={propertyForSale}
-        agentId={propertyForSale?.listAgentKey || propertyForSale?.agentId || ''}
-        agentName={propertyForSale?.agentName || ''}
-        onSuccess={() => {
-          setPropertyForSale(null);
-          toast({
-            title: 'Sale Recorded',
-            description: 'Property marked as Sold and added to the Sales Registry.',
-          });
-          loadData();
-        }}
-      />
     </div>
   );
 }
