@@ -1,11 +1,12 @@
-import type { Response } from 'express';
+import WebSocket from 'ws';
 import { AgentPresenceService } from '../services/agentPresence.service';
 
 export interface StreamSubscriber {
   id: string;
   userId: string;
   role: string;
-  res: Response;
+  socket: WebSocket;
+  inquiryIds?: Set<string>;
 }
 
 export interface InquiryStreamPayload {
@@ -15,9 +16,9 @@ export interface InquiryStreamPayload {
   [key: string]: unknown;
 }
 
-// shortcut: in-memory SSE registry assumes single Node instance; upgrade to Redis pub/sub when scaling horizontally
+// shortcut: in-memory WebSocket registry assumes single Node instance; upgrade to Redis pub/sub when scaling horizontally
 const subscribers = new Map<string, StreamSubscriber>();
-const visitorSubscribers = new Map<string, Set<Response>>();
+const visitorSubscribers = new Map<string, Set<WebSocket>>();
 
 const VISITOR_SAFE_EVENTS = new Set([
   'message',
@@ -31,27 +32,33 @@ const VISITOR_SAFE_EVENTS = new Set([
   'presence',
 ]);
 
+function sendFrame(socket: WebSocket, frame: string): boolean {
+  if (socket.readyState !== WebSocket.OPEN) return false;
+  try {
+    socket.send(frame);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function publishPresenceEvent(payload: {
   role: 'agent' | 'client';
   agentId?: string;
   inquiryId?: string;
   online: boolean;
 }): void {
-  const frame = `event: presence\ndata: ${JSON.stringify(payload)}\n\n`;
+  const frame = JSON.stringify({ event: 'presence', data: payload });
   for (const [id, sub] of subscribers.entries()) {
-    try {
-      sub.res.write(frame);
-    } catch {
+    if (!sendFrame(sub.socket, frame) && sub.socket.readyState !== WebSocket.CONNECTING) {
       subscribers.delete(id);
     }
   }
   if (payload.role === 'agent') {
     for (const subs of visitorSubscribers.values()) {
-      for (const res of subs) {
-        try {
-          res.write(frame);
-        } catch {
-          subs.delete(res);
+      for (const socket of subs) {
+        if (!sendFrame(socket, frame) && socket.readyState !== WebSocket.CONNECTING) {
+          subs.delete(socket);
         }
       }
     }
@@ -59,8 +66,9 @@ export function publishPresenceEvent(payload: {
 }
 
 export function shouldDeliverInquiryEvent(
-  subscriber: Pick<StreamSubscriber, 'userId' | 'role'>,
-  payload: InquiryStreamPayload
+  subscriber: Pick<StreamSubscriber, 'userId' | 'role' | 'inquiryIds'>,
+  payload: InquiryStreamPayload,
+  event?: string
 ): boolean {
   if (subscriber.role === 'broker' || subscriber.role === 'sales_admin') {
     return true;
@@ -71,24 +79,23 @@ export function shouldDeliverInquiryEvent(
     const matchesPrevious = Boolean(payload.previousAgentId && String(payload.previousAgentId) === uid);
     return matchesCurrent || matchesPrevious;
   }
+  if (subscriber.role === 'client') {
+    if (event && !VISITOR_SAFE_EVENTS.has(event)) return false;
+    return Boolean(payload.inquiryId && subscriber.inquiryIds?.has(String(payload.inquiryId)));
+  }
   return false;
 }
 
 export function subscribeInquiryStream(
   userId: string,
   role: string,
-  res: Response
+  socket: WebSocket,
+  inquiryIds?: Set<string>
 ): () => void {
   const id = `${userId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+  sendFrame(socket, JSON.stringify({ event: 'connected', data: { ok: true } }));
 
-  const subscriber: StreamSubscriber = { id, userId, role, res };
+  const subscriber: StreamSubscriber = { id, userId, role, socket, inquiryIds };
   subscribers.set(id, subscriber);
   if (role === 'agent') {
     AgentPresenceService.setStreamConnected(userId, true);
@@ -99,24 +106,10 @@ export function subscribeInquiryStream(
     });
   }
 
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(': keepalive\n\n');
-    } catch {
-      clearInterval(heartbeat);
-      subscribers.delete(id);
-      if (role === 'agent') {
-        AgentPresenceService.setStreamConnected(userId, false);
-        publishPresenceEvent({
-          role: 'agent',
-          agentId: userId,
-          online: AgentPresenceService.isOnline(userId),
-        });
-      }
-    }
-  }, 25000);
-
-  return () => {
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     clearInterval(heartbeat);
     subscribers.delete(id);
     if (role === 'agent') {
@@ -128,21 +121,32 @@ export function subscribeInquiryStream(
       });
     }
   };
+
+  const heartbeat = setInterval(() => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      cleanup();
+      return;
+    }
+    try {
+      socket.ping?.();
+    } catch {
+      cleanup();
+    }
+  }, 25000);
+
+  socket.on?.('close', cleanup);
+  socket.on?.('error', cleanup);
+
+  return cleanup;
 }
 
-export function subscribeVisitorInquiryStream(inquiryId: string, res: Response): () => void {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  });
-  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, inquiryId })}\n\n`);
+export function subscribeVisitorInquiryStream(inquiryId: string, socket: WebSocket): () => void {
+  sendFrame(socket, JSON.stringify({ event: 'connected', data: { ok: true, inquiryId } }));
 
   if (!visitorSubscribers.has(inquiryId)) {
     visitorSubscribers.set(inquiryId, new Set());
   }
-  visitorSubscribers.get(inquiryId)!.add(res);
+  visitorSubscribers.get(inquiryId)!.add(socket);
   AgentPresenceService.setClientStreamConnected(inquiryId, true);
   publishPresenceEvent({
     role: 'client',
@@ -150,26 +154,14 @@ export function subscribeVisitorInquiryStream(inquiryId: string, res: Response):
     online: AgentPresenceService.isClientOnline(inquiryId),
   });
 
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(': keepalive\n\n');
-    } catch {
-      clearInterval(heartbeat);
-      visitorSubscribers.get(inquiryId)?.delete(res);
-      AgentPresenceService.setClientStreamConnected(inquiryId, false);
-      publishPresenceEvent({
-        role: 'client',
-        inquiryId,
-        online: AgentPresenceService.isClientOnline(inquiryId),
-      });
-    }
-  }, 25000);
-
-  return () => {
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     clearInterval(heartbeat);
     const set = visitorSubscribers.get(inquiryId);
     if (set) {
-      set.delete(res);
+      set.delete(socket);
       if (set.size === 0) {
         visitorSubscribers.delete(inquiryId);
       }
@@ -181,6 +173,23 @@ export function subscribeVisitorInquiryStream(inquiryId: string, res: Response):
       online: AgentPresenceService.isClientOnline(inquiryId),
     });
   };
+
+  const heartbeat = setInterval(() => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      cleanup();
+      return;
+    }
+    try {
+      socket.ping?.();
+    } catch {
+      cleanup();
+    }
+  }, 25000);
+
+  socket.on?.('close', cleanup);
+  socket.on?.('error', cleanup);
+
+  return cleanup;
 }
 
 export function publishVisitorInquiryEvent(
@@ -190,23 +199,19 @@ export function publishVisitorInquiryEvent(
 ): void {
   const subs = visitorSubscribers.get(inquiryId);
   if (!subs || subs.size === 0) return;
-  const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const res of subs) {
-    try {
-      res.write(frame);
-    } catch {
-      subs.delete(res);
+  const frame = JSON.stringify({ event, data: payload });
+  for (const socket of subs) {
+    if (!sendFrame(socket, frame) && socket.readyState !== WebSocket.CONNECTING) {
+      subs.delete(socket);
     }
   }
 }
 
 export function publishInquiryEvent(event: string, payload: InquiryStreamPayload): void {
-  const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  const frame = JSON.stringify({ event, data: payload });
   for (const [id, sub] of subscribers.entries()) {
-    if (!shouldDeliverInquiryEvent(sub, payload)) continue;
-    try {
-      sub.res.write(frame);
-    } catch {
+    if (!shouldDeliverInquiryEvent(sub, payload, event)) continue;
+    if (!sendFrame(sub.socket, frame) && sub.socket.readyState !== WebSocket.CONNECTING) {
       subscribers.delete(id);
     }
   }

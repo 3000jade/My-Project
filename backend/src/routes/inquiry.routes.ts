@@ -34,9 +34,6 @@ router.get('/my-inquiries', requireAuth, requireRole(['client', 'agent', 'broker
 // Broker monitoring dashboard metrics
 router.get('/broker-metrics', requireAuth, requireRole(['broker'], strictRole), InquiryController.getBrokerMetrics);
 
-// Role-scoped SSE stream for live messaging inbox
-router.get('/stream', requireAuth, requireRole(['agent', 'broker', 'sales_admin'], strictRole), InquiryController.stream);
-
 // Authenticated list for agents, brokers, and sales admins
 router.get('/', requireAuth, requireRole(['agent', 'broker', 'sales_admin'], strictRole), validateQuery(queryInquirySchema), InquiryController.list);
 

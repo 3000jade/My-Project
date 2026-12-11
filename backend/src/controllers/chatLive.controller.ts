@@ -5,7 +5,7 @@ import { supabase } from '../config/supabase';
 import { SessionService } from '../services/session.service';
 import { LiveAgentRoutingService } from '../services/liveAgentRouting.service';
 import { InquiryService } from '../services/inquiry.service';
-import { publishInquiryEvent, subscribeVisitorInquiryStream } from '../utils/inquiryStream';
+import { publishInquiryEvent } from '../utils/inquiryStream';
 
 const LIVE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -263,20 +263,6 @@ export async function startLiveHandoff(req: Request, res: Response): Promise<voi
       timestamp: new Date().toISOString(),
     });
   }
-}
-
-export async function streamLiveChat(req: Request, res: Response): Promise<void> {
-  const inquiryId = String(req.params.inquiryId);
-  const auth = await authorizeLiveInquiry(req, inquiryId);
-  if (!auth.authorized) {
-    res.status(401).json({ success: false, error: 'Invalid or expired live chat session.' });
-    return;
-  }
-
-  const unsubscribe = subscribeVisitorInquiryStream(inquiryId, res);
-  req.on('close', () => {
-    unsubscribe();
-  });
 }
 
 export async function getLiveMessages(req: Request, res: Response): Promise<void> {

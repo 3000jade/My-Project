@@ -108,13 +108,21 @@ export default function ClientInquiries() {
     loadInquiries();
   }, [loadInquiries]);
 
+  const inquiryIdsSignature = inquiries.map((i) => String(i.id)).sort().join(',');
+
   useEffect(() => {
-    if (!activeInquiryId || typeof chatService.subscribeLiveChat !== 'function') return;
-    const unsubscribe = chatService.subscribeLiveChat(activeInquiryId, null, {
+    if (
+      inquiries.length === 0 ||
+      typeof chatService.subscribeClientInquiriesStream !== 'function'
+    ) {
+      return;
+    }
+    const unsubscribe = chatService.subscribeClientInquiriesStream({
       onMessage: (payload) => {
         const msg = payload?.message;
         if (!msg) return;
-        const targetId = String(payload.inquiryId || activeInquiryId);
+        const targetId = String(payload.inquiryId || '');
+        if (!targetId) return;
         if (msg.sender !== 'client') {
           if (typingTimersRef.current[targetId]) {
             clearTimeout(typingTimersRef.current[targetId]);
@@ -153,7 +161,8 @@ export default function ClientInquiries() {
       },
       onTyping: (payload) => {
         if (!payload || payload.senderRole === 'client') return;
-        const targetId = String(payload.inquiryId || activeInquiryId);
+        const targetId = String(payload.inquiryId || '');
+        if (!targetId) return;
         if (payload.isTyping) {
           const name = payload.senderName || 'Consultant';
           setTypingByInquiryId((prev) => ({ ...prev, [targetId]: name }));
@@ -177,10 +186,11 @@ export default function ClientInquiries() {
       },
       onAgentReassigned: (payload) => {
         const nextName = payload?.agent?.fullName || payload?.agent?.name;
-        if (!nextName) return;
+        const targetId = String(payload?.inquiryId || '');
+        if (!nextName || !targetId) return;
         setInquiries((prev) =>
           prev.map((inq) =>
-            String(inq.id) === String(activeInquiryId) ? { ...inq, agent_name: nextName } : inq
+            String(inq.id) === targetId ? { ...inq, agent_name: nextName } : inq
           )
         );
       },
@@ -195,7 +205,8 @@ export default function ClientInquiries() {
         );
       },
       onStatusChange: (payload) => {
-        const targetId = String(payload?.inquiryId || activeInquiryId);
+        const targetId = String(payload?.inquiryId || '');
+        if (!targetId) return;
         setInquiries((prev) =>
           prev.map((inq) =>
             String(inq.id) === targetId
@@ -211,7 +222,7 @@ export default function ClientInquiries() {
       },
     });
     return () => unsubscribe?.();
-  }, [activeInquiryId]);
+  }, [inquiryIdsSignature]);
 
   const activeInquiry = inquiries.find((i) => String(i.id) === String(activeInquiryId)) || null;
   const isActiveWaiting = activeInquiry && resolveInquirySessionStatus(activeInquiry) === 'waiting';

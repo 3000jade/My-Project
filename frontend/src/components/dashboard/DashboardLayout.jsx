@@ -5,6 +5,7 @@ import DashboardSidebar from './DashboardSidebar';
 import DashboardHeader from './DashboardHeader';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
+import { connectInquiriesSocket } from '../../services/inquiriesSocket';
 import { Button } from '@/components/ui/button';
 import { DashboardPageSkeleton } from './skeletons';
 import { SidebarProvider, SidebarInset, useSidebar } from '@/components/ui/sidebar';
@@ -48,53 +49,19 @@ function DashboardLayoutContent({ role, title }) {
   }, [role]);
 
   React.useEffect(() => {
-    if (role !== 'agent' || typeof window === 'undefined' || typeof fetch !== 'function') return;
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('cp_auth_token') : null;
-    if (!token) return;
-
-    const rawBase = String(apiClient.defaults?.baseURL || '/api').replace(/\/+$/, '');
-    const controller = new AbortController();
-
-    fetch(`${rawBase}/inquiries/stream`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok || !res.body) return;
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let currentEvent = 'message';
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-          for (const rawLine of lines) {
-            const line = rawLine.trimEnd();
-            if (line.startsWith('event:')) {
-              currentEvent = line.slice(6).trim();
-            } else if (line.startsWith('data:')) {
-              try {
-                const payload = JSON.parse(line.slice(5).trim());
-                if (currentEvent === 'inquiry:assigned' && payload?.source === 'ai_chatbot_live' && payload?.inquiryId) {
-                  setIncomingLiveChat({
-                    inquiryId: payload.inquiryId,
-                    clientName: payload.clientName || 'A visitor',
-                    propertyTitle: payload.propertyTitle || 'Property inquiry',
-                  });
-                }
-              } catch {
-                // Ignore malformed SSE frame
-              }
-            }
-          }
+    if (role !== 'agent') return;
+    return connectInquiriesSocket({
+      requireAuth: true,
+      onEvent: (event, payload) => {
+        if (event === 'inquiry:assigned' && payload?.source === 'ai_chatbot_live' && payload?.inquiryId) {
+          setIncomingLiveChat({
+            inquiryId: payload.inquiryId,
+            clientName: payload.clientName || 'A visitor',
+            propertyTitle: payload.propertyTitle || 'Property inquiry',
+          });
         }
-      })
-      .catch(() => {});
-
-    return () => controller.abort();
+      },
+    });
   }, [role]);
 
   return (

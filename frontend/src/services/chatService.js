@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { connectInquiriesSocket } from './inquiriesSocket';
 
 /**
  * Normalize backend chat responses (structured v1/v2 payloads or legacy strings)
@@ -419,7 +420,7 @@ export const chatService = {
   },
 
   /**
-   * Subscribe to visitor-scoped SSE events for an active live chat inquiry.
+   * Subscribe to visitor-scoped WebSocket events for an active live chat inquiry.
    * Returns a cleanup function.
    */
   subscribeLiveChat(
@@ -427,67 +428,48 @@ export const chatService = {
     liveChatToken,
     { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onChatClosed, onPresence, onStatusChange, onOpen, onError } = {}
   ) {
-    if (!inquiryId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
-      return () => { };
-    }
+    if (!inquiryId) return () => {};
+    return connectInquiriesSocket({
+      inquiryId,
+      liveChatToken,
+      requireAuth: false,
+      onOpen,
+      onError,
+      onEvent: (event, data) => {
+        if (!data) return;
+        if (event === 'message' || event === 'inquiry:message') onMessage?.(data);
+        else if (event === 'inquiry:typing') onTyping?.(data);
+        else if (event === 'agent_reassigned') onAgentReassigned?.(data);
+        else if (event === 'fallback_offline') onFallbackOffline?.(data);
+        else if (event === 'chat_closed') onChatClosed?.(data);
+        else if (event === 'presence') onPresence?.(data);
+        else if (event === 'inquiry:status') onStatusChange?.(data);
+      },
+    });
+  },
 
-    const baseUrl = getApiBaseUrl();
-    const authToken = getOptionalAuthToken();
-    const qs = new URLSearchParams();
-    if (liveChatToken) qs.set('token', liveChatToken);
-    if (authToken) qs.set('authToken', authToken);
-
-    const url = `${baseUrl}/chat/live/${encodeURIComponent(inquiryId)}/stream?${qs.toString()}`;
-    const es = new EventSource(url);
-
-    const parseData = (evt) => {
-      try {
-        return JSON.parse(evt.data);
-      } catch {
-        return null;
-      }
-    };
-
-    const handleIncomingMessage = (evt) => {
-      const data = parseData(evt);
-      if (data) onMessage?.(data);
-    };
-    es.addEventListener('message', handleIncomingMessage);
-    es.addEventListener('inquiry:message', handleIncomingMessage);
-    es.addEventListener('inquiry:typing', (evt) => {
-      const data = parseData(evt);
-      if (data) onTyping?.(data);
+  /**
+   * Subscribe to authenticated client-scoped WebSocket events across ALL of the client's inquiries.
+   * Returns a cleanup function.
+   */
+  subscribeClientInquiriesStream(
+    { onMessage, onAgentReassigned, onFallbackOffline, onTyping, onChatClosed, onPresence, onStatusChange, onOpen, onError } = {}
+  ) {
+    return connectInquiriesSocket({
+      requireAuth: true,
+      onOpen,
+      onError,
+      onEvent: (event, data) => {
+        if (!data) return;
+        if (event === 'message' || event === 'inquiry:message') onMessage?.(data);
+        else if (event === 'inquiry:typing') onTyping?.(data);
+        else if (event === 'agent_reassigned') onAgentReassigned?.(data);
+        else if (event === 'fallback_offline') onFallbackOffline?.(data);
+        else if (event === 'chat_closed') onChatClosed?.(data);
+        else if (event === 'presence') onPresence?.(data);
+        else if (event === 'inquiry:status') onStatusChange?.(data);
+      },
     });
-    es.addEventListener('agent_reassigned', (evt) => {
-      const data = parseData(evt);
-      if (data) onAgentReassigned?.(data);
-    });
-    es.addEventListener('fallback_offline', (evt) => {
-      const data = parseData(evt);
-      if (data) onFallbackOffline?.(data);
-    });
-    es.addEventListener('chat_closed', (evt) => {
-      const data = parseData(evt);
-      if (data) onChatClosed?.(data);
-    });
-    es.addEventListener('presence', (evt) => {
-      const data = parseData(evt);
-      if (data) onPresence?.(data);
-    });
-    es.addEventListener('inquiry:status', (evt) => {
-      const data = parseData(evt);
-      if (data) onStatusChange?.(data);
-    });
-    es.onopen = () => {
-      onOpen?.();
-    };
-    es.onerror = () => {
-      onError?.();
-    };
-
-    return () => {
-      es.close();
-    };
   },
 };
 

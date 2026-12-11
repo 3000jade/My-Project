@@ -7,7 +7,6 @@ import {
   postLiveMessage,
   reassignLiveAgent,
   startLiveHandoff,
-  streamLiveChat,
 } from '../controllers/chatLive.controller';
 import { chatRateLimiter } from '../middleware/rateLimiter.middleware';
 import { validateBody } from '../middleware/validate.middleware';
@@ -24,7 +23,6 @@ router.post('/stream', chatRateLimiter, validateBody(chatRequestSchema), sendMes
 // Live agent selection & visitor-scoped live chat
 router.get('/live-agents', chatRateLimiter, getLiveAgents);
 router.post('/live-handoff', chatRateLimiter, startLiveHandoff);
-router.get('/live/:inquiryId/stream', streamLiveChat);
 router.get('/live/:inquiryId/messages', getLiveMessages);
 router.post('/live/:inquiryId/messages', chatRateLimiter, postLiveMessage);
 router.post('/live/:inquiryId/reassign', chatRateLimiter, reassignLiveAgent);

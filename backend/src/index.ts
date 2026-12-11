@@ -8,6 +8,7 @@ import apiRoutes from './routes';
 import { errorHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimiter.middleware';
 import { initAdminUsersWebSocket } from './services/adminUsersWs.service';
+import { initInquiriesWebSocket } from './services/inquiriesWs.service';
 import logger from './utils/logger';
 
 const app: Express = express();
@@ -70,6 +71,7 @@ app.use(errorHandler);
 
 const server = http.createServer(app);
 initAdminUsersWebSocket(server);
+initInquiriesWebSocket(server);
 
 server.listen(port, () => {
   logger.info(`Server is running at http://localhost:${port} in ${config.nodeEnv} mode`);
