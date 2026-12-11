@@ -4,13 +4,38 @@ import AuthContext from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 
-function buildInquiryMessage(handoffSummary, recentMessages) {
+function resolveAccountDetails(authUser) {
+  if (!authUser) return { name: '', email: '', phone: '' };
+  const combinedName = [
+    authUser.first_name || authUser.firstName,
+    authUser.last_name || authUser.lastName,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  return {
+    name: authUser.fullName || authUser.full_name || authUser.name || combinedName || '',
+    email: authUser.email || '',
+    phone:
+      authUser.phone ||
+      authUser.phone_number ||
+      authUser.contact_number ||
+      authUser.contactNumber ||
+      authUser.mobile ||
+      '',
+  };
+}
+
+function buildInquiryMessage(visitorMessage, handoffSummary, recentMessages) {
+  const customText = typeof visitorMessage === 'string' ? visitorMessage.trim() : '';
   const summaryText = typeof handoffSummary === 'string' ? handoffSummary.trim() : '';
   const formattedLines = (Array.isArray(recentMessages) ? recentMessages : [])
     .slice(-4)
@@ -23,7 +48,7 @@ function buildInquiryMessage(handoffSummary, recentMessages) {
     .filter(Boolean)
     .join('\n');
 
-  const combined = [summaryText, formattedLines].filter(Boolean).join('\n');
+  const combined = [customText, summaryText, formattedLines].filter(Boolean).join('\n');
   return combined || 'Visitor requested an agent via AI Assistant.';
 }
 
@@ -50,26 +75,22 @@ export default function ChatHandoffForm({
 }) {
   const auth = useContext(AuthContext);
   const authUser = auth?.user;
+  const accountDefaults = resolveAccountDetails(authUser);
 
-  const [name, setName] = useState(
-    () => authUser?.fullName || authUser?.full_name || authUser?.name || ''
-  );
-  const [email, setEmail] = useState(() => authUser?.email || '');
-  const [phone, setPhone] = useState(
-    () => authUser?.phone || authUser?.phone_number || ''
-  );
+  const [name, setName] = useState(() => accountDefaults.name);
+  const [email, setEmail] = useState(() => accountDefaults.email);
+  const [phone, setPhone] = useState(() => accountDefaults.phone);
+  const [message, setMessage] = useState('');
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!authUser) return;
-    const nextName = authUser.fullName || authUser.full_name || authUser.name || '';
-    const nextEmail = authUser.email || '';
-    const nextPhone = authUser.phone || authUser.phone_number || '';
-    setName((prev) => prev || nextName);
-    setEmail((prev) => prev || nextEmail);
-    setPhone((prev) => prev || nextPhone);
+    const next = resolveAccountDetails(authUser);
+    setName((prev) => prev || next.name);
+    setEmail((prev) => prev || next.email);
+    setPhone((prev) => prev || next.phone);
   }, [authUser]);
 
   const handleSubmit = async (e) => {
@@ -86,7 +107,7 @@ export default function ChatHandoffForm({
       const payload = {
         name: name.trim(),
         email: email.trim(),
-        message: buildInquiryMessage(handoffSummary, recentMessages),
+        message: buildInquiryMessage(message, handoffSummary, recentMessages),
         source: 'ai_chatbot',
         preferredReplyChannel: 'chat',
         consentAccepted: true,
@@ -147,16 +168,23 @@ export default function ChatHandoffForm({
       className="flex flex-col gap-2 p-4 bg-[#F8FAFC] border-t border-[#E2E8F0] min-h-0 max-h-full overflow-y-auto"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-xs font-semibold text-[#1E293B]">
-          <UserCheck className="size-4 text-[#0F766E]" aria-hidden="true" />
-          {mode === 'live'
-            ? selectedAgent?.name
-              ? `Chat with ${selectedAgent.name}`
-              : 'Start Live Chat'
-            : offlineNotice
-              ? 'Leave a Message'
-              : 'Talk to an Agent'}
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="flex items-center gap-2 text-xs font-semibold text-on-surface">
+            <UserCheck className="size-4 text-primary" aria-hidden="true" />
+            {mode === 'live'
+              ? selectedAgent?.name
+                ? `Chat with ${selectedAgent.name}`
+                : 'Start Live Chat'
+              : offlineNotice
+                ? 'Leave a Message'
+                : 'Talk to an Agent'}
+          </span>
+          {authUser && (accountDefaults.name || accountDefaults.email) && (
+            <Badge variant="secondary" className="text-xs font-medium normal-case tracking-normal">
+              Auto-filled from your account
+            </Badge>
+          )}
+        </div>
         {onCancel && (
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
             Cancel
@@ -213,6 +241,18 @@ export default function ChatHandoffForm({
             onChange={setPhone}
           />
         </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="handoff-message">Message (optional)</Label>
+        <Textarea
+          id="handoff-message"
+          rows={3}
+          placeholder="Write your question, preferred viewing date, or budget..."
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          className="text-sm bg-surface resize-none"
+        />
       </div>
 
       <div className="flex items-start gap-2">

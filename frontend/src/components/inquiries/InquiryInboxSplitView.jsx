@@ -6,6 +6,7 @@ import {
   Building2,
   Calendar,
   Check,
+  FileText,
   Inbox,
   PanelRightOpen,
   Sparkles,
@@ -14,7 +15,8 @@ import {
 import { inquiryService, formatRecentMessagePreview } from '@/services/inquiryService';
 import InquiryConversationPanel, { resolveInquirySessionStatus } from './InquiryConversationPanel';
 import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
-import TransactionStatusTracker, {
+import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
+import {
   resolveApprovalBadge,
   resolveInquiryTransactionType,
 } from './TransactionStatusTracker';
@@ -104,6 +106,7 @@ export default function InquiryInboxSplitView({
     appointments: [],
     loading: false,
   });
+  const [activeMyForm, setActiveMyForm] = useState(null);
 
   useEffect(() => {
     if (viewerRole !== 'agent') return undefined;
@@ -245,26 +248,16 @@ export default function InquiryInboxSplitView({
 
     if (viewerRole === 'agent' || viewerRole === 'broker') {
       return (
-        <div className="flex flex-col gap-3">
-          <TransactionStatusTracker
-            inquiry={inq}
-            appointments={linkedAppointments}
-            reservationKyc={linkedReservationKyc}
-            loading={timelineLoading}
-            collapsible
-            defaultExpanded
-          />
-          <AgentInquiryQuickActionPanel
-            inquiry={inq}
-            viewerRole={viewerRole}
-            propertyLinkTo={propertyLinkTo}
-            onSendReply={
-              onSendReply ? (text, attachments) => onSendReply(inq.id, text, attachments) : undefined
-            }
-            sendingReply={sendingReply}
-            onInquiryUpdated={onInquiryUpdated}
-          />
-        </div>
+        <AgentInquiryQuickActionPanel
+          inquiry={inq}
+          viewerRole={viewerRole}
+          propertyLinkTo={propertyLinkTo}
+          onSendReply={
+            onSendReply ? (text, attachments) => onSendReply(inq.id, text, attachments) : undefined
+          }
+          sendingReply={sendingReply}
+          onInquiryUpdated={onInquiryUpdated}
+        />
       );
     }
     if (viewerRole === 'client') {
@@ -282,15 +275,155 @@ export default function InquiryInboxSplitView({
         String(inq.status || '').toUpperCase() === 'SCHEDULED' ||
         Boolean(inq.preferred_date);
 
+      const clientForms = (() => {
+        const msgs = Array.isArray(inq?.messages) ? inq.messages : [];
+        const byId = new Map();
+        for (const m of msgs) {
+          const atts = Array.isArray(m?.attachments) ? m.attachments : [];
+          for (const a of atts) {
+            if (a?.type === 'inquiry_form') {
+              const fid = String(a.formId || a.id || `${a.formType || 'general'}-${m.created_at}`);
+              byId.set(fid, {
+                formId: fid,
+                formType: a.formType || 'general',
+                formTitle: a.formTitle || 'Inquiry Form',
+                formStatus: a.formStatus || 'sent',
+                formData: a.formData || {},
+                reviewNote: '',
+                createdAt: m.created_at || m.timestamp || '',
+              });
+            } else if (a?.type === 'inquiry_form_submission' && (a.formId || a.id)) {
+              const fid = String(a.formId || a.id);
+              const prev = byId.get(fid) || {
+                formId: fid,
+                formType: a.formType || 'general',
+                formTitle: a.formTitle || 'Inquiry Form',
+                createdAt: m.created_at || '',
+              };
+              byId.set(fid, {
+                ...prev,
+                formStatus: prev.formStatus === 'approved' ? 'approved' : a.formStatus || 'pending_review',
+                formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+                reviewNote: '',
+              });
+            } else if (a?.type === 'inquiry_form_approval' && (a.formId || a.id)) {
+              const fid = String(a.formId || a.id);
+              const prev = byId.get(fid) || {
+                formId: fid,
+                formType: a.formType || 'general',
+                formTitle: a.formTitle || 'Inquiry Form',
+                createdAt: m.created_at || '',
+              };
+              byId.set(fid, {
+                ...prev,
+                formStatus: 'approved',
+                formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+                reviewNote: '',
+              });
+            } else if (a?.type === 'inquiry_form_rejection' && (a.formId || a.id)) {
+              const fid = String(a.formId || a.id);
+              const prev = byId.get(fid) || {
+                formId: fid,
+                formType: a.formType || 'general',
+                formTitle: a.formTitle || 'Inquiry Form',
+                createdAt: m.created_at || '',
+              };
+              byId.set(fid, {
+                ...prev,
+                formStatus: 'rejected',
+                formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+                reviewNote: a.reviewNote || a.decisionNote || '',
+              });
+            }
+          }
+        }
+        return Array.from(byId.values()).reverse();
+      })();
+
       return (
         <div className="flex flex-col gap-4">
-          {/* Reservation Status Tracker (only renders for Reservation inquiries) */}
-          <TransactionStatusTracker
-            inquiry={inq}
-            appointments={linkedAppointments}
-            reservationKyc={linkedReservationKyc}
-            loading={timelineLoading}
-          />
+          {/* My Forms Panel (replaces TransactionStatusTracker for clients) */}
+          <div
+            data-testid="client-my-forms-panel"
+            className="rounded-xl border border-outline bg-surface p-4 flex flex-col gap-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                <FileText className="size-4 text-primary shrink-0" aria-hidden="true" />
+                <span>My Forms</span>
+              </div>
+              <Badge variant="outline" className="text-xs tabular-nums">
+                {clientForms.length}
+              </Badge>
+            </div>
+
+            {clientForms.length === 0 ? (
+              <p className="text-xs text-on-surface-variant rounded-lg border border-outline bg-background p-3">
+                No forms have been sent in this conversation yet. Forms from your agent or broker will appear here.
+              </p>
+            ) : (
+              <div
+                data-lenis-prevent="true"
+                className="max-h-80 overflow-y-auto overscroll-contain custom-scrollbar flex flex-col gap-2 pr-1"
+              >
+                {clientForms.map((item) => {
+                  const typeMeta =
+                    item.formType === 'schedule'
+                      ? { label: 'Viewing Schedule', border: 'border-l-blue-600' }
+                      : item.formType === 'reservation'
+                      ? { label: 'Reservation Form', border: 'border-l-primary' }
+                      : { label: 'Client Profile', border: 'border-l-slate-500' };
+                  const statusMeta =
+                    item.formStatus === 'approved'
+                      ? { label: 'Approved', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                      : item.formStatus === 'rejected'
+                      ? { label: 'Needs Edit', cls: 'bg-red-50 text-red-700 border-red-200' }
+                      : item.formStatus === 'pending_review' || item.formStatus === 'submitted'
+                      ? { label: 'Pending Review', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                      : { label: 'To Fill', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+
+                  return (
+                    <Button
+                      key={item.formId}
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setActiveMyForm({
+                          ...item,
+                          readOnly: item.formStatus === 'approved',
+                        })
+                      }
+                      className={`h-auto w-full p-2.5 border-l-4 ${typeMeta.border} bg-surface hover:bg-background flex flex-col items-start gap-1.5 text-left whitespace-normal`}
+                    >
+                      <div className="w-full flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-semibold text-on-surface truncate">
+                          {item.formTitle}
+                        </span>
+                        <Badge variant="outline" className={`text-xs py-0 px-1.5 shrink-0 ${statusMeta.cls}`}>
+                          {statusMeta.label}
+                        </Badge>
+                      </div>
+                      <div className="w-full flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+                        <span className="truncate">
+                          {item.formData?.propertyTitle || item.formData?.scheduleDate || typeMeta.label}
+                        </span>
+                        {item.createdAt && (
+                          <span className="shrink-0 tabular-nums">
+                            {formatThreadShortDate(item.createdAt)}
+                          </span>
+                        )}
+                      </div>
+                      {item.formStatus === 'rejected' && item.reviewNote && (
+                        <span className="text-xs text-red-700 line-clamp-2">
+                          Note: {item.reviewNote}
+                        </span>
+                      )}
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Scheduling Summary (only for Scheduling inquiries / appointments) */}
           {hasSchedule && txType !== 'reservation' && (
@@ -723,7 +856,7 @@ export default function InquiryInboxSplitView({
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
                 {viewerRole === 'agent' || viewerRole === 'broker'
                   ? 'Quick Actions'
-                  : 'Transaction Status'}
+                  : 'My Forms'}
               </span>
               <Button
                 type="button"
@@ -737,7 +870,10 @@ export default function InquiryInboxSplitView({
                 <X className="size-4" aria-hidden="true" />
               </Button>
             </div>
-            <div className="p-4 flex-1 min-h-0 flex flex-col overflow-y-auto custom-scrollbar">
+            <div
+              data-lenis-prevent="true"
+              className="p-4 flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain custom-scrollbar"
+            >
               {renderInspectorContent(selectedInquiry)}
             </div>
           </div>
@@ -751,7 +887,7 @@ export default function InquiryInboxSplitView({
             <DrawerTitle>
               {viewerRole === 'agent' || viewerRole === 'broker'
                 ? 'Quick Action Panel'
-                : 'Transaction Status'}
+                : 'My Forms'}
             </DrawerTitle>
             <DrawerDescription>
               {selectedInquiry?.property_title || 'Property & contact details'}
@@ -762,6 +898,35 @@ export default function InquiryInboxSplitView({
           </div>
         </DrawerContent>
       </Drawer>
+
+      {viewerRole === 'client' && selectedInquiry && (
+        <UnifiedInquiryFormModal
+          open={Boolean(activeMyForm)}
+          onOpenChange={(open) => {
+            if (!open) setActiveMyForm(null);
+          }}
+          mode={activeMyForm?.readOnly ? 'review' : 'client'}
+          readOnly={Boolean(activeMyForm?.readOnly)}
+          formCard={activeMyForm}
+          inquiry={selectedInquiry}
+          submittingExternal={sendingReply}
+          onSubmitForm={async ({ formId, formType, formStatus, formData, summaryText }) => {
+            if (onSendReply && selectedInquiry?.id) {
+              await onSendReply(selectedInquiry.id, summaryText, [
+                {
+                  type: 'inquiry_form_submission',
+                  id: `sub-${formId}-${Date.now()}`,
+                  formId,
+                  formType,
+                  formStatus: formStatus || 'pending_review',
+                  formData,
+                },
+              ]);
+            }
+            setActiveMyForm(null);
+          }}
+        />
+      )}
     </>
   );
 }

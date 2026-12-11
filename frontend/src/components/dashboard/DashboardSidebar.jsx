@@ -121,7 +121,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Sales Admin',
       items: [
         { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
-        { to: '/sales-admin/transactions', label: 'Sales Transactions', icon: ClipboardCheck },
+        { to: '/sales-admin/transactions', label: 'Transactions', icon: ClipboardCheck },
         { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
       ],
     },
@@ -132,7 +132,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Operations',
       items: [
         { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
-        { to: '/sales-admin/transactions', label: 'Sales Transactions', icon: ClipboardCheck },
+        { to: '/sales-admin/transactions', label: 'Transactions', icon: ClipboardCheck },
         { to: '/sales-admin/notifications', label: 'Notifications', icon: Bell },
         { to: '/sales-admin/communication', label: 'Communication', icon: MessageSquare },
       ],

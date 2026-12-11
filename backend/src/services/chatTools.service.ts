@@ -191,6 +191,87 @@ export async function searchPublishedPropertiesForChat(
   return { cards, totalMatches };
 }
 
+export interface ChatCatalogSummary {
+  totalPublished: number;
+  byCity: Array<{ city: string; count: number }>;
+  byPropertyType: Array<{ propertyType: string; count: number }>;
+  priceRange: {
+    minPrice: number;
+    maxPrice: number;
+    formattedMinPrice: string;
+    formattedMaxPrice: string;
+  } | null;
+}
+
+/**
+ * Computes exact live counts and breakdowns across published, visitor-safe listings
+ * so the AI can answer inventory questions ("how many properties", cities, price range) accurately.
+ */
+export async function getCatalogSummaryForChat(
+  filters: Pick<SearchPropertiesToolInput, 'city' | 'propertyType' | 'transactionType'> = {}
+): Promise<ChatCatalogSummary> {
+  // shortcut: caps catalog scan at 200 active listings; switch to SQL GROUP BY RPC if active catalog exceeds 200
+  const query: PropertyFilterQuery = {
+    page: 1,
+    limit: 200,
+  };
+  if (filters.city !== undefined) query.city = filters.city;
+  if (filters.propertyType !== undefined) query.propertyType = filters.propertyType;
+  if (filters.transactionType !== undefined) query.transactionType = filters.transactionType;
+
+  const result = await PropertyService.findProperties(query, 'client', undefined);
+  const rawList = Array.isArray(result?.properties) ? result.properties : [];
+  const publicList = rawList.filter(isVisitorPublicListing);
+  const filteredOutCount = rawList.length - publicList.length;
+  const rawTotal = typeof result?.total === 'number' ? result.total : publicList.length;
+  const totalPublished = Math.max(publicList.length, rawTotal - filteredOutCount);
+
+  const cityCounts = new Map<string, number>();
+  const typeCounts = new Map<string, number>();
+  const prices: number[] = [];
+
+  for (const prop of publicList) {
+    const card = projectToChatCard(prop);
+    const cityKey = card.city.trim() || 'Unspecified';
+    cityCounts.set(cityKey, (cityCounts.get(cityKey) ?? 0) + 1);
+
+    const typeKey = card.propertyType.trim() || 'Residential';
+    typeCounts.set(typeKey, (typeCounts.get(typeKey) ?? 0) + 1);
+
+    if (card.price > 0) {
+      prices.push(card.price);
+    }
+  }
+
+  const byCity = Array.from(cityCounts.entries())
+    .map(([city, count]) => ({ city, count }))
+    .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city))
+    .slice(0, 15);
+
+  const byPropertyType = Array.from(typeCounts.entries())
+    .map(([propertyType, count]) => ({ propertyType, count }))
+    .sort((a, b) => b.count - a.count || a.propertyType.localeCompare(b.propertyType));
+
+  let priceRange: ChatCatalogSummary['priceRange'] = null;
+  if (prices.length > 0) {
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    priceRange = {
+      minPrice,
+      maxPrice,
+      formattedMinPrice: `₱${minPrice.toLocaleString()}`,
+      formattedMaxPrice: `₱${maxPrice.toLocaleString()}`,
+    };
+  }
+
+  return {
+    totalPublished,
+    byCity,
+    byPropertyType,
+    priceRange,
+  };
+}
+
 /**
  * Compares 2 to 3 deduplicated published properties across 9 aligned attribute rows.
  */

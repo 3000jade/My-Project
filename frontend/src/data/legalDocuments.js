@@ -176,3 +176,48 @@ export const TERMS_DOCUMENT = {
     },
   ],
 };
+
+export const TRANSACTION_REFUND_POLICY = {
+  title: 'Transaction Terms & Refund Policy',
+  lastUpdated: 'December 2026',
+  noticeTitle: 'Philippine Real Estate Brokerage & DHSUD Compliance Notice',
+  noticeBody:
+    'All property reservations processed through Human Shelter Realty Corp. follow Republic Act No. 9646 (Real Estate Service Act), DHSUD marketing guidelines, and applicable buyer protections under Republic Act No. 6552 (Maceda Law).',
+  sections: [
+    {
+      id: 'reservation-hold',
+      title: '1. Reservation Fee & 30-Day Holding Period',
+      paragraphs: [
+        'Submitting a reservation fee invoice payment requests a temporary 30-calendar-day hold on the selected property or subdivision lot while formal buyer documents, financing pre-qualification, and developer or seller contracts are finalized.',
+        'The reservation hold takes effect only after Human Shelter Realty Sales Administration verifies your uploaded payment receipt and reference number.',
+      ],
+    },
+    {
+      id: 'payment-verification',
+      title: '2. Payment Verification & Official Receipt',
+      paragraphs: [
+        'All reservation payments must be sent strictly through the official payment channels indicated in your invoice Payment Note. Never hand cash or transfer funds to personal unverified accounts.',
+        'Sales Administration reviews uploaded payment proofs within 1 to 3 business days. An official acknowledgment or receipt is issued only after funds are confirmed as cleared.',
+      ],
+    },
+    {
+      id: 'refund-cancellation',
+      title: '3. Non-Refundable Fee & Refund Exceptions',
+      paragraphs: [
+        'In accordance with standard Philippine real estate practice, verified reservation fees are generally non-refundable and non-transferable if the buyer voluntarily withdraws, fails to submit required documents, or does not proceed within the 30-day holding period.',
+      ],
+      bullets: [
+        'Full refund applies if the unit or lot becomes unavailable due to developer cancellation, double-booking, or verified title/regulatory defect prior to contract signing.',
+        'Approved refund requests are processed within 15 to 30 business days back to the verified buyer account upon written request and surrender of acknowledgment receipts.',
+        'Once a Contract to Sell or installment plan is executed, statutory buyer refund rights under Republic Act No. 6552 (Maceda Law) and applicable developer terms govern.',
+      ],
+    },
+    {
+      id: 'disputes-contact',
+      title: '4. Support & Dispute Resolution',
+      paragraphs: [
+        'For invoice clarifications, payment verification updates, or refund requests, contact Human Shelter Realty Corp. Sales Administration at support@humanshelter.info or +63 917 320 6778 (26 Domitilla St., Provident Village, Tañong, Marikina City).',
+      ],
+    },
+  ],
+};

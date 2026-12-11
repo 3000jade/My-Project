@@ -60,6 +60,7 @@ export function SelectionTriggerButton({
   badge = '',
   thumbnailUrl = '',
   avatarName = '',
+  disabled = false,
   onClick,
 }) {
   return (
@@ -71,6 +72,7 @@ export function SelectionTriggerButton({
       <Button
         type="button"
         variant="outline"
+        disabled={disabled}
         onClick={onClick}
         className={`h-auto w-full px-4 py-3.5 justify-between items-center gap-4 text-left whitespace-normal ${
           hasValue
@@ -116,10 +118,12 @@ export function SelectionTriggerButton({
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1 text-sm font-medium text-primary shrink-0">
-          {hasValue ? 'Change' : 'Select'}
-          <ChevronRight className="size-4" />
-        </span>
+        {!disabled && (
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-primary shrink-0">
+            {hasValue ? 'Change' : 'Select'}
+            <ChevronRight className="size-4" />
+          </span>
+        )}
       </Button>
     </div>
   );
@@ -238,6 +242,20 @@ export function PropertyPickerModal({
               )}
               {filtered.map((prop) => {
                 const isSelected = String(prop.id) === String(selectedPropertyId);
+                const rawStatus = String(prop.status || '').toLowerCase();
+                const rawStd = String(prop.standard_status || prop.standardStatus || '').toLowerCase();
+                const isSold = rawStatus === 'sold' || rawStd === 'closed';
+                const isReserved =
+                  rawStatus === 'reserved' ||
+                  rawStatus === 'under_contract' ||
+                  rawStd === 'pending';
+                const isUnavailable = isSold || isReserved;
+                const statusLabel = isSold ? 'Sold' : isReserved ? 'Reserved' : 'Available';
+                const statusBadgeClass = isSold
+                  ? 'bg-red-50 text-red-700 border-red-200'
+                  : isReserved
+                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                 const thumb = getPropertyThumbnail(prop);
                 const priceLabel = formatPesoShort(prop.price_raw ?? prop.price);
                 const locText =
@@ -255,14 +273,23 @@ export function PropertyPickerModal({
                     key={prop.id}
                     type="button"
                     variant="outline"
+                    disabled={isUnavailable}
+                    title={
+                      isUnavailable
+                        ? `This property is ${statusLabel.toLowerCase()} and cannot be selected.`
+                        : undefined
+                    }
                     onClick={() => {
+                      if (isUnavailable) return;
                       onSelect?.(prop);
                       onOpenChange?.(false);
                     }}
-                    className={`h-full w-full p-0 rounded-xl overflow-hidden flex flex-col items-stretch justify-between text-left whitespace-normal transition-all cursor-pointer ${
-                      isSelected
-                        ? 'border-primary ring-2 ring-primary/25 bg-tertiary-container/20 hover:bg-tertiary-container/30'
-                        : 'border-outline bg-surface hover:border-primary/50 hover:bg-surface'
+                    className={`h-full w-full p-0 rounded-xl overflow-hidden flex flex-col items-stretch justify-between text-left whitespace-normal transition-all ${
+                      isUnavailable
+                        ? 'border-outline bg-surface-variant/40 opacity-65 cursor-not-allowed'
+                        : isSelected
+                          ? 'border-primary ring-2 ring-primary/25 bg-tertiary-container/20 hover:bg-tertiary-container/30 cursor-pointer'
+                          : 'border-outline bg-surface hover:border-primary/50 hover:bg-surface cursor-pointer'
                     }`}
                   >
                     <div className="w-full flex flex-col">
@@ -271,7 +298,7 @@ export function PropertyPickerModal({
                           <img
                             src={thumb}
                             alt={prop.title || 'Property'}
-                            className="size-full object-cover"
+                            className={`size-full object-cover ${isUnavailable ? 'grayscale-[40%]' : ''}`}
                             loading="lazy"
                           />
                         ) : (
@@ -286,11 +313,19 @@ export function PropertyPickerModal({
                           >
                             {propType}
                           </Badge>
-                          {isSelected && (
-                            <span className="size-6 rounded-full bg-primary text-white flex items-center justify-center shadow-xs shrink-0">
-                              <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
-                            </span>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <Badge
+                              variant="outline"
+                              className={`text-xs font-semibold normal-case tracking-normal ${statusBadgeClass}`}
+                            >
+                              {statusLabel}
+                            </Badge>
+                            {isSelected && !isUnavailable && (
+                              <span className="size-6 rounded-full bg-primary text-white flex items-center justify-center shadow-xs shrink-0">
+                                <Check className="size-3.5 stroke-[2.5]" aria-hidden="true" />
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -329,8 +364,12 @@ export function PropertyPickerModal({
                           </span>
                         )}
                       </div>
-                      <span className="font-semibold text-primary shrink-0">
-                        {isSelected ? 'Selected' : 'Select'}
+                      <span
+                        className={`font-semibold shrink-0 ${
+                          isUnavailable ? 'text-on-surface-variant' : 'text-primary'
+                        }`}
+                      >
+                        {isUnavailable ? statusLabel : isSelected ? 'Selected' : 'Select'}
                       </span>
                     </div>
                   </Button>

@@ -96,6 +96,61 @@ export class SalesAdminController {
     }
   }
 
+  public static async reviewRefundRequest(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const reviewer = {
+        id: req.user?.id || 'sales-admin',
+        fullName: (req.user as any)?.fullName || req.user?.email || 'Sales Admin',
+        email: req.user?.email,
+      };
+      const updated = await SalesAdminService.reviewRefundRequest(id, reviewer, req.body);
+      if (!updated) {
+        res.status(404).json({
+          success: false,
+          error: 'Reservation transaction not found.',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      res.status(200).json({
+        success: true,
+        data: updated,
+        message: `Refund request marked as ${req.body.decision}.`,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to process refund decision.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
+  public static async createStageTransaction(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
+    try {
+      const actor = {
+        id: req.user?.id || 'sales-admin',
+        fullName: (req.user as any)?.fullName || req.user?.email || 'Sales Admin',
+        email: req.user?.email,
+      };
+      const created = await SalesAdminService.createStageTransaction(actor, req.body);
+      res.status(201).json({
+        success: true,
+        data: created,
+        message: 'Payment stage transaction created.',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err.message || 'Failed to create payment stage transaction.',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
+
   public static async getAnalytics(req: AuthenticatedRequest, res: Response<ApiResponse>): Promise<void> {
     try {
       const period = (req.query?.period as any) || 'monthly';

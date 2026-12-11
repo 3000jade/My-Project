@@ -4,6 +4,8 @@ import { requireAuth } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { validateBody, validateQuery } from '../middleware/validate.middleware';
 import {
+  createStageTransactionSchema,
+  reviewRefundSchema,
   reviewReservationSchema,
   salesAdminAnalyticsQuerySchema,
   salesAdminReportQuerySchema,
@@ -22,10 +24,20 @@ router.get(
   SalesAdminController.listTransactions
 );
 router.get('/transactions/:id', SalesAdminController.getTransactionById);
+router.post(
+  '/transactions/stage',
+  validateBody(createStageTransactionSchema),
+  SalesAdminController.createStageTransaction
+);
 router.patch(
   '/transactions/:id/review',
   validateBody(reviewReservationSchema),
   SalesAdminController.reviewTransaction
+);
+router.post(
+  '/transactions/:id/refund',
+  validateBody(reviewRefundSchema),
+  SalesAdminController.reviewRefundRequest
 );
 router.get(
   '/analytics',

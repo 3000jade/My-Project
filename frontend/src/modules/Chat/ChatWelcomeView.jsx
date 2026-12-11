@@ -1,9 +1,9 @@
 import {
   Bot,
   Home,
-  Sparkles,
-  Building2,
-  BookOpen,
+  Calendar,
+  Landmark,
+  FileCheck2,
   MapPin,
   GitCompareArrows,
   ClipboardList,
@@ -15,27 +15,27 @@ import { Button } from '@/components/ui/button';
 
 const GENERAL_PROMPTS = [
   {
-    label: 'Homes under ₱20M',
-    prompt: 'Help me find available homes under ₱20M',
+    label: 'Available homes & lots',
+    prompt: 'What properties and house-and-lot units are available right now?',
     Icon: Home,
     type: 'prompt',
   },
   {
-    label: 'Featured homes',
-    prompt: 'Show me your featured homes',
-    Icon: Sparkles,
+    label: 'Financing & payment terms',
+    prompt: 'What financing options are available (Pag-IBIG, bank loan, or in-house)?',
+    Icon: Landmark,
     type: 'prompt',
   },
   {
-    label: 'Condos in Makati or BGC',
-    prompt: 'Show me condos for sale in Makati or BGC',
-    Icon: Building2,
+    label: 'Requirements to reserve',
+    prompt: 'What are the requirements and steps to reserve a property?',
+    Icon: FileCheck2,
     type: 'prompt',
   },
   {
-    label: 'How buying works',
-    prompt: 'What are the basic steps to buy a property in the Philippines?',
-    Icon: BookOpen,
+    label: 'Schedule a site viewing',
+    prompt: 'How do I schedule a property viewing or site tripping?',
+    Icon: Calendar,
     type: 'prompt',
   },
 ];

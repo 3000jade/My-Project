@@ -10,6 +10,7 @@ import {
   FileCheck2,
   Mail,
   Phone,
+  Receipt,
   RotateCcw,
   ShieldCheck,
   User,
@@ -33,6 +34,7 @@ import TransactionStatusTracker, {
   resolveReservationStage,
 } from '@/components/inquiries/TransactionStatusTracker';
 import MarkSoldModal from '@/components/properties/MarkSoldModal';
+import ReservationInvoiceModal from './ReservationInvoiceModal';
 import { inquiryService } from '@/services/inquiryService';
 import propertyService from '@/services/propertyService';
 
@@ -46,8 +48,20 @@ export function getReservationStageMeta(inquiry = null, reservationKyc = null) {
   if (!inquiry && !reservationKyc) return null;
   const kyc = reservationKyc || inquiry?.reservationKyc || null;
   const statusUpper = String(inquiry?.status || '').toUpperCase();
+  const msgs = Array.isArray(inquiry?.messages) ? inquiry.messages : [];
+  const hasChatReservation = msgs.some((m) =>
+    (Array.isArray(m?.attachments) ? m.attachments : []).some(
+      (a) =>
+        a?.type === 'reservation_invoice' ||
+        ((a?.type === 'inquiry_form' ||
+          a?.type === 'inquiry_form_submission' ||
+          a?.type === 'inquiry_form_approval') &&
+          a?.formType === 'reservation')
+    )
+  );
   const hasReservation =
     statusUpper === 'RESERVED' ||
+    hasChatReservation ||
     Boolean(kyc?.reviewStatus || kyc?.review_status || kyc?.legalFirstName || kyc?.legal_first_name);
 
   if (!hasReservation) return null;
@@ -114,6 +128,7 @@ export default function ReservationTransactionSheet({
   const [reviewing, setReviewing] = useState(false);
   const [reserving, setReserving] = useState(false);
   const [markSoldOpen, setMarkSoldOpen] = useState(false);
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false);
 
   const kyc = inquiry?.reservationKyc || null;
   const reviewStatus = kyc?.reviewStatus || kyc?.review_status || '';
@@ -189,8 +204,8 @@ export default function ReservationTransactionSheet({
     try {
       await propertyService.reserveProperty(propertyId);
       toast({
-        title: 'Property Reserved',
-        description: `"${propertyTitle}" is now marked Reserved.`,
+        title: 'Property Reserved & Pulled Off Market',
+        description: `"${propertyTitle}" is now marked Reserved and removed from public listings.`,
       });
       onUpdated?.();
     } catch (err) {
@@ -399,23 +414,53 @@ export default function ReservationTransactionSheet({
           )}
 
           {/* Stage 4: Finalization & Quick Navigation */}
+          {isBroker && propertyId && (
+            <Alert className={reviewStatus === 'approved' ? 'border-emerald-200 bg-emerald-50/70' : 'border-outline bg-background'}>
+              <AlertDescription className="text-xs leading-relaxed">
+                {reviewStatus === 'approved'
+                  ? 'Payment receipt confirmed by Sales Admin. You can now reserve this property and pull it off the public market.'
+                  : 'Waiting for Sales Admin to confirm the payment receipt before you can reserve and pull this property off the market.'}
+              </AlertDescription>
+            </Alert>
+          )}
+
           <div className="mt-auto pt-4 border-t border-outline flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
+              {kyc && (
+                <Button
+                  type="button"
+                  variant={role === 'client' && reviewStatus !== 'approved' ? 'default' : 'outline'}
+                  onClick={() => setInvoiceModalOpen(true)}
+                  className="min-h-11 text-xs font-semibold gap-1.5"
+                >
+                  <Receipt className="size-3.5" aria-hidden="true" />
+                  <span>
+                    {role === 'client' && reviewStatus !== 'approved'
+                      ? 'Invoice & Upload Receipt'
+                      : 'View Invoice'}
+                  </span>
+                </Button>
+              )}
               {isStaff && propertyId && (
                 <>
                   <Button
                     type="button"
-                    variant="outline"
-                    disabled={reserving}
+                    variant={isBroker && reviewStatus === 'approved' ? 'default' : 'outline'}
+                    disabled={reserving || (isBroker && reviewStatus !== 'approved')}
+                    title={
+                      isBroker && reviewStatus !== 'approved'
+                        ? 'Waiting for Sales Admin to confirm the payment receipt.'
+                        : undefined
+                    }
                     onClick={handleReserveProperty}
                     className="min-h-11 text-xs font-semibold"
                   >
                     {reserving ? (
                       <Spinner className="size-3.5 mr-1.5" />
                     ) : (
-                      <Clock className="size-3.5 mr-1.5 text-primary" aria-hidden="true" />
+                      <Clock className="size-3.5 mr-1.5" aria-hidden="true" />
                     )}
-                    <span>Reserve Listing</span>
+                    <span>Reserve &amp; Pull Off Market</span>
                   </Button>
                   <Button
                     type="button"
@@ -431,7 +476,11 @@ export default function ReservationTransactionSheet({
             </div>
 
             {inquiry?.id && (
-              <Button asChild variant={isBroker && kyc ? 'outline' : 'default'} className="min-h-11 text-xs font-semibold">
+              <Button
+                asChild
+                variant={isBroker && (kyc || reviewStatus === 'approved') ? 'outline' : 'default'}
+                className="min-h-11 text-xs font-semibold"
+              >
                 <Link to={inquiryPath}>
                   <span>Open Inquiry</span>
                   <ArrowRight data-icon="inline-end" />
@@ -441,6 +490,32 @@ export default function ReservationTransactionSheet({
           </div>
         </SheetContent>
       </Sheet>
+
+      <ReservationInvoiceModal
+        open={invoiceModalOpen}
+        onOpenChange={setInvoiceModalOpen}
+        inquiry={inquiry}
+        kyc={kyc}
+        viewerRole={role}
+        onReceiptSubmitted={async (receiptData) => {
+          if (inquiry?.id && inquiryService.addMessage && receiptData?.paymentReferenceNo) {
+            const reqId = `rcpt-${receiptData.invoiceNumber || inquiry.id}-${Date.now()}`;
+            await inquiryService.addMessage(
+              inquiry.id,
+              `Uploaded payment receipt (${receiptData.paymentReferenceNo}).`,
+              reqId,
+              [
+                {
+                  type: 'reservation_invoice_receipt',
+                  id: reqId,
+                  ...receiptData,
+                },
+              ]
+            );
+          }
+          onUpdated?.();
+        }}
+      />
 
       <MarkSoldModal
         isOpen={markSoldOpen}

@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const queryNotificationSchema = z.object({
   status: z.enum(['ALL', 'UNREAD', 'READ']).optional().default('ALL'),
   type: z.enum(['inquiry', 'verification', 'appointment', 'sale', 'property']).optional(),
-  role: z.enum(['broker', 'agent', 'admin', 'client']).optional(),
+  role: z.enum(['broker', 'agent', 'admin', 'client', 'sales_admin']).optional(),
   user_id: z.string().optional(),
   limit: z.coerce.number().int().positive().optional(),
 });
@@ -18,7 +18,7 @@ export const createNotificationSchema = z.object({
   type: z.enum(['inquiry', 'verification', 'appointment', 'sale', 'property']).default('inquiry'),
   related_record: z.string().optional(),
   user_id: z.string().optional(),
-  role: z.enum(['broker', 'agent', 'admin', 'client']).optional().default('broker'),
+  role: z.enum(['broker', 'agent', 'admin', 'client', 'sales_admin']).optional().default('broker'),
 });
 
 export const updateNotificationPreferencesSchema = z.object({

@@ -42,6 +42,14 @@ export function formatRecentMessagePreview(msg) {
       'Inquiry Form';
     return `Form sent: ${label}`;
   }
+  const invReceipt = atts.find((a) => a?.type === 'reservation_invoice_receipt');
+  if (invReceipt) {
+    return `Receipt uploaded (${invReceipt.paymentReferenceNo || invReceipt.invoiceNumber || 'Invoice'})`;
+  }
+  const invCard = atts.find((a) => a?.type === 'reservation_invoice');
+  if (invCard) {
+    return `Invoice issued: ${invCard.invoiceNumber || 'Reservation Fee'}`;
+  }
   const propCard = atts.find((a) => a?.type === 'property_card');
   if (propCard) {
     return `Shared property: ${propCard.title || 'Listing'}`;
@@ -84,6 +92,8 @@ function normalizeInquiry(raw = {}) {
     property_id: raw.property_id || raw.propertyId ? String(raw.property_id || raw.propertyId) : null,
     property_title: raw.property_title || raw.propertyTitle || '',
     property_price: raw.property_price || raw.propertyPrice || '',
+    property_location: raw.property_location || raw.propertyLocation || '',
+    property_image: raw.property_image || raw.propertyImage || '',
     agent_id: raw.agent_id || raw.agentId || null,
     agent_name: raw.agent_name || raw.agentName || null,
     agent_email: raw.agent_email || raw.agentEmail || '',
@@ -452,10 +462,26 @@ export const inquiryService = {
    */
   async addMessage(id, content, requestId, attachments = []) {
     try {
+      const resolvedContent =
+        typeof content === 'string'
+          ? content
+          : typeof content?.message === 'string'
+            ? content.message
+            : String(content || '');
+      let resolvedRequestId = requestId;
+      let resolvedAttachments = attachments;
+      if (Array.isArray(requestId) && (!Array.isArray(attachments) || attachments.length === 0)) {
+        resolvedAttachments = requestId;
+        resolvedRequestId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      }
       const payload = {
-        content,
-        requestId,
-        ...(Array.isArray(attachments) && attachments.length > 0 ? { attachments } : {}),
+        content: resolvedContent,
+        ...(typeof resolvedRequestId === 'string' && resolvedRequestId.trim()
+          ? { requestId: resolvedRequestId.trim() }
+          : {}),
+        ...(Array.isArray(resolvedAttachments) && resolvedAttachments.length > 0
+          ? { attachments: resolvedAttachments }
+          : {}),
       };
       const response = await apiClient.post(`/inquiries/${id}/messages`, payload);
       return response?.data || response;

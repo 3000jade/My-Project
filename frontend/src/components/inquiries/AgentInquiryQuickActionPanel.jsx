@@ -32,6 +32,7 @@ import {
   saveInquirySuggestions,
 } from './inquiryAutoFillHelper';
 import AgentInquiryFormModal from './AgentInquiryFormModal';
+import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
 import QuickActionListingTab from './QuickActionListingTab';
 import QuickActionScheduleTab from './QuickActionScheduleTab';
 
@@ -53,6 +54,7 @@ export default function AgentInquiryQuickActionPanel({
 }) {
   const [activeAction, setActiveAction] = useState('details');
   const [activeFormModal, setActiveFormModal] = useState(null);
+  const [reviewInventoryForm, setReviewInventoryForm] = useState(null);
   const [suggestPickerOpen, setSuggestPickerOpen] = useState(false);
   const [catalog, setCatalog] = useState([]);
   const [selectedCount, setSelectedCount] = useState(
@@ -133,6 +135,71 @@ export default function AgentInquiryQuickActionPanel({
       hasSelectedProperty: hasExplicit,
     };
   }, [catalog, inquiry]);
+
+  const formsInventory = useMemo(() => {
+    const msgs = Array.isArray(inquiry?.messages) ? inquiry.messages : [];
+    const byId = new Map();
+    for (const m of msgs) {
+      const atts = Array.isArray(m?.attachments) ? m.attachments : [];
+      for (const a of atts) {
+        if (a?.type === 'inquiry_form') {
+          const fid = String(a.formId || a.id || `${a.formType || 'general'}-${m.created_at}`);
+          byId.set(fid, {
+            formId: fid,
+            formType: a.formType || 'general',
+            formTitle: a.formTitle || 'Inquiry Form',
+            formStatus: a.formStatus || 'sent',
+            formData: a.formData || {},
+            reviewNote: '',
+            createdAt: m.created_at || m.timestamp || '',
+          });
+        } else if (a?.type === 'inquiry_form_submission' && (a.formId || a.id)) {
+          const fid = String(a.formId || a.id);
+          const prev = byId.get(fid) || {
+            formId: fid,
+            formType: a.formType || 'general',
+            formTitle: a.formTitle || 'Inquiry Form',
+            createdAt: m.created_at || '',
+          };
+          byId.set(fid, {
+            ...prev,
+            formStatus: prev.formStatus === 'approved' ? 'approved' : a.formStatus || 'pending_review',
+            formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+            reviewNote: '',
+          });
+        } else if (a?.type === 'inquiry_form_approval' && (a.formId || a.id)) {
+          const fid = String(a.formId || a.id);
+          const prev = byId.get(fid) || {
+            formId: fid,
+            formType: a.formType || 'general',
+            formTitle: a.formTitle || 'Inquiry Form',
+            createdAt: m.created_at || '',
+          };
+          byId.set(fid, {
+            ...prev,
+            formStatus: 'approved',
+            formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+            reviewNote: '',
+          });
+        } else if (a?.type === 'inquiry_form_rejection' && (a.formId || a.id)) {
+          const fid = String(a.formId || a.id);
+          const prev = byId.get(fid) || {
+            formId: fid,
+            formType: a.formType || 'general',
+            formTitle: a.formTitle || 'Inquiry Form',
+            createdAt: m.created_at || '',
+          };
+          byId.set(fid, {
+            ...prev,
+            formStatus: 'rejected',
+            formData: { ...(prev.formData || {}), ...(a.formData || {}) },
+            reviewNote: a.reviewNote || a.decisionNote || '',
+          });
+        }
+      }
+    }
+    return Array.from(byId.values()).reverse();
+  }, [inquiry?.messages]);
 
   if (!inquiry) return null;
 
@@ -344,45 +411,122 @@ export default function AgentInquiryQuickActionPanel({
           )}
 
           {activeAction === 'form' && (
-            <div className="flex flex-col gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveFormModal('general')}
-                className="w-full min-h-11 justify-between px-3 text-left font-medium"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <FileText className="size-4 text-primary shrink-0" />
-                  <span className="truncate">General Client Detail</span>
-                </span>
-                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
-              </Button>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setActiveFormModal('general')}
+                  className="w-full min-h-11 justify-between px-3 text-left font-medium"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <FileText className="size-4 text-slate-600 shrink-0" />
+                    <span className="truncate">General Client Detail</span>
+                  </span>
+                  <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+                </Button>
 
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveFormModal('schedule')}
-                className="w-full min-h-11 justify-between px-3 text-left font-medium"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <CalendarPlus className="size-4 text-primary shrink-0" />
-                  <span className="truncate">Schedule Inquiry</span>
-                </span>
-                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
-              </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setActiveFormModal('schedule')}
+                  className="w-full min-h-11 justify-between px-3 text-left font-medium"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <CalendarPlus className="size-4 text-blue-600 shrink-0" />
+                    <span className="truncate">Schedule Inquiry</span>
+                  </span>
+                  <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+                </Button>
 
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setActiveFormModal('reservation')}
-                className="w-full min-h-11 justify-between px-3 text-left font-medium"
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setActiveFormModal('reservation')}
+                  className="w-full min-h-11 justify-between px-3 text-left font-medium"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <BookmarkCheck className="size-4 text-primary shrink-0" />
+                    <span className="truncate">Reservation Inquiry</span>
+                  </span>
+                  <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
+                </Button>
+              </div>
+
+              {/* Scrollable Forms Inventory (Sent & Reviewed Forms) */}
+              <div
+                className="pt-3 border-t border-outline flex flex-col gap-2"
+                data-testid="forms-inventory-section"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <BookmarkCheck className="size-4 text-primary shrink-0" />
-                  <span className="truncate">Reservation Inquiry</span>
-                </span>
-                <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
-              </Button>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                    My Forms
+                  </span>
+                  <Badge variant="outline" className="text-xs tabular-nums">
+                    {formsInventory.length}
+                  </Badge>
+                </div>
+
+                {formsInventory.length === 0 ? (
+                  <p className="text-xs text-on-surface-variant rounded-lg border border-outline bg-background p-3">
+                    No forms sent or reviewed in this conversation yet.
+                  </p>
+                ) : (
+                  <div
+                    data-lenis-prevent="true"
+                    className="max-h-72 overflow-y-auto overscroll-contain custom-scrollbar flex flex-col gap-2 pr-1"
+                  >
+                    {formsInventory.map((item) => {
+                      const typeMeta =
+                        item.formType === 'schedule'
+                          ? { label: 'Viewing', border: 'border-l-blue-600', pill: 'bg-blue-50 text-blue-700 border-blue-200' }
+                          : item.formType === 'reservation'
+                          ? { label: 'Reservation', border: 'border-l-primary', pill: 'bg-teal-50 text-primary border-primary/30' }
+                          : { label: 'Profile', border: 'border-l-slate-500', pill: 'bg-slate-100 text-slate-700 border-slate-200' };
+                      const statusMeta =
+                        item.formStatus === 'approved'
+                          ? { label: 'Approved', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' }
+                          : item.formStatus === 'rejected'
+                          ? { label: 'Needs Edit', cls: 'bg-red-50 text-red-700 border-red-200' }
+                          : item.formStatus === 'pending_review' || item.formStatus === 'submitted'
+                          ? { label: 'Pending Review', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
+                          : { label: 'Sent', cls: 'bg-surface-variant text-on-surface-variant border-outline' };
+
+                      return (
+                        <Button
+                          key={item.formId}
+                          type="button"
+                          variant="outline"
+                          onClick={() => setReviewInventoryForm(item)}
+                          className={`h-auto w-full p-2.5 border-l-4 ${typeMeta.border} bg-surface hover:bg-background flex flex-col items-start gap-1.5 text-left whitespace-normal`}
+                        >
+                          <div className="w-full flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-semibold text-on-surface truncate">
+                              {item.formTitle}
+                            </span>
+                            <Badge variant="outline" className={`text-xs py-0 px-1.5 shrink-0 ${statusMeta.cls}`}>
+                              {statusMeta.label}
+                            </Badge>
+                          </div>
+                          <div className="w-full flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+                            <span className="truncate">
+                              {item.formData?.propertyTitle || item.formData?.scheduleDate || typeMeta.label}
+                            </span>
+                            {item.createdAt && (
+                              <span className="shrink-0 tabular-nums">
+                                {new Date(item.createdAt).toLocaleDateString('en-PH', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                })}
+                              </span>
+                            )}
+                          </div>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -446,6 +590,81 @@ export default function AgentInquiryQuickActionPanel({
         sendingReply={sendingReply}
         onPipelineChange={onPipelineChange}
         onInquiryUpdated={onInquiryUpdated}
+      />
+
+      <UnifiedInquiryFormModal
+        open={Boolean(reviewInventoryForm)}
+        onOpenChange={(open) => {
+          if (!open) setReviewInventoryForm(null);
+        }}
+        mode="review"
+        readOnly
+        formCard={
+          reviewInventoryForm
+            ? {
+                ...reviewInventoryForm,
+                effectiveStatus: reviewInventoryForm.formStatus,
+              }
+            : null
+        }
+        inquiry={inquiry}
+        property={activeProperty}
+        properties={catalog}
+        submittingExternal={sendingReply}
+        canApprove={
+          (viewerRole === 'broker' ||
+            viewerRole === 'sales_admin' ||
+            viewerRole === 'admin' ||
+            (viewerRole === 'agent' && reviewInventoryForm?.formType !== 'reservation')) &&
+          (reviewInventoryForm?.formStatus === 'pending_review' ||
+            reviewInventoryForm?.formStatus === 'submitted')
+        }
+        onApproveForm={async ({ formId, formType, formData }) => {
+          if (!onSendReply) return;
+          const atts = [
+            {
+              type: 'inquiry_form_approval',
+              id: `app-${formId}`,
+              formId,
+              formType,
+              formStatus: 'approved',
+              formData: { ...(formData || {}) },
+            },
+          ];
+          if (formType === 'reservation' && formData?.invoice) {
+            atts.push({
+              type: 'reservation_invoice',
+              id: `inv-${formData.invoice.invoiceNumber || formId}`,
+              ...formData.invoice,
+            });
+          }
+          await onSendReply(
+            formType === 'reservation' && formData?.invoice
+              ? `Issued reservation invoice ${formData.invoice.invoiceNumber}.`
+              : 'Approved client inquiry form and saved to Clients.',
+            atts
+          );
+          setReviewInventoryForm(null);
+        }}
+        onRejectForm={async ({ formId, formType, formData, note }) => {
+          if (!onSendReply) return;
+          await onSendReply(
+            `Requested edits on ${formType === 'reservation' ? 'Reservation' : formType === 'schedule' ? 'Viewing Schedule' : 'Client Detail'} form: ${note}`,
+            [
+              {
+                type: 'inquiry_form_rejection',
+                id: `rej-${formId}-${Date.now()}`,
+                formId,
+                formType,
+                formStatus: 'rejected',
+                reviewNote: note,
+                rejectedAt: new Date().toISOString(),
+                formData: { ...(formData || {}) },
+              },
+            ]
+          );
+          setReviewInventoryForm(null);
+        }}
       />
     </div>
   );

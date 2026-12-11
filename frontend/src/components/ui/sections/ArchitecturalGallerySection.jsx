@@ -204,31 +204,53 @@ export default function ArchitecturalGallerySection() {
             ))}
           </div>
         ) : displayItems.length === 0 ? (
-          <Empty
+          <div
             data-testid="featured-properties-empty-state"
-            className="bg-background border border-dashed border-outline-variant rounded-xl py-14 px-6"
+            className="flex flex-col gap-6"
           >
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Building2 className="text-primary" />
-              </EmptyMedia>
-              <EmptyTitle>No Featured Properties Selected</EmptyTitle>
-              <EmptyDescription>
-                Featured listings selected for the homepage showcase will appear here.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Link
-                to="/properties"
-                className={cn(
-                  buttonVariants({ variant: 'default' }),
-                  'min-h-11 px-5 rounded-lg normal-case tracking-normal text-sm font-semibold'
-                )}
-              >
-                Browse All Properties
-              </Link>
-            </EmptyContent>
-          </Empty>
+            {/* Property Placeholder Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" aria-hidden="true">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-dashed border-outline-variant bg-background overflow-hidden flex flex-col"
+                >
+                  <div className="aspect-[4/3] bg-surface-variant/70 flex flex-col items-center justify-center gap-2 text-on-surface-variant/60">
+                    <Building2 className="size-8 stroke-[1.5]" />
+                    <span className="text-xs font-medium">Featured Listing Slot</span>
+                  </div>
+                  <div className="p-4 flex flex-col gap-2.5">
+                    <div className="h-4 w-28 rounded-sm bg-surface-variant" />
+                    <div className="h-4 w-3/4 rounded-sm bg-surface-variant/80" />
+                    <div className="h-3 w-1/2 rounded-sm bg-surface-variant/60" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <Empty className="bg-background border border-outline rounded-xl py-8 px-6">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Building2 className="text-primary" />
+                </EmptyMedia>
+                <EmptyTitle>No Featured Properties Selected</EmptyTitle>
+                <EmptyDescription>
+                  Featured listings selected for the homepage showcase will appear here.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Link
+                  to="/properties"
+                  className={cn(
+                    buttonVariants({ variant: 'default' }),
+                    'min-h-11 px-5 rounded-lg normal-case tracking-normal text-sm font-semibold'
+                  )}
+                >
+                  Browse All Properties
+                </Link>
+              </EmptyContent>
+            </Empty>
+          </div>
         ) : (
           <>
             {/* 3x1 CAROUSEL STAGE (FLANKED BY LEFT & RIGHT BUTTONS ON WIDE DESKTOP) */}

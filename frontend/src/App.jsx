@@ -223,7 +223,7 @@ const ROUTE_TITLES = [
   ['/admin/data-management', 'Data Management'],
   ['/admin/audit', 'Audit Trail'],
   ['/sales-admin/dashboard', 'Overall Monitoring'],
-  ['/sales-admin/transactions', 'Sales Transactions'],
+  ['/sales-admin/transactions', 'Transactions'],
   ['/sales-admin/notifications', 'Notifications'],
   ['/sales-admin/communication', 'Communication'],
   ['/sales-admin/reports', 'Reports'],

@@ -24,10 +24,12 @@ import {
   MessageSquareText,
   ClipboardList,
   BookmarkCheck,
+  Receipt,
 } from 'lucide-react';
 import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
 import AgentConnectionBanner from './AgentConnectionBanner';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
+import ReservationInvoiceModal from '../reservations/ReservationInvoiceModal';
 import TypingIndicatorBubble from './TypingIndicatorBubble';
 import { appointmentService } from '../../services/appointmentService';
 import {
@@ -183,7 +185,7 @@ const STAFF_QUICK_RESPONSES = {
     ],
   },
   reservation: {
-    label: 'Reservation & KYC',
+    label: 'Reservation Form',
     prompts: [
       {
         shortLabel: 'Identity & Civil Status',
@@ -264,6 +266,7 @@ export default function InquiryConversationPanel({
   const [quickResponseCategory, setQuickResponseCategory] = useState('general');
   const [agentProfileOpen, setAgentProfileOpen] = useState(false);
   const [activeClientForm, setActiveClientForm] = useState(null);
+  const [activeInvoice, setActiveInvoice] = useState(null);
   const [pendingTakeoverAction, setPendingTakeoverAction] = useState(null);
   const fileInputRef = useRef(null);
   const lastTypingEmitRef = useRef(0);
@@ -283,6 +286,7 @@ export default function InquiryConversationPanel({
     return true;
   });
   const submittedFormById = {};
+  const receiptByInvoiceNumber = {};
   messages.forEach((m) => {
     const atts = Array.isArray(m?.attachments) ? m.attachments : [];
     atts.forEach((a) => {
@@ -295,13 +299,24 @@ export default function InquiryConversationPanel({
               ? 'approved'
               : a.formStatus || 'pending_review',
           formData: a.formData || existing?.formData || null,
+          reviewNote: '',
         };
       } else if (a?.type === 'inquiry_form_approval' && (a.formId || a.id)) {
         const key = String(a.formId || a.id);
         submittedFormById[key] = {
           formStatus: 'approved',
           formData: a.formData || submittedFormById[key]?.formData || null,
+          reviewNote: '',
         };
+      } else if (a?.type === 'inquiry_form_rejection' && (a.formId || a.id)) {
+        const key = String(a.formId || a.id);
+        submittedFormById[key] = {
+          formStatus: 'rejected',
+          formData: a.formData || submittedFormById[key]?.formData || null,
+          reviewNote: a.reviewNote || a.decisionNote || '',
+        };
+      } else if (a?.type === 'reservation_invoice_receipt' && a.invoiceNumber) {
+        receiptByInvoiceNumber[String(a.invoiceNumber)] = a;
       }
     });
   });
@@ -341,7 +356,7 @@ export default function InquiryConversationPanel({
         console.error('[InquiryConversationPanel] Failed to sync approved schedule to appointments:', err);
       }
     }
-    await onSendReply('Approved client inquiry form and saved to Clients.', [
+    const approvalAttachments = [
       {
         type: 'inquiry_form_approval',
         id: `app-${formId}`,
@@ -352,7 +367,41 @@ export default function InquiryConversationPanel({
           ...(formData || {}),
         },
       },
-    ]);
+    ];
+    if (formType === 'reservation' && formData?.invoice) {
+      approvalAttachments.push({
+        type: 'reservation_invoice',
+        id: `inv-${formData.invoice.invoiceNumber || formId}`,
+        ...formData.invoice,
+      });
+    }
+    await onSendReply(
+      formType === 'reservation' && formData?.invoice
+        ? `Issued reservation invoice ${formData.invoice.invoiceNumber}.`
+        : 'Approved client inquiry form and saved to Clients.',
+      approvalAttachments
+    );
+  };
+
+  const handleBrokerRejectForm = async ({ formId, formType, formData, note }) => {
+    if (!onSendReply || !canRoleApproveForm(viewerRole, formType || 'general')) return;
+    await onSendReply(
+      `Requested edits on ${formType === 'reservation' ? 'Reservation' : formType === 'schedule' ? 'Viewing Schedule' : 'Client Detail'} form: ${note}`,
+      [
+        {
+          type: 'inquiry_form_rejection',
+          id: `rej-${formId}-${Date.now()}`,
+          formId,
+          formType,
+          formStatus: 'rejected',
+          reviewNote: note,
+          rejectedAt: new Date().toISOString(),
+          formData: {
+            ...(formData || {}),
+          },
+        },
+      ]
+    );
   };
 
   const handleClientFormSubmit = async ({
@@ -997,22 +1046,37 @@ export default function InquiryConversationPanel({
                         const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
                         const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
                         const inquiryForms = msgAttachments.filter((a) => a?.type === 'inquiry_form');
+                        const invoiceCards = msgAttachments.filter(
+                          (a) => a?.type === 'reservation_invoice'
+                        );
                         const hasFormStatusEvent = msgAttachments.some(
                           (a) =>
                             a?.type === 'inquiry_form_submission' ||
-                            a?.type === 'inquiry_form_approval'
+                            a?.type === 'inquiry_form_approval' ||
+                            a?.type === 'inquiry_form_rejection' ||
+                            a?.type === 'reservation_invoice_receipt' ||
+                            a?.type === 'reservation_decision' ||
+                            a?.type === 'reservation_refund_request' ||
+                            a?.type === 'reservation_refund_decision'
                         );
                         const fileAttachments = msgAttachments.filter(
                           (a) =>
                             a?.type !== 'property_card' &&
                             a?.type !== 'inquiry_form' &&
                             a?.type !== 'inquiry_form_submission' &&
-                            a?.type !== 'inquiry_form_approval'
+                            a?.type !== 'inquiry_form_approval' &&
+                            a?.type !== 'inquiry_form_rejection' &&
+                            a?.type !== 'reservation_invoice' &&
+                            a?.type !== 'reservation_invoice_receipt' &&
+                            a?.type !== 'reservation_decision' &&
+                            a?.type !== 'reservation_refund_request' &&
+                            a?.type !== 'reservation_refund_decision'
                         );
 
                         if (
                           hasFormStatusEvent &&
                           inquiryForms.length === 0 &&
+                          invoiceCards.length === 0 &&
                           propertyCards.length === 0 &&
                           fileAttachments.length === 0
                         ) {
@@ -1056,7 +1120,7 @@ export default function InquiryConversationPanel({
                                   </span>
                                 </MessageHeader>
 
-                                {displayContent && inquiryForms.length === 0 && (
+                                {displayContent && inquiryForms.length === 0 && invoiceCards.length === 0 && (
                                   <Bubble
                                     variant={isOwnMessage ? 'default' : 'muted'}
                                     align={isOwnMessage ? 'end' : 'start'}
@@ -1071,6 +1135,120 @@ export default function InquiryConversationPanel({
                                       {displayContent}
                                     </BubbleContent>
                                   </Bubble>
+                                )}
+
+                                {invoiceCards.length > 0 && (
+                                  <div
+                                    className={`flex flex-col gap-2 max-w-sm ${
+                                      isOwnMessage ? 'ml-auto' : 'mr-auto'
+                                    }`}
+                                  >
+                                    {invoiceCards.map((invAtt, invIdx) => {
+                                      const invNum = String(invAtt.invoiceNumber || `INV-${invIdx}`);
+                                      const uploadedReceipt = receiptByInvoiceNumber[invNum] || null;
+                                      const kyc = inquiry?.reservationKyc || {};
+                                      const isInvVerified = kyc?.reviewStatus === 'approved';
+                                      const hasReceipt = Boolean(
+                                        uploadedReceipt?.proofOfPaymentUrl || kyc?.proofOfPaymentUrl
+                                      );
+                                      const mergedInvoice = {
+                                        ...invAtt,
+                                        paymentReferenceNo:
+                                          uploadedReceipt?.paymentReferenceNo ||
+                                          kyc?.paymentReferenceNo ||
+                                          invAtt.paymentReferenceNo ||
+                                          '',
+                                        proofOfPaymentUrl:
+                                          uploadedReceipt?.proofOfPaymentUrl ||
+                                          kyc?.proofOfPaymentUrl ||
+                                          '',
+                                        proofOfPaymentName:
+                                          uploadedReceipt?.proofOfPaymentName ||
+                                          kyc?.proofOfPaymentName ||
+                                          '',
+                                      };
+
+                                      return (
+                                        <div
+                                          key={invAtt.id || invNum}
+                                          className="rounded-xl border border-primary/30 bg-surface p-3.5 shadow-xs flex flex-col gap-2.5 text-left"
+                                        >
+                                          <div className="flex items-start justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                              <div className="size-8 rounded-lg bg-teal-100 text-primary flex items-center justify-center shrink-0">
+                                                <Receipt className="size-4" aria-hidden="true" />
+                                              </div>
+                                              <div className="min-w-0">
+                                                <p className="text-sm font-semibold text-on-surface truncate">
+                                                  Reservation Invoice
+                                                </p>
+                                                <p className="text-xs text-on-surface-variant tabular-nums">
+                                                  {invNum}
+                                                </p>
+                                              </div>
+                                            </div>
+                                            <Badge
+                                              variant="outline"
+                                              className={
+                                                isInvVerified
+                                                  ? 'text-xs bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0'
+                                                  : hasReceipt
+                                                    ? 'text-xs bg-blue-50 text-blue-700 border-blue-200 shrink-0'
+                                                    : 'text-xs bg-amber-50 text-amber-800 border-amber-200 shrink-0'
+                                              }
+                                            >
+                                              {isInvVerified
+                                                ? 'Verified'
+                                                : hasReceipt
+                                                  ? 'Receipt Uploaded'
+                                                  : 'Awaiting Payment'}
+                                            </Badge>
+                                          </div>
+
+                                          <div className="rounded-lg border border-outline bg-background p-2.5 flex flex-col gap-1.5 text-xs">
+                                            {invAtt.propertyTitle && (
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="text-on-surface-variant shrink-0">Property</span>
+                                                <span className="font-semibold text-on-surface truncate text-right">
+                                                  {invAtt.propertyTitle}
+                                                </span>
+                                              </div>
+                                            )}
+                                            <div className="flex items-center justify-between gap-2">
+                                              <span className="text-on-surface-variant shrink-0">Amount Due</span>
+                                              <span className="font-bold text-primary tabular-nums text-right">
+                                                {Number(invAtt.amount || 0) > 0
+                                                  ? `₱${Number(invAtt.amount).toLocaleString('en-PH')}`
+                                                  : '—'}
+                                              </span>
+                                            </div>
+                                          </div>
+
+                                          <Button
+                                            asChild
+                                            variant={viewerRole === 'client' && !hasReceipt && !isInvVerified ? 'default' : 'outline'}
+                                            className="w-full min-h-11 text-sm"
+                                          >
+                                            <Link
+                                              to={`/${
+                                                viewerRole === 'client'
+                                                  ? 'client'
+                                                  : viewerRole === 'agent'
+                                                    ? 'agent'
+                                                    : 'broker'
+                                              }/transactions?inquiryId=${encodeURIComponent(inquiry.id)}&openInvoice=1`}
+                                            >
+                                              {viewerRole === 'client'
+                                                ? isInvVerified || hasReceipt
+                                                  ? 'Open in Transactions'
+                                                  : 'Go to Transactions & Upload Receipt'
+                                                : 'Open in Transactions'}
+                                            </Link>
+                                          </Button>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
                                 )}
 
                                 {inquiryForms.length > 0 && (
@@ -1094,6 +1272,29 @@ export default function InquiryConversationPanel({
                                           : formAtt.formType === 'reservation'
                                             ? BookmarkCheck
                                             : ClipboardList;
+                                      const formVisual =
+                                        formAtt.formType === 'schedule'
+                                          ? {
+                                              borderClass: 'border-l-4 border-l-blue-600',
+                                              iconBg: 'bg-blue-100 text-blue-700',
+                                              pillLabel: 'Viewing Schedule',
+                                              pillClass: 'bg-blue-50 text-blue-700 border-blue-200',
+                                            }
+                                          : formAtt.formType === 'reservation'
+                                            ? {
+                                                borderClass: 'border-l-4 border-l-primary',
+                                                iconBg: 'bg-teal-100 text-primary',
+                                                pillLabel: 'Reservation & KYC',
+                                                pillClass: 'bg-teal-50 text-primary border-primary/30',
+                                              }
+                                            : {
+                                                borderClass: 'border-l-4 border-l-slate-500',
+                                                iconBg: 'bg-slate-100 text-slate-700',
+                                                pillLabel: 'Client Profile',
+                                                pillClass: 'bg-slate-100 text-slate-700 border-slate-200',
+                                              };
+                                      const isRejected = effectiveStatus === 'rejected';
+                                      const rejectionNote = submittedInfo?.reviewNote || '';
 
                                       const isCompleted =
                                         effectiveStatus === 'submitted' ||
@@ -1101,7 +1302,7 @@ export default function InquiryConversationPanel({
                                         effectiveStatus === 'approved';
                                       const cardDetails = {
                                         ...(formAtt.formData || {}),
-                                        ...(isCompleted && submittedInfo?.formData
+                                        ...(submittedInfo?.formData
                                           ? submittedInfo.formData
                                           : {}),
                                       };
@@ -1119,11 +1320,11 @@ export default function InquiryConversationPanel({
                                       return (
                                         <div
                                           key={fId}
-                                          className="rounded-xl border border-outline bg-surface p-3.5 shadow-xs flex flex-col gap-2.5 text-left"
+                                          className={`rounded-xl border border-outline ${formVisual.borderClass} bg-surface p-3.5 shadow-xs flex flex-col gap-2.5 text-left`}
                                         >
                                           <div className="flex items-start justify-between gap-2">
                                             <div className="flex items-center gap-2 min-w-0">
-                                              <div className="size-8 rounded-lg bg-teal-100 text-primary flex items-center justify-center shrink-0">
+                                              <div className={`size-8 rounded-lg ${formVisual.iconBg} flex items-center justify-center shrink-0`}>
                                                 <FormCardIcon className="size-4" />
                                               </div>
                                               <div className="min-w-0">
@@ -1134,7 +1335,7 @@ export default function InquiryConversationPanel({
                                                   {formAtt.formType === 'schedule'
                                                     ? 'Viewing schedule request'
                                                     : formAtt.formType === 'reservation'
-                                                      ? 'Reservation & KYC details'
+                                                      ? cardDetails.propertyTitle || 'Reservation details'
                                                       : 'Client profile & preferences'}
                                                 </p>
                                               </div>
@@ -1143,12 +1344,23 @@ export default function InquiryConversationPanel({
                                               <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200 normal-case tracking-normal shrink-0">
                                                 Approved
                                               </Badge>
+                                            ) : isRejected ? (
+                                              <Badge variant="outline" className="text-xs bg-red-50 text-red-700 border-red-200 normal-case tracking-normal shrink-0">
+                                                Needs Edit
+                                              </Badge>
                                             ) : (effectiveStatus === 'pending_review' || effectiveStatus === 'submitted') ? (
                                               <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200 normal-case tracking-normal shrink-0">
                                                 Pending Review
                                               </Badge>
                                             ) : null}
                                           </div>
+
+                                          {isRejected && rejectionNote && (
+                                            <div className="rounded-lg border border-red-200 bg-red-50/80 px-3 py-2 text-xs text-red-900">
+                                              <span className="font-semibold block">Broker Note:</span>
+                                              <span className="whitespace-pre-wrap">{rejectionNote}</span>
+                                            </div>
+                                          )}
 
                                           {formAtt.formType === 'schedule' && (
                                             <div className="rounded-lg border border-outline bg-background p-2.5 flex flex-col gap-1.5 text-xs">
@@ -1192,7 +1404,9 @@ export default function InquiryConversationPanel({
                                             </div>
                                           )}
 
-                                          {viewerRole === 'client' ? (
+                                          {viewerRole === 'client' ? (() => {
+                                            const isApproved = effectiveStatus === 'approved';
+                                            return (
                                             <Button
                                               type="button"
                                               variant={isCompleted ? 'outline' : 'default'}
@@ -1201,25 +1415,26 @@ export default function InquiryConversationPanel({
                                                 setActiveClientForm({
                                                   ...formAtt,
                                                   formId: fId,
-                                                  readOnly: isCompleted,
-                                                  formData:
-                                                    isCompleted && submittedInfo?.formData
-                                                      ? {
-                                                        ...(formAtt.formData || {}),
-                                                        ...submittedInfo.formData,
-                                                      }
-                                                      : formAtt.formData,
+                                                  formStatus: effectiveStatus,
+                                                  reviewNote: rejectionNote,
+                                                  readOnly: isApproved,
+                                                  formData: cardDetails,
                                                 })
                                               }
                                               className="w-full min-h-11 text-sm"
                                             >
-                                              {isCompleted
-                                                ? 'View Submitted Details'
-                                                : isCurrentlyFilling
-                                                  ? 'Filling Form...'
-                                                  : 'Open & Fill Form'}
+                                              {isApproved
+                                                ? 'View Approved Details'
+                                                : isRejected
+                                                  ? 'Review & Edit Form'
+                                                  : isCompleted
+                                                    ? 'Edit Submitted Details'
+                                                    : isCurrentlyFilling
+                                                      ? 'Filling Form...'
+                                                      : 'Open & Fill Form'}
                                             </Button>
-                                          ) : (() => {
+                                            );
+                                          })() : (() => {
                                             const formKind = formAtt.formType || 'general';
                                             const canApproveCard = canRoleApproveForm(viewerRole, formKind);
                                             return (
@@ -1227,11 +1442,13 @@ export default function InquiryConversationPanel({
                                               <div className="rounded-lg border border-outline bg-background px-3 py-2 text-xs text-on-surface-variant">
                                                 {effectiveStatus === 'approved'
                                                   ? 'Approved and saved to Clients.'
-                                                  : effectiveStatus === 'pending_review' || effectiveStatus === 'submitted'
-                                                    ? formKind === 'reservation'
-                                                      ? 'Client submitted — pending broker and sales admin approval.'
-                                                      : 'Client submitted — pending review and approval.'
-                                                    : 'Waiting for client to fill out the form.'}
+                                                  : isRejected
+                                                    ? 'Sent back to client for edits.'
+                                                    : effectiveStatus === 'pending_review' || effectiveStatus === 'submitted'
+                                                      ? formKind === 'reservation'
+                                                        ? 'Client submitted — pending broker and sales admin approval.'
+                                                        : 'Client submitted — pending review and approval.'
+                                                      : 'Waiting for client to fill out the form.'}
                                               </div>
                                               <Button
                                                 type="button"
@@ -1246,6 +1463,7 @@ export default function InquiryConversationPanel({
                                                     ...formAtt,
                                                     formId: fId,
                                                     effectiveStatus,
+                                                    reviewNote: rejectionNote,
                                                     readOnly: true,
                                                     formData: cardDetails,
                                                   })
@@ -1532,6 +1750,7 @@ export default function InquiryConversationPanel({
             activeClientForm?.effectiveStatus === 'submitted')
         }
         onApproveForm={handleBrokerApproveForm}
+        onRejectForm={handleBrokerRejectForm}
       />
 
       {viewerRole === 'client' && hasAssignedAgent && (
@@ -1624,6 +1843,40 @@ export default function InquiryConversationPanel({
           </DialogContent>
         </Dialog>
       )}
+
+      <ReservationInvoiceModal
+        open={Boolean(activeInvoice)}
+        onOpenChange={(open) => {
+          if (!open) setActiveInvoice(null);
+        }}
+        inquiry={inquiry}
+        invoice={activeInvoice}
+        kyc={inquiry?.reservationKyc || null}
+        viewerRole={viewerRole}
+        onReceiptSubmitted={async (receiptData) => {
+          if (onSendReply) {
+            await onSendReply(
+              `Uploaded payment receipt (${receiptData.paymentReferenceNo}).`,
+              [
+                {
+                  type: 'reservation_invoice_receipt',
+                  id: `rcpt-${receiptData.invoiceNumber}-${Date.now()}`,
+                  ...receiptData,
+                },
+              ]
+            );
+          }
+          onInquiryUpdated?.({
+            ...inquiry,
+            reservationKyc: {
+              ...(inquiry?.reservationKyc || {}),
+              paymentReferenceNo: receiptData.paymentReferenceNo,
+              proofOfPaymentUrl: receiptData.proofOfPaymentUrl,
+              proofOfPaymentName: receiptData.proofOfPaymentName,
+            },
+          });
+        }}
+      />
 
       <AlertDialog
         open={Boolean(pendingTakeoverAction)}

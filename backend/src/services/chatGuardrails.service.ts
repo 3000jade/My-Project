@@ -235,14 +235,14 @@ export function buildFollowUpSuggestions(input: ChatFollowUpInput): string[] {
   return finalizeSuggestions(
     taglish
       ? [
-          'Ipakita ang mga featured properties',
-          'Maghanap ng 2-bedroom condo sa Makati',
-          'Maghanap ng bahay at lupa under 15M',
+          'Ipakita ang mga available na bahay at lupa',
+          'Ano ang mga financing options (Pag-IBIG o bank loan)?',
+          'Ano ang mga requirements para mag-reserve ng property?',
         ]
       : [
-          'Show featured homes for sale',
-          'Find 2-bedroom condos in Makati',
-          'Search houses and lots under 15M',
+          'Show available homes and lots',
+          'What financing options are available (Pag-IBIG or bank)?',
+          'What are the requirements to reserve a property?',
         ]
   );
 }

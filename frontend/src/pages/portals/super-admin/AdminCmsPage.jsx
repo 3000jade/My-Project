@@ -4,6 +4,7 @@ import {
   Users,
   Phone,
   BookOpen,
+  CreditCard,
   RefreshCw,
   CheckCircle2,
   AlertCircle,
@@ -23,12 +24,14 @@ import {
   ContactCmsEditor,
   GuidesCmsEditor,
 } from '@/components/cms/SecondaryPagesCmsEditors';
+import PaymentsCmsEditor from '@/components/cms/PaymentsCmsEditor';
 
 const CMS_TABS = [
   { id: 'home', label: 'Homepage', icon: Home },
   { id: 'about', label: 'About Us', icon: Users },
   { id: 'contact', label: 'Contact', icon: Phone },
   { id: 'guides', label: 'Guides', icon: BookOpen },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
 ];
 
 export default function AdminCmsPage() {
@@ -253,6 +256,14 @@ export default function AdminCmsPage() {
                   contents={contents}
                   onCreateItem={handleCreateItem}
                   onRequestDelete={setDeleteTarget}
+                  savingKey={savingKey}
+                />
+              </TabsContent>
+
+              <TabsContent value="payments" className="mt-0">
+                <PaymentsCmsEditor
+                  contents={contents}
+                  onSavePageSection={handleSavePageSection}
                   savingKey={savingKey}
                 />
               </TabsContent>

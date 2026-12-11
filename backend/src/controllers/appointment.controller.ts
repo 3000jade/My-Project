@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AppointmentService } from '../services/appointment.service';
 import { GmailService } from '../services/gmail.service';
+import { NotificationService } from '../services/notification.service';
 import { resolveWorkspaceScope } from '../utils/workspaceScope';
 import logger from '../utils/logger';
 import type { ApiResponse } from '../types/api';
@@ -161,6 +162,24 @@ export class AppointmentController {
       }
 
       const appointment = await AppointmentService.createAppointment(payload, { actor: user });
+
+      // Notify supervising broker when an agent schedules a new appointment (no broker approval required)
+      if (user && user.role === 'agent') {
+        const scope = resolveWorkspaceScope(user);
+        const brokerId = appointment.brokerage_id || scope.brokerId;
+        if (brokerId) {
+          void NotificationService.createNotification({
+            title: 'New Agent Appointment Scheduled',
+            message: `${appointment.agent_name || user.full_name || 'An agent'} scheduled a ${appointment.appointment_type || 'viewing'} for ${appointment.client_name} at ${appointment.property_title} on ${appointment.appointment_date} (${appointment.appointment_time}).`,
+            type: 'appointment',
+            related_record: appointment.id,
+            user_id: brokerId,
+            role: 'broker',
+          }).catch((err: any) =>
+            logger.warn('[AppointmentController] Broker notification warning:', err?.message)
+          );
+        }
+      }
 
       // Asynchronous notification dispatch via Gmail API
       const frontendBaseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');

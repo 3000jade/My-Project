@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useEffect, useContext, useCallback, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
   Bell,
   Menu,
@@ -91,7 +92,7 @@ const ROUTE_META = [
   ['/admin/data-management', 'Data Management', Database],
   ['/admin/audit', 'Audit Trail', ShieldCheck],
   ['/sales-admin/dashboard', 'Overall Monitoring', LayoutDashboard],
-  ['/sales-admin/transactions', 'Sales Transactions', ClipboardCheck],
+  ['/sales-admin/transactions', 'Transactions', ClipboardCheck],
   ['/sales-admin/notifications', 'Notifications', Bell],
   ['/sales-admin/communication', 'Communication', MessageSquare],
   ['/sales-admin/reports', 'Reports', FileText],
@@ -129,6 +130,9 @@ export default function DashboardHeader({
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifFilter, setNotifFilter] = useState('ALL'); // 'ALL' | 'UNREAD'
   const [notifications, setNotifications] = useState([]);
+  const seenNotifIdsRef = useRef(new Set());
+  const notifsInitializedRef = useRef(false);
+  const handleNotificationClickRef = useRef(null);
   const [inboxItems, setInboxItems] = useState([]);
   const [inboxLoading, setInboxLoading] = useState(false);
   const [inboxUnreadCount, setInboxUnreadCount] = useState(0);
@@ -178,9 +182,45 @@ export default function DashboardHeader({
     const safeFetch = async () => {
       try {
         const data = await notificationService.getNotifications();
-        if (isMounted && Array.isArray(data)) {
-          setNotifications(data);
+        if (!isMounted || !Array.isArray(data)) return;
+
+        if (!notifsInitializedRef.current) {
+          data.forEach((n) => {
+            if (n?.id) seenNotifIdsRef.current.add(String(n.id));
+          });
+          notifsInitializedRef.current = true;
+        } else {
+          const newlyArrived = data.filter(
+            (n) => n?.id && !n.is_read && !seenNotifIdsRef.current.has(String(n.id))
+          );
+          data.forEach((n) => {
+            if (n?.id) seenNotifIdsRef.current.add(String(n.id));
+          });
+          if (newlyArrived.length >= 3) {
+            toast(`${newlyArrived.length} new notifications`, {
+              description:
+                newlyArrived[0]?.title ||
+                newlyArrived[0]?.message ||
+                'Open your notifications to view updates.',
+              action: {
+                label: 'View',
+                onClick: () => setShowNotifications(true),
+              },
+            });
+          } else if (newlyArrived.length > 0) {
+            newlyArrived.forEach((n) => {
+              toast(n.title || 'New notification', {
+                description: n.title ? n.message : undefined,
+                action: {
+                  label: 'Open',
+                  onClick: () => handleNotificationClickRef.current?.(n),
+                },
+              });
+            });
+          }
         }
+
+        setNotifications(data);
       } catch {
         // Handled silently
       }
@@ -253,6 +293,7 @@ export default function DashboardHeader({
     setShowNotifications(false);
     navigate(getNotificationTargetPath(n, role));
   };
+  handleNotificationClickRef.current = handleNotificationClick;
 
   const handleLogout = async () => {
     try {
@@ -352,9 +393,11 @@ export default function DashboardHeader({
         <Popover open={showNotifications} onOpenChange={setShowNotifications}>
           <PopoverTrigger
             render={
-              <button
+              <Button
                 type="button"
-                className="size-10 rounded-lg text-slate-500 hover:text-[#1E293B] hover:bg-slate-100 flex items-center justify-center transition-colors relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                variant="ghost"
+                size="icon"
+                className="size-10 rounded-lg text-slate-700 hover:text-on-surface hover:bg-surface-variant flex items-center justify-center transition-colors relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
               />
             }
@@ -363,7 +406,7 @@ export default function DashboardHeader({
             {unreadCount > 0 && (
               <span
                 data-testid="notification-unread-badge"
-                className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-[#F68E61] text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums"
+                className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-600 text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-surface shadow-xs tabular-nums"
               >
                 {badgeLabel}
               </span>
@@ -373,32 +416,40 @@ export default function DashboardHeader({
           <PopoverContent
             align="end"
             positionMethod="fixed"
-            className="w-88 sm:w-96 p-0 rounded-xl border border-[#E2E8F0] bg-white shadow-xl overflow-hidden font-sans"
+            className="w-88 sm:w-96 p-0 rounded-xl border border-outline bg-surface shadow-xl overflow-hidden font-sans"
           >
             {/* Header: Title + Mark all read + All / Unread Tabs */}
-            <div className="p-3 border-b border-[#E2E8F0] bg-[#F8FAFC] flex flex-col gap-2.5">
+            <div className="p-3.5 border-b border-outline bg-background flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#1E293B]">
+                <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
                   Notifications
                 </span>
                 {unreadCount > 0 && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={markAllRead}
-                    className="inline-flex items-center gap-1 text-xs text-[#0F766E] hover:underline font-semibold cursor-pointer"
+                    className="h-7 px-2 gap-1 text-xs text-primary hover:text-primary-hover font-semibold"
                   >
                     <CheckCheck className="size-3.5" />
                     <span>Mark all read</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
               <Tabs value={notifFilter} onValueChange={setNotifFilter} className="w-full">
-                <TabsList className="w-full grid grid-cols-2 bg-white border border-[#E2E8F0] p-0.5 h-8">
-                  <TabsTrigger value="ALL" className="text-xs font-semibold h-7">
+                <TabsList className="w-full grid grid-cols-2 bg-surface-variant border border-outline p-0.5 h-9">
+                  <TabsTrigger
+                    value="ALL"
+                    className="text-xs font-semibold h-8 text-slate-700 data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-xs"
+                  >
                     All ({notifications.length})
                   </TabsTrigger>
-                  <TabsTrigger value="UNREAD" className="text-xs font-semibold h-7">
+                  <TabsTrigger
+                    value="UNREAD"
+                    className="text-xs font-semibold h-8 text-slate-700 data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-xs"
+                  >
                     Unread ({unreadCount})
                   </TabsTrigger>
                 </TabsList>
@@ -406,7 +457,7 @@ export default function DashboardHeader({
             </div>
 
             {/* Notification List */}
-            <div className="max-h-80 overflow-y-auto overscroll-contain divide-y divide-[#E2E8F0]" data-lenis-prevent="true">
+            <div className="max-h-80 overflow-y-auto overscroll-contain divide-y divide-outline" data-lenis-prevent="true">
               {visibleNotifications.length === 0 ? (
                 <Empty className="p-6">
                   <EmptyHeader>
@@ -437,11 +488,13 @@ export default function DashboardHeader({
                       }
                     }}
                     className={cn(
-                      'group p-3 flex items-start gap-3 hover:bg-[#F8FAFC] transition-colors cursor-pointer text-left',
-                      !n.is_read ? 'bg-teal-50/50' : 'bg-white'
+                      'group p-3.5 flex items-start gap-3 transition-colors cursor-pointer text-left',
+                      !n.is_read
+                        ? 'bg-teal-50/80 hover:bg-teal-100/60 border-l-2 border-l-primary'
+                        : 'bg-surface hover:bg-background'
                     )}
                   >
-                    <div className="size-8 rounded-lg bg-white border border-[#E2E8F0] flex items-center justify-center shrink-0 mt-0.5">
+                    <div className="size-8 rounded-lg bg-surface border border-outline flex items-center justify-center shrink-0 mt-0.5">
                       {getNotifIcon(n.type)}
                     </div>
 
@@ -449,49 +502,51 @@ export default function DashboardHeader({
                       <div className="flex items-start justify-between gap-2">
                         <p
                           className={cn(
-                            'text-xs leading-snug text-[#1E293B]',
-                            !n.is_read ? 'font-semibold' : 'font-normal'
+                            'text-xs leading-snug text-on-surface',
+                            !n.is_read ? 'font-semibold' : 'font-medium'
                           )}
                         >
                           {n.title || n.message}
                         </p>
                         {!n.is_read && (
                           <span
-                            className="size-2 rounded-full bg-[#F68E61] shrink-0 mt-1"
+                            className="size-2 rounded-full bg-primary shrink-0 mt-1"
                             aria-label="Unread"
                           />
                         )}
                       </div>
                       {n.message && n.title && (
-                        <p className="text-xs text-[#64748B] line-clamp-1 mt-0.5">
+                        <p className="text-xs text-slate-600 line-clamp-1 mt-0.5">
                           {n.message}
                         </p>
                       )}
-                      <span className="text-xs text-[#64748B] tabular-nums mt-1 block">
+                      <span className="text-xs text-slate-600 tabular-nums mt-1 block">
                         {formatNotificationTime(n.created_at)}
                       </span>
                     </div>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={(e) => toggleNotifRead(e, n)}
                       aria-label={n.is_read ? 'Mark as unread' : 'Mark as read'}
                       title={n.is_read ? 'Mark as unread' : 'Mark as read'}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-md text-[#64748B] hover:text-[#0F766E] hover:bg-teal-50 transition-opacity shrink-0"
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 size-7 text-slate-600 hover:text-primary hover:bg-teal-50 transition-opacity shrink-0"
                     >
                       {n.is_read ? <Circle className="size-3.5" /> : <Check className="size-3.5" />}
-                    </button>
+                    </Button>
                   </div>
                 ))
               )}
             </div>
 
             {role === 'broker' && (
-              <div className="px-3 py-2 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 border-t border-outline bg-background flex items-center justify-between gap-2">
                 <Link
                   to="/broker/notifications"
                   onClick={() => setShowNotifications(false)}
-                  className="text-xs font-semibold text-[#0F766E] hover:text-[#115E59] inline-flex items-center gap-1"
+                  className="text-xs font-semibold text-primary hover:text-primary-hover inline-flex items-center gap-1"
                 >
                   <span>View all notifications</span>
                   <ExternalLink className="size-3.5" />

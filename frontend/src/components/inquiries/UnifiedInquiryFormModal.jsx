@@ -216,9 +216,9 @@ const FORM_META = {
     icon: CalendarPlus,
   },
   reservation: {
-    title: 'Reservation Inquiry Form',
+    title: 'Reservation Application & Buyer Information Sheet',
     description:
-      'Complete the buyer KYC and reservation details for broker review, save, and notify the client.',
+      'Complete the buyer information sheet and reservation deposit details for broker review and invoicing.',
     icon: BookmarkCheck,
   },
 };
@@ -352,6 +352,7 @@ export default function UnifiedInquiryFormModal({
   onSubmitForm,
   canApprove = false,
   onApproveForm = null,
+  onRejectForm = null,
   sendingReply = false,
   submittingExternal = false,
   onPipelineChange,
@@ -368,18 +369,26 @@ export default function UnifiedInquiryFormModal({
     buildInitialDraft(inquiry, property, currentUser, formCard)
   );
   const [hasScheduleConflict, setHasScheduleConflict] = useState(false);
+  const [invoiceFeeAmount, setInvoiceFeeAmount] = useState('');
+  const [invoiceInstructions, setInvoiceInstructions] = useState('');
   const [autoFillInfo, setAutoFillInfo] = useState(null);
   const [savingMode, setSavingMode] = useState(null);
   const [formError, setFormError] = useState('');
   const [reservationRequested, setReservationRequested] = useState(false);
   const [propertyPickerOpen, setPropertyPickerOpen] = useState(false);
   const [fetchedProperties, setFetchedProperties] = useState([]);
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectNote, setRejectNote] = useState('');
+  const [rejectError, setRejectError] = useState('');
 
   useEffect(() => {
-    if (!propertyPickerOpen || properties.length > 0 || fetchedProperties.length > 0) return;
+    if (!propertyPickerOpen || properties.length > 1 || fetchedProperties.length > 0) return;
     let active = true;
     propertyService
-      .getProperties({ limit: 100 })
+      .getProperties({
+        limit: 100,
+        ...(mode === 'client' ? { publicView: 'true' } : {}),
+      })
       .then((res) => {
         if (!active) return;
         const rows = Array.isArray(res) ? res : res?.data || res?.properties || [];
@@ -406,9 +415,15 @@ export default function UnifiedInquiryFormModal({
     return () => {
       active = false;
     };
-  }, [propertyPickerOpen, properties.length, fetchedProperties.length]);
+  }, [propertyPickerOpen, properties.length, fetchedProperties.length, mode]);
 
-  const availableProperties = properties.length > 0 ? properties : fetchedProperties;
+  const availableProperties = useMemo(() => {
+    if (properties.length > 1) return properties;
+    if (fetchedProperties.length === 0) return properties;
+    const seen = new Set(fetchedProperties.map((p) => String(p.id)));
+    const extras = properties.filter((p) => !seen.has(String(p.id)));
+    return [...extras, ...fetchedProperties];
+  }, [properties, fetchedProperties]);
   const [selfAssignedHandler, setSelfAssignedHandler] = useState(null);
   const [assigningSelf, setAssigningSelf] = useState(false);
 
@@ -543,6 +558,11 @@ export default function UnifiedInquiryFormModal({
     setReservationRequested(false);
     setHasScheduleConflict(false);
     setSelfAssignedHandler(null);
+    const existingKyc = formCard?.formData?.reservationKyc || inquiry?.reservationKyc || {};
+    setInvoiceFeeAmount(
+      existingKyc?.reservationFeeAmount ? String(existingKyc.reservationFeeAmount) : ''
+    );
+    setInvoiceInstructions(existingKyc?.invoiceInstructions || '');
   }, [inquiry?.id, open, formType, formCard]);
 
   useEffect(() => {
@@ -654,8 +674,12 @@ export default function UnifiedInquiryFormModal({
         showError('TIN, Government ID Number 1, and Permanent Address are required.');
         return;
       }
-      if (!kyc.verifiedIdFileName && !kyc.verifiedIdDataUrl) {
-        showError('Please upload a valid Government ID document before submitting.');
+      if (!kyc.govId1DataUrl && !kyc.verifiedIdFileName && !kyc.verifiedIdDataUrl) {
+        showError('Please upload Government ID 1 before submitting.');
+        return;
+      }
+      if (!kyc.tinIdDataUrl && !kyc.tinIdFileName) {
+        showError('Please upload your TIN ID before submitting.');
         return;
       }
     }
@@ -700,14 +724,71 @@ export default function UnifiedInquiryFormModal({
 
   const handleBrokerApprove = async () => {
     if (!inquiry?.id || !onApproveForm) return;
+    if (formType === 'reservation') {
+      const feeNum = Number(invoiceFeeAmount || 0);
+      if (!Number.isFinite(feeNum) || feeNum <= 0) {
+        showError('Please enter a valid Reservation Fee amount (PHP) to generate the invoice.');
+        return;
+      }
+    }
     setSavingMode('approve');
     try {
       const targetProp = selectedPropertyCard || property;
+      const nowIso = new Date().toISOString();
+      const generatedInvoiceNumber =
+        formState.reservationKyc?.invoiceNumber ||
+        `INV-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
+      const feeAmountNum = Number(invoiceFeeAmount || formState.reservationKyc?.reservationFeeAmount || 0);
+      const invoicePayload =
+        formType === 'reservation'
+          ? {
+              invoiceNumber: generatedInvoiceNumber,
+              amount: feeAmountNum,
+              instructions: invoiceInstructions.trim(),
+              issuedAt: nowIso,
+              buyerName:
+                [formState.reservationKyc?.legalFirstName, formState.reservationKyc?.legalLastName]
+                  .filter(Boolean)
+                  .join(' ')
+                  .trim() ||
+                formState.fullName ||
+                inquiry?.client_name ||
+                'Client',
+              propertyId:
+                formState.targetPropertyId || targetProp?.id || inquiry?.property_id || '',
+              propertyTitle:
+                formState.targetReference || targetProp?.title || inquiry?.property_title || '',
+              propertyPrice:
+                targetProp?.price
+                  ? typeof targetProp.price === 'number'
+                    ? `₱${targetProp.price.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
+                    : String(targetProp.price)
+                  : inquiry?.property_price || '',
+              propertyLocation:
+                formState.location || targetProp?.location || inquiry?.property_location || '',
+              propertyImage:
+                (targetProp ? getPropertyThumbnail(targetProp) : '') || inquiry?.property_image || '',
+            }
+          : null;
+
       const mergedFormData = {
         ...formState,
         propertyTitle: formState.targetReference || targetProp?.title || inquiry?.property_title || '',
         propertyPrice: targetProp?.price || inquiry?.property_price || '',
         propertyLocation: formState.location || targetProp?.location || inquiry?.property_location || '',
+        ...(invoicePayload
+          ? {
+              invoice: invoicePayload,
+              reservationKyc: {
+                ...(formState.reservationKyc || {}),
+                invoiceNumber: invoicePayload.invoiceNumber,
+                reservationFeeAmount: invoicePayload.amount,
+                invoiceInstructions: invoicePayload.instructions,
+                paymentReferenceNo:
+                  formState.reservationKyc?.paymentReferenceNo || invoicePayload.invoiceNumber,
+              },
+            }
+          : {}),
       };
       submitClientInquiryRecord(inquiry, mergedFormData, targetProp);
       if (formType === 'reservation' && inquiryService.saveReservationKyc && mergedFormData.reservationKyc) {
@@ -732,9 +813,9 @@ export default function UnifiedInquiryFormModal({
         formData: mergedFormData,
       });
       showSuccess(
-        formType === 'reservation' ? 'Endorsed to Sales Admin' : 'Approved & Saved',
+        formType === 'reservation' ? 'Invoice Generated' : 'Approved & Saved',
         formType === 'reservation'
-          ? 'Reservation form updated and queued for Sales Admin verification to reserve the property.'
+          ? `Invoice ${generatedInvoiceNumber} sent to the client. Sales Admin will verify once the receipt is uploaded.`
           : 'Client form approved and saved to the Clients tab.'
       );
       onOpenChange?.(false);
@@ -884,7 +965,7 @@ export default function UnifiedInquiryFormModal({
         persisted = await inquiryService.saveReservationKyc(inquiry.id, kyc);
       } catch (apiErr) {
         if (apiErr?.response?.status === 400) {
-          showError(apiErr.response?.data?.error || 'Please check Reservation KYC fields.');
+          showError(apiErr.response?.data?.error || 'Please check Reservation form fields.');
           return false;
         }
       }
@@ -1022,10 +1103,10 @@ export default function UnifiedInquiryFormModal({
     inquiry?.property_id ||
     '';
 
-  const renderTargetPropertySection = () => (
+  const renderTargetPropertySection = (labelText = 'Target Property') => (
     <div className="flex flex-col gap-2">
       <SelectionTriggerButton
-        label="Target Property"
+        label={labelText}
         icon={Building2}
         hasValue={Boolean(selectedPropertyCard)}
         placeholder="Select a property card..."
@@ -1064,7 +1145,8 @@ export default function UnifiedInquiryFormModal({
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full max-w-3xl bg-surface border border-outline text-on-surface rounded-xl shadow-lg p-0 overflow-hidden flex flex-col max-h-[90vh]">
         <DialogHeader className="px-6 py-4 border-b border-outline bg-background space-y-1">
           <div className="flex items-center gap-2.5">
@@ -1072,7 +1154,7 @@ export default function UnifiedInquiryFormModal({
               <HeaderIcon className="size-4" />
             </div>
             <div className="min-w-0">
-              <DialogTitle className="text-base font-bold text-on-surface">
+              <DialogTitle className="text-lg font-semibold tracking-tight text-on-surface">
                 {meta.title}
               </DialogTitle>
               <DialogDescription className="sr-only">
@@ -1082,7 +1164,27 @@ export default function UnifiedInquiryFormModal({
           </div>
         </DialogHeader>
 
-        <div data-lenis-prevent="true" className="p-6 overflow-y-auto flex-1 flex flex-col gap-4">
+        <div
+          data-lenis-prevent="true"
+          className={`p-6 overflow-y-auto flex-1 flex flex-col gap-4 ${
+            formType === 'reservation' ? 'bg-background/60' : ''
+          }`}
+        >
+          {(formCard?.formStatus === 'rejected' || formCard?.effectiveStatus === 'rejected') && (
+            <div
+              data-testid="form-rejected-banner"
+              className="rounded-xl border border-red-200 bg-red-50/80 p-3.5 flex flex-col gap-1 text-xs text-red-900"
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <AlertCircle className="size-4 text-red-700 shrink-0" aria-hidden="true" />
+                <span>Changes Requested — Please Review &amp; Edit Your Details</span>
+              </div>
+              {formCard?.reviewNote && (
+                <p className="leading-relaxed whitespace-pre-wrap">{formCard.reviewNote}</p>
+              )}
+            </div>
+          )}
+
           {hasAssignedHandler ? (
             <AssignedAgentSummaryCard agent={assignedAgent} />
           ) : (
@@ -1507,8 +1609,71 @@ export default function UnifiedInquiryFormModal({
           )}
 
           {formType === 'reservation' && (
-            <div className="flex flex-col gap-3">
-              {renderTargetPropertySection()}
+            <div className="flex flex-col gap-4">
+              {isReadOnly && canApprove && onApproveForm ? (
+                <section className="rounded-xl border border-primary/30 bg-surface p-4 sm:p-5 flex flex-col gap-4">
+                  <div className="flex flex-col gap-0.5 pb-3 border-b border-outline">
+                    <h3 className="text-sm font-semibold text-on-surface">
+                      Property &amp; Reservation Deposit
+                    </h3>
+                    <p className="text-xs text-on-surface-variant">
+                      Confirm the reserved unit and set the reservation deposit to issue an invoice. Sales Admin will verify the buyer&apos;s receipt before marking the property reserved.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                    <div className="flex flex-col gap-2">
+                      {renderTargetPropertySection('Reserved Property')}
+                    </div>
+
+                    <div className="rounded-xl border border-primary/25 bg-teal-50/50 p-4 flex flex-col gap-3">
+                      <p className="text-sm font-semibold text-on-surface">
+                        Issue Reservation Invoice
+                      </p>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="broker-invoice-fee" className="text-sm font-medium text-on-surface">
+                          Reservation Deposit (PHP)
+                        </Label>
+                        <Input
+                          id="broker-invoice-fee"
+                          type="number"
+                          min="1"
+                          step="any"
+                          value={invoiceFeeAmount}
+                          onChange={(e) => setInvoiceFeeAmount(e.target.value)}
+                          placeholder="e.g. 50000"
+                          className="h-10 text-sm bg-surface tabular-nums"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <Label htmlFor="broker-invoice-instructions" className="text-sm font-medium text-on-surface">
+                          Payment Instructions
+                        </Label>
+                        <Textarea
+                          id="broker-invoice-instructions"
+                          rows={2}
+                          value={invoiceInstructions}
+                          onChange={(e) => setInvoiceInstructions(e.target.value)}
+                          placeholder="Bank account details, GCash number, or check payee notes..."
+                          className="text-sm bg-surface resize-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              ) : (
+                <section className="rounded-xl border border-outline bg-surface p-4 sm:p-5 flex flex-col gap-3">
+                  <div className="flex flex-col gap-0.5 pb-3 border-b border-outline">
+                    <h3 className="text-sm font-semibold text-on-surface">
+                      Reserved Property
+                    </h3>
+                    <p className="text-xs text-on-surface-variant">
+                      Select or confirm the property covered by this reservation application.
+                    </p>
+                  </div>
+                  {renderTargetPropertySection('Reserved Property')}
+                </section>
+              )}
 
               <Stage3ReservationKycForm
                 kycState={formState.reservationKyc || createEmptyReservationKyc(inquiry)}
@@ -1532,6 +1697,21 @@ export default function UnifiedInquiryFormModal({
               >
                 Close
               </Button>
+              {canApprove && onRejectForm && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setRejectError('');
+                    setRejectNote('');
+                    setRejectDialogOpen(true);
+                  }}
+                  disabled={isBusy}
+                  className="min-h-11 border-red-200 text-red-600 hover:bg-red-50"
+                >
+                  <span>Reject &amp; Request Edit</span>
+                </Button>
+              )}
               {canApprove && onApproveForm && (
                 <Button
                   type="button"
@@ -1545,7 +1725,11 @@ export default function UnifiedInquiryFormModal({
                   ) : (
                     <ShieldCheck data-icon="inline-start" />
                   )}
-                  <span>Approve &amp; Save to Clients</span>
+                  <span>
+                    {formType === 'reservation'
+                      ? 'Approve & Issue Invoice'
+                      : 'Approve & Save to Clients'}
+                  </span>
                 </Button>
               )}
             </>
@@ -1572,7 +1756,13 @@ export default function UnifiedInquiryFormModal({
                 ) : (
                   <Send data-icon="inline-start" />
                 )}
-                <span>Submit for Broker Review</span>
+                <span>
+                  {formCard?.formStatus === 'rejected' ||
+                  formCard?.formStatus === 'pending_review' ||
+                  formCard?.formStatus === 'submitted'
+                    ? 'Resubmit Updated Form'
+                    : 'Submit for Broker Review'}
+                </span>
               </Button>
             </>
           ) : (
@@ -1629,6 +1819,79 @@ export default function UnifiedInquiryFormModal({
           )}
         </DialogFooter>
       </DialogContent>
+    </Dialog>
+
+      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+        <DialogContent className="w-11/12 max-w-md bg-surface border border-outline">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-on-surface">
+              Reject &amp; Request Client Edit
+            </DialogTitle>
+            <DialogDescription className="text-xs text-on-surface-variant">
+              Explain what the client should review or update. They will be able to edit and resubmit this form.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2 py-1">
+            {rejectError && (
+              <p className="text-xs font-medium text-destructive">{rejectError}</p>
+            )}
+            <Label htmlFor="broker-form-reject-note" className="text-xs font-medium">
+              Message or Note to Client (required)
+            </Label>
+            <Textarea
+              id="broker-form-reject-note"
+              rows={3}
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+              placeholder="e.g. Please re-upload a clearer TIN ID photo and double-check your address."
+              className="bg-background border-outline text-sm"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingMode === 'reject'}
+              onClick={() => setRejectDialogOpen(false)}
+              className="min-h-11"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={savingMode === 'reject' || rejectNote.trim().length < 5}
+              onClick={async () => {
+                if (rejectNote.trim().length < 5) {
+                  setRejectError('Please enter at least 5 characters.');
+                  return;
+                }
+                setSavingMode('reject');
+                setRejectError('');
+                try {
+                  await onRejectForm?.({
+                    formId: formCard?.formId || formCard?.id,
+                    formType,
+                    formData: formState,
+                    note: rejectNote.trim(),
+                  });
+                  setRejectDialogOpen(false);
+                  showSuccess('Sent Back for Edit', 'The client was notified to review and update their form.');
+                  onOpenChange?.(false);
+                } catch (err) {
+                  setRejectError(err?.message || 'Unable to send rejection note.');
+                } finally {
+                  setSavingMode(null);
+                }
+              }}
+              className="min-h-11"
+            >
+              {savingMode === 'reject' ? <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" /> : null}
+              <span>Send Back for Edit</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <PropertyPickerModal
         open={propertyPickerOpen}
@@ -1658,6 +1921,6 @@ export default function UnifiedInquiryFormModal({
           });
         }}
       />
-    </Dialog>
+    </>
   );
 }

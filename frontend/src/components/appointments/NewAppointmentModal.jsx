@@ -234,7 +234,7 @@ export default function NewAppointmentModal({
         ? 'REQUESTED'
         : isBroker
           ? brokerInitialStatus
-          : 'PENDING_APPROVAL';
+          : 'CONFIRMED';
       const resolvedAgentId = isClient
         ? selectedProperty?.agent_id || null
         : isBroker
@@ -286,7 +286,9 @@ export default function NewAppointmentModal({
           ? `Your viewing request for ${bundle.property_title} has been submitted.`
           : targetStatus === 'PENDING_APPROVAL'
             ? 'Appointment submitted to the Broker approval queue.'
-            : `Appointment scheduled for ${created.client_name || created.client_email}.`,
+            : !isBroker
+              ? `Appointment scheduled for ${created.client_name || created.client_email}. Your Managing Broker has been notified.`
+              : `Appointment scheduled for ${created.client_name || created.client_email}.`,
       });
     } catch (err) {
       const msg = err?.response?.data?.error || err?.message || 'Unable to schedule appointment.';
@@ -492,9 +494,9 @@ export default function NewAppointmentModal({
                   )}
                   {isClient
                     ? 'Request Viewing'
-                    : isBroker && brokerInitialStatus === 'CONFIRMED'
-                      ? 'Confirm & Schedule'
-                      : 'Submit for Broker Approval'}
+                    : isBroker && brokerInitialStatus === 'PENDING_APPROVAL'
+                      ? 'Submit as Pending Approval'
+                      : 'Confirm & Schedule'}
                 </Button>
               </DialogFooter>
             </form>
@@ -515,11 +517,35 @@ export default function NewAppointmentModal({
                 </Alert>
               ) : (
                 <>
-                  <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-                    <ShieldCheck className="size-4 text-amber-600" />
+                  <Alert
+                    className={
+                      approvalBundle.status === 'CONFIRMED'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }
+                  >
+                    <ShieldCheck
+                      className={
+                        approvalBundle.status === 'CONFIRMED'
+                          ? 'size-4 text-emerald-600'
+                          : 'size-4 text-amber-600'
+                      }
+                    />
                     <AlertDescription>
-                      Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
-                      <strong>{approvalBundle.client_email}</strong> with a 1-click approval link.
+                      {approvalBundle.status === 'CONFIRMED' ? (
+                        <>
+                          Appointment <strong>confirmed</strong> for{' '}
+                          <strong>{approvalBundle.property_title}</strong> on{' '}
+                          <strong>{approvalBundle.appointment_date}</strong> at{' '}
+                          <strong>{approvalBundle.appointment_time}</strong>.
+                          {!isBroker ? ' Your Managing Broker has been notified.' : ''}
+                        </>
+                      ) : (
+                        <>
+                          Slot reserved as <strong>Pending Client Approval</strong>. We sent an email to{' '}
+                          <strong>{approvalBundle.client_email}</strong> with a 1-click approval link.
+                        </>
+                      )}
                     </AlertDescription>
                   </Alert>
 

@@ -832,7 +832,10 @@ export class InquiryService {
           logger.warn('[InquiryService] Supabase listInquiries failed, using local fallback:', error.message);
         } else if (data) {
           const inquiryIds = data.map((r: any) => r.id).filter(Boolean);
-          const [agentInfoMap, dbMessagesRes, dbKycRes] = await Promise.all([
+          const propertyIds = Array.from(
+            new Set(data.map((r: any) => r.property_id).filter(Boolean).map(String))
+          );
+          const [agentInfoMap, dbMessagesRes, dbKycRes, dbPropsRes] = await Promise.all([
             this.resolveAgentInfoMap(
               data.map((r: any) => r.assigned_agent_id).filter(Boolean)
             ),
@@ -846,10 +849,25 @@ export class InquiryService {
             inquiryIds.length > 0
               ? supabaseAdmin
                   .from('inquiry_reservation_kyc')
-                  .select('*')
+                  .select('*, reviewer:reviewed_by(full_name)')
                   .in('inquiry_id', inquiryIds)
               : Promise.resolve({ data: [], error: null }),
+            propertyIds.length > 0
+              ? supabaseAdmin
+                  .from('properties')
+                  .select('id, title, price, location, address, city, main_image, images')
+                  .in('id', propertyIds)
+              : Promise.resolve({ data: [], error: null }),
           ]);
+
+          const propertyById = new Map<string, any>();
+          if (!dbPropsRes?.error && Array.isArray(dbPropsRes?.data)) {
+            for (const propRow of dbPropsRes.data as any[]) {
+              if (propRow?.id) {
+                propertyById.set(String(propRow.id), propRow);
+              }
+            }
+          }
 
           if (dbMessagesRes?.error) {
             logger.warn(
@@ -923,13 +941,31 @@ export class InquiryService {
                 },
               ];
             }
+            const dbProp = row.property_id ? propertyById.get(String(row.property_id)) : null;
+            const resolvedDbPrice =
+              dbProp?.price !== undefined && dbProp?.price !== null && Number(dbProp.price) > 0
+                ? `₱${Number(dbProp.price).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`
+                : '';
+            const resolvedDbLocation =
+              typeof dbProp?.location === 'string'
+                ? dbProp.location
+                : [dbProp?.location?.address || dbProp?.address, dbProp?.location?.city || dbProp?.city]
+                    .filter(Boolean)
+                    .join(', ');
+            const resolvedDbImage =
+              dbProp?.main_image ||
+              (Array.isArray(dbProp?.images) && dbProp.images.length > 0 ? dbProp.images[0] : '') ||
+              '';
+
             return {
               id: row.id,
               referenceCode: row.reference_code || localMatch?.referenceCode || `INQ-${String(row.id).slice(0, 6).toUpperCase()}`,
               propertyId: row.property_id,
               property_id: row.property_id,
-              propertyTitle: localMatch?.propertyTitle || 'Estate Portfolio Asset',
-              propertyPrice: localMatch?.propertyPrice || 'Price upon request',
+              propertyTitle: dbProp?.title || localMatch?.propertyTitle || 'Estate Portfolio Asset',
+              propertyPrice: resolvedDbPrice || localMatch?.propertyPrice || 'Price upon request',
+              propertyLocation: resolvedDbLocation || (localMatch as any)?.propertyLocation || '',
+              propertyImage: resolvedDbImage || (localMatch as any)?.propertyImage || '',
               name: row.name,
               email: row.email,
               phone: row.phone,
@@ -961,11 +997,60 @@ export class InquiryService {
               assignmentHistory: localMatch?.assignmentHistory || [],
               followUpTasks: localMatch?.followUpTasks || [],
               chatSessions: localMatch?.chatSessions || [],
-              reservationKyc:
-                kycByInquiryId.get(String(row.id)) ||
-                this.localReservationKycStore.get(String(row.id)) ||
-                localMatch?.reservationKyc ||
-                null,
+              reservationKyc: (() => {
+                const baseKyc =
+                  kycByInquiryId.get(String(row.id)) ||
+                  this.localReservationKycStore.get(String(row.id)) ||
+                  localMatch?.reservationKyc ||
+                  null;
+                let chatKyc: any = null;
+                let chatInvoice: any = null;
+                let chatReceipt: any = null;
+                for (const m of mergedMessages) {
+                  const atts = Array.isArray((m as any)?.attachments) ? (m as any).attachments : [];
+                  for (const a of atts) {
+                    if (
+                      (a?.type === 'inquiry_form_submission' || a?.type === 'inquiry_form_approval') &&
+                      a?.formType === 'reservation' &&
+                      a?.formData?.reservationKyc
+                    ) {
+                      chatKyc = { ...(chatKyc || {}), ...a.formData.reservationKyc };
+                    }
+                    if (a?.type === 'reservation_invoice') {
+                      chatInvoice = a;
+                    }
+                    if (a?.type === 'reservation_invoice_receipt') {
+                      chatReceipt = a;
+                    }
+                  }
+                }
+                if (!baseKyc && !chatKyc && !chatInvoice) return null;
+                return {
+                  ...(chatKyc || {}),
+                  ...(baseKyc || {}),
+                  ...(chatInvoice
+                    ? {
+                        invoiceNumber: baseKyc?.invoiceNumber || chatInvoice.invoiceNumber || '',
+                        invoiceInstructions:
+                          baseKyc?.invoiceInstructions || chatInvoice.instructions || '',
+                        reservationFeeAmount:
+                          Number(baseKyc?.reservationFeeAmount || 0) > 0
+                            ? Number(baseKyc.reservationFeeAmount)
+                            : Number(chatInvoice.amount || 0),
+                      }
+                    : {}),
+                  ...(chatReceipt
+                    ? {
+                        paymentReferenceNo:
+                          baseKyc?.paymentReferenceNo || chatReceipt.paymentReferenceNo || '',
+                        proofOfPaymentUrl:
+                          baseKyc?.proofOfPaymentUrl || chatReceipt.proofOfPaymentUrl || '',
+                        proofOfPaymentName:
+                          baseKyc?.proofOfPaymentName || chatReceipt.proofOfPaymentName || '',
+                      }
+                    : {}),
+                };
+              })(),
               createdAt: row.created_at,
               created_at: row.created_at,
             };
@@ -1473,6 +1558,49 @@ export class InquiryService {
           },
           outcome: 'success',
         });
+        if (item.clientId) {
+          await NotificationService.createNotification({
+            title: `New Form: ${att.formTitle || 'Inquiry Form'}`,
+            message: `${messageData.senderName || 'Your advisor'} sent you a ${att.formTitle || 'form'} to fill out for ${item.propertyTitle || 'your inquiry'}.`,
+            type: 'inquiry',
+            related_record: inquiryId,
+            user_id: item.clientId,
+            role: 'client',
+          }).catch(() => {});
+        }
+      } else if (att?.type === 'inquiry_form_approval') {
+        if (item.clientId) {
+          await NotificationService.createNotification({
+            title: 'Form Approved',
+            message: `Your ${att.formType === 'reservation' ? 'Reservation & KYC' : att.formType === 'schedule' ? 'Viewing Schedule' : 'Inquiry'} form for ${item.propertyTitle || 'your inquiry'} has been approved.`,
+            type: 'inquiry',
+            related_record: inquiryId,
+            user_id: item.clientId,
+            role: 'client',
+          }).catch(() => {});
+        }
+      } else if (att?.type === 'inquiry_form_rejection') {
+        if (item.clientId) {
+          await NotificationService.createNotification({
+            title: 'Form Needs Edit',
+            message: `Broker requested edits on your form${att.reviewNote ? `: ${att.reviewNote}` : '.'}`,
+            type: 'inquiry',
+            related_record: inquiryId,
+            user_id: item.clientId,
+            role: 'client',
+          }).catch(() => {});
+        }
+      } else if (att?.type === 'reservation_invoice') {
+        if (item.clientId) {
+          await NotificationService.createNotification({
+            title: 'Reservation Invoice Issued',
+            message: `Invoice ${att.invoiceNumber || ''} (₱${Number(att.amount || 0).toLocaleString('en-PH')}) is ready in your Transactions.`,
+            type: 'sale',
+            related_record: inquiryId,
+            user_id: item.clientId,
+            role: 'client',
+          }).catch(() => {});
+        }
       } else if (att?.type === 'inquiry_form_submission') {
         const fd = att.formData || {};
         if (typeof fd.fullName === 'string' && fd.fullName.trim()) {
@@ -1512,6 +1640,60 @@ export class InquiryService {
           },
           outcome: 'success',
         });
+      } else if (att?.type === 'reservation_invoice_receipt') {
+        if (isSupabaseConfigured && (att.proofOfPaymentUrl || att.paymentReferenceNo)) {
+          try {
+            const kycPatch: Record<string, any> = {};
+            if (att.paymentReferenceNo) kycPatch.payment_reference_no = att.paymentReferenceNo;
+            if (att.proofOfPaymentUrl) kycPatch.proof_of_payment_url = att.proofOfPaymentUrl;
+            if (att.proofOfPaymentName) kycPatch.proof_of_payment_name = att.proofOfPaymentName;
+            if (Number(att.amount || 0) > 0) kycPatch.reservation_fee_amount = Number(att.amount);
+            await supabaseAdmin
+              .from('inquiry_reservation_kyc')
+              .update(kycPatch)
+              .eq('inquiry_id', inquiryId);
+          } catch (err: any) {
+            logger.warn(
+              '[InquiryService] Failed to sync receipt into inquiry_reservation_kyc:',
+              err?.message
+            );
+          }
+
+          // Notify Sales Admin(s) and supervising Broker so receipt verification flows client -> agent -> sales_admin -> broker
+          try {
+            const receiptNotice = `${item.name || 'Client'} uploaded payment proof (Ref: ${att.paymentReferenceNo || 'N/A'}) for ${item.propertyTitle || 'a property reservation'}.`;
+            const { data: salesAdmins } = await supabaseAdmin
+              .from('users')
+              .select('id')
+              .eq('role', 'sales_admin');
+            for (const sa of (salesAdmins || []) as Array<{ id?: string }>) {
+              if (!sa?.id) continue;
+              await NotificationService.createNotification({
+                title: 'Payment Receipt Uploaded',
+                message: receiptNotice,
+                type: 'sale',
+                related_record: `inq-res-${inquiryId}`,
+                user_id: sa.id,
+                role: 'sales_admin',
+              });
+            }
+            if (item.brokerId) {
+              await NotificationService.createNotification({
+                title: 'Payment Receipt Uploaded',
+                message: receiptNotice,
+                type: 'sale',
+                related_record: inquiryId,
+                user_id: item.brokerId,
+                role: 'broker',
+              });
+            }
+          } catch (notifyErr: any) {
+            logger.warn(
+              '[InquiryService] Failed to notify sales_admin/broker of receipt upload:',
+              notifyErr?.message
+            );
+          }
+        }
       }
     }
 

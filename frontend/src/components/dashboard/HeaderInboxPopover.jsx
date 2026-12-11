@@ -89,7 +89,7 @@ export default function HeaderInboxPopover({
               'size-10 rounded-lg relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20',
               isActive
                 ? 'bg-teal-50 text-primary hover:bg-teal-50 hover:text-primary'
-                : 'text-slate-500 hover:text-on-surface hover:bg-surface-variant'
+                : 'text-slate-700 hover:text-on-surface hover:bg-surface-variant'
             )}
           />
         }
@@ -98,7 +98,7 @@ export default function HeaderInboxPopover({
         {unreadCount > 0 && (
           <span
             data-testid="inbox-unread-badge"
-            className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-white tabular-nums"
+            className="absolute -top-0.5 -right-0.5 min-w-5 h-5 px-1 rounded-full bg-orange-600 text-white text-xs font-bold leading-none inline-flex items-center justify-center ring-2 ring-surface shadow-xs tabular-nums"
           >
             {badgeLabel}
           </span>
@@ -118,7 +118,7 @@ export default function HeaderInboxPopover({
                 Inbox
               </span>
               {unreadCount > 0 && (
-                <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 tabular-nums">
+                <Badge variant="outline" className="bg-amber-100 text-amber-900 border-amber-300 font-semibold tabular-nums">
                   {unreadCount} unread
                 </Badge>
               )}
@@ -137,11 +137,17 @@ export default function HeaderInboxPopover({
           </div>
 
           <Tabs value={filter} onValueChange={setFilter} className="w-full">
-            <TabsList className="w-full grid grid-cols-2 bg-surface border border-outline p-0.5 h-9">
-              <TabsTrigger value="UNREAD" className="text-xs font-semibold h-8">
+            <TabsList className="w-full grid grid-cols-2 bg-surface-variant border border-outline p-0.5 h-9">
+              <TabsTrigger
+                value="UNREAD"
+                className="text-xs font-semibold h-8 text-slate-700 data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-xs"
+              >
                 Unread ({unreadItems.length})
               </TabsTrigger>
-              <TabsTrigger value="ALL" className="text-xs font-semibold h-8">
+              <TabsTrigger
+                value="ALL"
+                className="text-xs font-semibold h-8 text-slate-700 data-[state=active]:bg-surface data-[state=active]:text-on-surface data-[state=active]:shadow-xs"
+              >
                 All ({items.length})
               </TabsTrigger>
             </TabsList>
@@ -203,7 +209,7 @@ export default function HeaderInboxPopover({
                   className={cn(
                     'w-full h-auto justify-start rounded-none p-3.5 flex items-start gap-3 text-left whitespace-normal transition-colors',
                     unread
-                      ? 'bg-teal-50/40 hover:bg-teal-50/70'
+                      ? 'bg-teal-50/80 hover:bg-teal-100/60 border-l-2 border-l-primary'
                       : 'bg-surface hover:bg-background'
                   )}
                 >
@@ -232,21 +238,21 @@ export default function HeaderInboxPopover({
                         )}
                         {unread && (
                           <span
-                            className="size-2 rounded-full bg-accent shrink-0"
+                            className="size-2 rounded-full bg-primary shrink-0"
                             aria-label="Unread"
                           />
                         )}
                       </div>
                     </div>
 
-                    <p className="text-xs font-medium text-on-surface/80 truncate">
+                    <p className="text-xs font-medium text-on-surface truncate">
                       {propertyTitle}
                     </p>
-                    <p className="text-xs text-on-surface-variant line-clamp-1">
+                    <p className="text-xs text-slate-600 line-clamp-1">
                       {snippet}
                     </p>
                     {timestamp && (
-                      <span className="text-xs text-on-surface-variant tabular-nums">
+                      <span className="text-xs text-slate-600 tabular-nums">
                         {formatNotificationTime(timestamp)}
                       </span>
                     )}

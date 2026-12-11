@@ -19,11 +19,18 @@ export const salesAdminService = {
     return res?.data?.data || res?.data || null;
   },
 
-  async reviewTransaction(id, { decision, note = '' }) {
-    const res = await apiClient.patch(`/sales-admin/transactions/${id}/review`, {
-      decision,
-      note,
-    });
+  async reviewTransaction(id, payload = {}) {
+    const res = await apiClient.patch(`/sales-admin/transactions/${id}/review`, payload);
+    return res?.data?.data || res?.data || null;
+  },
+
+  async reviewRefund(id, payload = {}) {
+    const res = await apiClient.post(`/sales-admin/transactions/${id}/refund`, payload);
+    return res?.data?.data || res?.data || null;
+  },
+
+  async createStageTransaction(payload = {}) {
+    const res = await apiClient.post('/sales-admin/transactions/stage', payload);
     return res?.data?.data || res?.data || null;
   },
 

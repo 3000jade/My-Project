@@ -21,6 +21,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { chatService } from '../../services/chatService';
 import { propertyService } from '../../services/propertyService';
@@ -1521,59 +1528,6 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
                     />
                   </div>
                 </motion.div>
-              ) : showEscalationForm ? (
-                <motion.div
-                  key="handoff-form"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18 }}
-                  className={
-                    isExpanded
-                      ? 'bg-[#F8FAFC] shrink-0 min-h-0 max-h-full overflow-y-auto'
-                      : 'contents'
-                  }
-                >
-                  <div
-                    className={
-                      isExpanded ? cn(expandedInnerClass, 'md:px-2 lg:px-4') : 'contents'
-                    }
-                  >
-                    <ChatHandoffForm
-                      mode={livePanelState === 'handoff_live' ? 'live' : 'offline'}
-                      selectedAgent={selectedLiveAgent}
-                      offlineNotice={offlineNotice}
-                      attachedProperty={attachedProperty}
-                      handoffSummary={latestHandoffSummary}
-                      recentMessages={messages}
-                      onCancel={() => {
-                        setShowEscalationForm(false);
-                        setLivePanelState('idle');
-                        setSelectedLiveAgent(null);
-                        setOfflineNotice('');
-                        setAttachedProperty(null);
-                      }}
-                      onLiveConnected={activateLiveSession}
-                      onSuccess={(refId) => {
-                        setShowEscalationForm(false);
-                        setLivePanelState('idle');
-                        setOfflineNotice('');
-                        setAttachedProperty(null);
-                        setMessages((prev) => [
-                          ...prev,
-                          {
-                            id: createMessageId('handoff'),
-                            type: 'ai',
-                            text: `Thank you! Your message (${refId}) has been sent to an agent.`,
-                            cards: [],
-                            comparison: null,
-                            nearby: null,
-                            followUpSuggestions: [],
-                          },
-                        ]);
-                      }}
-                    />
-                  </div>
-                </motion.div>
               ) : (
                 <motion.div
                   key="composer"
@@ -1828,6 +1782,71 @@ function ChatWidgetContent({ pathname, onNavigateProperty }) {
           )}
         </motion.button>
       </div>
+
+      <Dialog
+        open={showEscalationForm}
+        onOpenChange={(open) => {
+          if (!open) {
+            setShowEscalationForm(false);
+            setLivePanelState('idle');
+            setSelectedLiveAgent(null);
+            setOfflineNotice('');
+            setAttachedProperty(null);
+          }
+        }}
+      >
+        <DialogContent
+          data-lenis-prevent="true"
+          className="w-11/12 max-w-lg max-h-[90svh] p-0 gap-0 overflow-hidden bg-surface border border-outline"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>
+              {livePanelState === 'handoff_live'
+                ? selectedLiveAgent?.name
+                  ? `Chat with ${selectedLiveAgent.name}`
+                  : 'Start Live Chat'
+                : 'Talk to an Agent'}
+            </DialogTitle>
+            <DialogDescription>
+              Share your contact details and message so a licensed Human Shelter Realty agent can assist you.
+            </DialogDescription>
+          </DialogHeader>
+          <ChatHandoffForm
+            mode={livePanelState === 'handoff_live' ? 'live' : 'offline'}
+            selectedAgent={selectedLiveAgent}
+            offlineNotice={offlineNotice}
+            attachedProperty={attachedProperty}
+            handoffSummary={latestHandoffSummary}
+            recentMessages={messages}
+            onCancel={() => {
+              setShowEscalationForm(false);
+              setLivePanelState('idle');
+              setSelectedLiveAgent(null);
+              setOfflineNotice('');
+              setAttachedProperty(null);
+            }}
+            onLiveConnected={activateLiveSession}
+            onSuccess={(refId) => {
+              setShowEscalationForm(false);
+              setLivePanelState('idle');
+              setOfflineNotice('');
+              setAttachedProperty(null);
+              setMessages((prev) => [
+                ...prev,
+                {
+                  id: createMessageId('handoff'),
+                  type: 'ai',
+                  text: `Thank you! Your message (${refId}) has been sent to an agent.`,
+                  cards: [],
+                  comparison: null,
+                  nearby: null,
+                  followUpSuggestions: [],
+                },
+              ]);
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </MotionConfig>
   );
 }

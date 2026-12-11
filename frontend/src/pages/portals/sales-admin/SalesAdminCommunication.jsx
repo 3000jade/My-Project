@@ -126,7 +126,7 @@ export default function SalesAdminCommunication() {
     const text = composerText.trim();
     setSending(true);
     try {
-      await inquiryService.addMessage?.(activeTx.inquiry_id, { message: text }).catch(() => null);
+      await inquiryService.addMessage?.(activeTx.inquiry_id, text).catch(() => null);
       setMessagesByInquiry((prev) => ({
         ...prev,
         [activeTx.inquiry_id]: [

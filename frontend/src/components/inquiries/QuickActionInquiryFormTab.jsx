@@ -171,7 +171,7 @@ export default function QuickActionInquiryFormTab({
           persisted = await inquiryService.saveReservationKyc(inquiry.id, kyc);
         } catch (apiErr) {
           if (apiErr?.response?.status === 400) {
-            throw new Error(apiErr.response?.data?.error || 'Please check Stage 3 KYC fields.');
+            throw new Error(apiErr.response?.data?.error || 'Please check Reservation form fields.');
           }
         }
       }
@@ -179,9 +179,9 @@ export default function QuickActionInquiryFormTab({
       setFormState(nextFormState);
       const saved = submitClientInquiryRecord(inquiry, nextFormState, property);
       setSubmittedRecord(saved);
-      toast.success('Stage 3 Reservation & KYC submitted for Broker review.');
+      toast.success('Reservation Form submitted for Broker review.');
     } catch (err) {
-      toast.error(err?.message || 'Unable to submit Stage 3 Reservation & KYC.');
+      toast.error(err?.message || 'Unable to submit Reservation Form.');
     } finally {
       setSavingKyc(false);
     }
@@ -365,7 +365,7 @@ export default function QuickActionInquiryFormTab({
             onClick={() => setFormStage('stage3_kyc')}
             className="min-h-8 px-2.5 text-xs"
           >
-            Stage 3: Reservation &amp; KYC
+            Reservation Details
           </Button>
         </div>
 
