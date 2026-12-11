@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import DataTable from '@/components/dashboard/DataTable';
-import KpiCard from '@/components/ui/cards/KpiCard';
 import {
   Dialog,
   DialogContent,
@@ -34,11 +33,9 @@ import {
   AlertCircle,
   ArrowUpRight,
   Building2,
-  Calculator,
   Eye,
   RefreshCw,
   Search,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/dashboard/skeletons';
@@ -163,16 +160,6 @@ export default function SalesRegistryTab() {
     });
   }, [completedSales, search, consultantFilter]);
 
-  const totalSalesVolume = useMemo(
-    () => filtered.reduce((acc, s) => acc + (Number(s.property_value) || 0), 0),
-    [filtered]
-  );
-
-  const averageSalePrice = useMemo(
-    () => (filtered.length > 0 ? totalSalesVolume / filtered.length : 0),
-    [filtered.length, totalSalesVolume]
-  );
-
   const columns = [
     {
       header: 'Property',
@@ -226,39 +213,7 @@ export default function SalesRegistryTab() {
   ];
 
   return (
-    <div className="flex flex-col gap-5 w-full min-w-0" data-testid="property-sales-datatable-view">
-      {/* 3-Card KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <KpiCard
-          variant="trend"
-          statusVariant="primary"
-          title="Properties Sold"
-          value={filtered.length}
-          icon={Building2}
-          footerText={
-            consultantFilter === 'ALL' && !search.trim()
-              ? 'All completed property sales'
-              : `Matching current search & filter`
-          }
-        />
-        <KpiCard
-          variant="trend"
-          statusVariant="success"
-          title="Total Sales Volume"
-          value={formatPhp(totalSalesVolume)}
-          icon={TrendingUp}
-          footerText="Combined contract value of sold properties"
-        />
-        <KpiCard
-          variant="trend"
-          statusVariant="primary"
-          title="Average Sale Price"
-          value={formatPhp(averageSalePrice)}
-          icon={Calculator}
-          footerText="Average valuation per sold property"
-        />
-      </div>
-
+    <div className="flex flex-col gap-4 w-full min-w-0" data-testid="property-sales-datatable-view">
       {/* Toolbar */}
       <Card className="bg-surface border border-outline rounded-xl shadow-none">
         <CardContent className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
