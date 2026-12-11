@@ -52,8 +52,6 @@ export interface BrokerSalesMonitoringPayload {
   kpis: {
     closedSalesValue: number;
     closedDealsCount: number;
-    earnedBrokerageCommission: number;
-    projectedBrokerageCommission: number;
     activePipelineValue: number;
     activePipelineCount: number;
     conversionRate: number;
@@ -168,22 +166,17 @@ export function computeMonitoringSummary(input: {
   // KPI calculations
   let closedSalesValue = 0;
   let closedDealsCount = 0;
-  let earnedBrokerageCommission = 0;
-  let projectedBrokerageCommission = 0;
   let activePipelineValue = 0;
   let activePipelineCount = 0;
 
   for (const sale of periodSales) {
     const status = String(sale.status || '').toUpperCase();
-    const brokerageShare = Math.max(0, Number(sale.gross_commission || 0) - Number(sale.agent_net_commission || 0));
     if (status === 'COMPLETED') {
       closedDealsCount += 1;
       closedSalesValue += Number(sale.property_value || 0);
-      earnedBrokerageCommission += brokerageShare;
     } else if (status === 'PENDING') {
       activePipelineCount += 1;
       activePipelineValue += Number(sale.property_value || 0);
-      projectedBrokerageCommission += brokerageShare;
     }
   }
 
@@ -416,8 +409,6 @@ export function computeMonitoringSummary(input: {
     kpis: {
       closedSalesValue,
       closedDealsCount,
-      earnedBrokerageCommission,
-      projectedBrokerageCommission,
       activePipelineValue,
       activePipelineCount,
       conversionRate,

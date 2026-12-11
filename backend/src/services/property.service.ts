@@ -3801,8 +3801,6 @@ export class PropertyService {
       property_value: payload.tcp,
       status: 'COMPLETED',
       deal_stage: 'COMPLETED',
-      commission_rate: payload.commissionRate ?? 5.0,
-      agent_split_percentage: payload.agentSplitPercentage ?? 60.0,
       payout_status: payload.payoutStatus || 'UNPAID',
       payment_method: payload.paymentMethod || 'Cash',
       inquiry_id: payload.inquiryId || undefined,

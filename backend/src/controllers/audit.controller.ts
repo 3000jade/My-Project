@@ -21,6 +21,7 @@ export class AuditController {
           outcome: req.query.outcome as string | undefined,
           brokerageId: scope.isAdmin ? (req.query.brokerId as string | undefined) : (scope.brokerId || undefined),
           limit: req.query.limit ? Number(req.query.limit) : undefined,
+          offset: req.query.offset ? Number(req.query.offset) : undefined,
         },
         {
           actorId: scope.userId || undefined,

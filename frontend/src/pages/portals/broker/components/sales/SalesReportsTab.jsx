@@ -219,8 +219,6 @@ export default function SalesReportsTab() {
           soldCount: 0,
           unsoldCount: 0,
           soldVolume: 0,
-          grossCommission: 0,
-          agentNet: 0,
         });
       }
       return buckets.get(key);
@@ -253,11 +251,7 @@ export default function SalesReportsTab() {
       if (sold && withinDateRange) {
         b.soldCount += 1;
         const val = parsePhpAmount(sale?.property_value ?? prop.price_raw ?? prop.price ?? 0);
-        const gross = parsePhpAmount(sale?.gross_commission ?? val * 0.05);
-        const net = parsePhpAmount(sale?.agent_net_commission ?? gross * 0.6);
         b.soldVolume += val;
-        b.grossCommission += gross;
-        b.agentNet += net;
       } else if (!sold) {
         b.unsoldCount += 1;
       }
@@ -293,33 +287,60 @@ export default function SalesReportsTab() {
     if (activeRows.length === 0) return;
     const dateStamp = new Date().toISOString().split('T')[0];
     if (activeView === 'inventory') {
-      exportRowsToCsv(
-        `broker-sold-unsold-properties-${dateStamp}.csv`,
-        inventoryRows.map((r) => ({
+      const totalInventoryPrice = inventoryRows.reduce((acc, r) => acc + (Number(r.price) || 0), 0);
+      exportRowsToCsv(`broker-sold-unsold-properties-${dateStamp}.csv`, [
+        ...inventoryRows.map((r) => ({
           Property: r.property,
           Location: r.location,
           Type: r.type,
-          'Price (PHP)': r.price,
+          'Price (PHP)': Number(r.price) || 0,
           Status: r.status,
           Buyer: r.buyer,
           Agent: r.agent,
           'Closing Date': r.closingDate,
-        }))
-      );
+        })),
+        {
+          Property: `Total (${inventoryRows.length} properties)`,
+          Location: '',
+          Type: '',
+          'Price (PHP)': totalInventoryPrice,
+          Status: `${summary.soldCount} Sold, ${summary.unsoldCount} Unsold`,
+          Buyer: '',
+          Agent: '',
+          'Closing Date': '',
+        },
+      ]);
     } else {
-      exportRowsToCsv(
-        `broker-performance-report-${dateStamp}.csv`,
-        performanceRows.map((r) => ({
+      const perfTotals = performanceRows.reduce(
+        (acc, r) => ({
+          listings: acc.listings + r.totalListings,
+          sold: acc.sold + r.soldCount,
+          unsold: acc.unsold + r.unsoldCount,
+          volume: acc.volume + r.soldVolume,
+        }),
+        { listings: 0, sold: 0, unsold: 0, volume: 0 }
+      );
+      const totalCloseRate =
+        perfTotals.listings > 0 ? Math.round((perfTotals.sold / perfTotals.listings) * 100) : 0;
+
+      exportRowsToCsv(`broker-performance-report-${dateStamp}.csv`, [
+        ...performanceRows.map((r) => ({
           Agent: r.agent,
           Listings: r.totalListings,
           Sold: r.soldCount,
           Unsold: r.unsoldCount,
-          'Sold Volume (PHP)': r.soldVolume,
-          'Gross Commission (PHP)': r.grossCommission,
-          'Agent Net (PHP)': r.agentNet,
+          'Sold Volume (PHP)': Number(r.soldVolume) || 0,
           'Close Rate (%)': `${r.closeRate}%`,
-        }))
-      );
+        })),
+        {
+          Agent: `Total (${performanceRows.length} agents)`,
+          Listings: perfTotals.listings,
+          Sold: perfTotals.sold,
+          Unsold: perfTotals.unsold,
+          'Sold Volume (PHP)': perfTotals.volume,
+          'Close Rate (%)': `${totalCloseRate}%`,
+        },
+      ]);
     }
     toast({
       title: 'CSV Exported',
@@ -338,10 +359,8 @@ export default function SalesReportsTab() {
         sold: acc.sold + r.soldCount,
         unsold: acc.unsold + r.unsoldCount,
         volume: acc.volume + r.soldVolume,
-        gross: acc.gross + r.grossCommission,
-        net: acc.net + r.agentNet,
       }),
-      { listings: 0, sold: 0, unsold: 0, volume: 0, gross: 0, net: 0 }
+      { listings: 0, sold: 0, unsold: 0, volume: 0 }
     );
     const totalInventoryPrice = inventoryRows.reduce((acc, r) => acc + r.price, 0);
 
@@ -360,7 +379,6 @@ export default function SalesReportsTab() {
             { label: 'Agents', value: String(performanceRows.length) },
             { label: 'Sold Deals', value: String(perfTotals.sold) },
             { label: 'Sold Volume', value: formatPhp(perfTotals.volume), highlight: true },
-            { label: 'Gross Commission', value: formatPhp(perfTotals.gross) },
           ],
       columns: isInventory
         ? [
@@ -374,14 +392,12 @@ export default function SalesReportsTab() {
             { key: 'closingDate', label: 'Closing Date', width: '9%' },
           ]
         : [
-            { key: 'agent', label: 'Agent', width: '22%' },
-            { key: 'totalListings', label: 'Listings', align: 'right', width: '9%' },
-            { key: 'soldCount', label: 'Sold', align: 'right', width: '8%' },
-            { key: 'unsoldCount', label: 'Unsold', align: 'right', width: '8%' },
-            { key: 'soldVolume', label: 'Sold Volume', align: 'right', width: '16%' },
-            { key: 'grossCommission', label: 'Gross Commission', align: 'right', width: '15%' },
-            { key: 'agentNet', label: 'Agent Net', align: 'right', width: '14%' },
-            { key: 'closeRate', label: 'Close Rate', align: 'right', width: '8%' },
+            { key: 'agent', label: 'Agent', width: '32%' },
+            { key: 'totalListings', label: 'Listings', align: 'right', width: '12%' },
+            { key: 'soldCount', label: 'Sold', align: 'right', width: '11%' },
+            { key: 'unsoldCount', label: 'Unsold', align: 'right', width: '11%' },
+            { key: 'soldVolume', label: 'Sold Volume', align: 'right', width: '22%' },
+            { key: 'closeRate', label: 'Close Rate', align: 'right', width: '12%' },
           ],
       rows: activeRows,
       totalsRow: isInventory
@@ -396,15 +412,13 @@ export default function SalesReportsTab() {
             soldCount: String(perfTotals.sold),
             unsoldCount: String(perfTotals.unsold),
             soldVolume: formatPhp(perfTotals.volume),
-            grossCommission: formatPhp(perfTotals.gross),
-            agentNet: formatPhp(perfTotals.net),
             closeRate:
               perfTotals.listings > 0
                 ? `${Math.round((perfTotals.sold / perfTotals.listings) * 100)}%`
                 : '0%',
           },
       formatCell: (key, val) => {
-        if (['price', 'soldVolume', 'grossCommission', 'agentNet'].includes(key)) {
+        if (['price', 'soldVolume'].includes(key)) {
           return formatPhp(val);
         }
         if (key === 'closeRate') return `${val}%`;
@@ -651,8 +665,6 @@ export default function SalesReportsTab() {
                     <TableHead className="text-right">Sold</TableHead>
                     <TableHead className="text-right">Unsold</TableHead>
                     <TableHead className="text-right">Sold Volume</TableHead>
-                    <TableHead className="text-right">Gross Commission</TableHead>
-                    <TableHead className="text-right">Agent Net</TableHead>
                     <TableHead className="text-right">Close Rate</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -671,12 +683,6 @@ export default function SalesReportsTab() {
                       </TableCell>
                       <TableCell className="text-right text-sm font-semibold text-primary tabular-nums">
                         {formatPhp(row.soldVolume)}
-                      </TableCell>
-                      <TableCell className="text-right text-sm text-on-surface tabular-nums">
-                        {formatPhp(row.grossCommission)}
-                      </TableCell>
-                      <TableCell className="text-right text-sm text-on-surface-variant tabular-nums">
-                        {formatPhp(row.agentNet)}
                       </TableCell>
                       <TableCell className="text-right text-sm font-medium tabular-nums">
                         {row.closeRate}%

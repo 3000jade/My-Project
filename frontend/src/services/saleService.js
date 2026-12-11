@@ -13,14 +13,6 @@ let inMemoryFallbackSales = [...mockSales];
  */
 export function normalizeSale(raw = {}) {
   const property_value = Number(raw.property_value || 0);
-  const commission_rate = Number(raw.commission_rate ?? 5.0);
-  const agent_split_percentage = Number(raw.agent_split_percentage ?? 60.0);
-  const gross_commission = Number(
-    raw.gross_commission ?? ((property_value * commission_rate) / 100)
-  );
-  const agent_net_commission = Number(
-    raw.agent_net_commission ?? ((gross_commission * agent_split_percentage) / 100)
-  );
 
   let deal_stage = (raw.deal_stage || '').toUpperCase();
   if (!deal_stage) {
@@ -43,14 +35,11 @@ export function normalizeSale(raw = {}) {
     client_name: raw.client_name || 'Anonymous Client',
     agent_id: raw.agent_id || 'agent-1',
     agent_name: raw.agent_name || 'Elena Rossi',
+    broker_id: raw.broker_id || null,
     sale_date: raw.sale_date || new Date().toISOString().split('T')[0],
     property_value,
     status: (raw.status || 'PENDING').toUpperCase(),
     deal_stage,
-    commission_rate,
-    gross_commission,
-    agent_split_percentage,
-    agent_net_commission,
     payout_status,
     notes: raw.notes || '',
     created_at: raw.created_at || new Date().toISOString(),
@@ -115,17 +104,14 @@ export const saleService = {
     let activePipelineValue = 0;
     let closedDealsCount = 0;
     let closedSalesVolume = 0;
-    let estimatedNetCommission = 0;
 
     for (const sale of sales) {
       if (sale.deal_stage === 'COMPLETED' || sale.status === 'COMPLETED') {
         closedDealsCount++;
         closedSalesVolume += sale.property_value;
-        estimatedNetCommission += sale.agent_net_commission;
       } else if (sale.status !== 'CANCELLED') {
         activePipelineCount++;
         activePipelineValue += sale.property_value;
-        estimatedNetCommission += sale.agent_net_commission;
       }
     }
 
@@ -135,7 +121,6 @@ export const saleService = {
       activePipelineValue,
       closedDealsCount,
       closedSalesVolume,
-      estimatedNetCommission,
     };
   },
 
@@ -180,8 +165,6 @@ export const saleService = {
       property_value: Number(saleData.property_value || 0),
       status: saleData.status || 'PENDING',
       deal_stage: saleData.deal_stage || 'UNDER_CONTRACT',
-      commission_rate: saleData.commission_rate || 5.0,
-      agent_split_percentage: saleData.agent_split_percentage || 60.0,
       payout_status: saleData.payout_status || 'UNPAID',
       notes: saleData.notes || '',
       created_at: new Date().toISOString(),

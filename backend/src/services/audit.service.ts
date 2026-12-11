@@ -1,6 +1,9 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { supabaseAdmin, isSupabaseConfigured } from '../config/supabase';
 import logger from '../utils/logger';
 import type { AuditEventRecord } from '../../../shared/types/inquiry';
+
+export const auditRequestContext = new AsyncLocalStorage<{ recorded: boolean }>();
 
 export interface RecordAuditEventInput {
   eventType: string;
@@ -39,9 +42,80 @@ export interface AuditFilterQuery {
   outcome?: string;
   brokerageId?: string;
   limit?: number;
+  offset?: number;
 }
 
-const SENSITIVE_KEY_PATTERN = /password|token|secret|authorization|cookie|credential|raw_session/i;
+const SENSITIVE_KEY_PATTERN = /password|token|secret|authorization|cookie|credential|raw_session|^otp$|otp_code|pin/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const GENERIC_ACTOR_NAMES = new Set(['human', 'system', 'guest', 'agent', 'broker', 'admin', 'sales_admin', 'client', 'staff']);
+
+function isGenericOrRawActorName(name?: string | null): boolean {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) return true;
+  if (GENERIC_ACTOR_NAMES.has(trimmed.toLowerCase())) return true;
+  if (UUID_PATTERN.test(trimmed)) return true;
+  if (trimmed.includes('@')) return true;
+  return false;
+}
+
+async function enrichAuditActors(events: AuditEventRecord[]): Promise<AuditEventRecord[]> {
+  if (!Array.isArray(events) || events.length === 0) return events;
+
+  const actorIds = Array.from(
+    new Set(
+      events
+        .map((e) => (e.actorId ? String(e.actorId).trim() : ''))
+        .filter((id) => UUID_PATTERN.test(id))
+    )
+  );
+
+  const profileMap = new Map<string, { full_name?: string | null; email?: string | null }>();
+
+  if (isSupabaseConfigured && actorIds.length > 0) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('profiles')
+        .select('id, full_name, email')
+        .in('id', actorIds);
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (row?.id) {
+            profileMap.set(String(row.id), {
+              full_name: row.full_name,
+              email: row.email,
+            });
+          }
+        }
+      }
+    } catch (err: any) {
+      logger.warn('[AuditService] Profile enrichment lookup skipped:', err.message);
+    }
+  }
+
+  return events.map((event) => {
+    const profile = event.actorId ? profileMap.get(String(event.actorId).trim()) : undefined;
+    const rawName = String(event.actorName || '').trim();
+    const fallbackEmail =
+      profile?.email ||
+      event.actorEmail ||
+      (rawName.includes('@') ? rawName : null) ||
+      (typeof event.newValues?.email === 'string' ? event.newValues.email : null) ||
+      (typeof event.previousValues?.email === 'string' ? event.previousValues.email : null) ||
+      null;
+
+    const resolvedName =
+      profile?.full_name && isGenericOrRawActorName(rawName)
+        ? profile.full_name.trim()
+        : rawName || profile?.full_name?.trim() || (event.actorType === 'guest' ? 'Guest Visitor' : 'System');
+
+    return {
+      ...event,
+      actorName: resolvedName,
+      actorEmail: fallbackEmail,
+    };
+  });
+}
 
 function sanitizeObject(obj?: Record<string, any>): Record<string, any> | undefined {
   if (!obj || typeof obj !== 'object') return undefined;
@@ -60,7 +134,6 @@ function sanitizeObject(obj?: Record<string, any>): Record<string, any> | undefi
 }
 
 let inMemoryAuditStore: AuditEventRecord[] = [];
-let remoteAuditTableAvailable = true;
 
 export class AuditService {
   public static resetForTesting(): void {
@@ -71,6 +144,10 @@ export class AuditService {
    * Atomically record an immutable audit event with sensitive-field redaction (AUD-01)
    */
   public static async recordEvent(input: RecordAuditEventInput): Promise<AuditEventRecord> {
+    const reqCtx = auditRequestContext.getStore();
+    if (reqCtx) {
+      reqCtx.recorded = true;
+    }
     const isGuest = input.actorType === 'guest';
     const record: AuditEventRecord = {
       id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -91,20 +168,19 @@ export class AuditService {
       createdAt: new Date().toISOString(),
     };
 
-    if (isSupabaseConfigured && remoteAuditTableAvailable) {
+    if (isSupabaseConfigured) {
       try {
-        const isBrokerUuid = Boolean(
-          record.brokerageId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.brokerageId)
-        );
-        const { error } = await supabaseAdmin.from('audit_events').insert({
+        const isBrokerUuid = Boolean(record.brokerageId && UUID_PATTERN.test(record.brokerageId));
+        const safeInquiryId =
+          record.inquiryId && UUID_PATTERN.test(record.inquiryId) ? record.inquiryId : null;
+        const basePayload: Record<string, any> = {
           event_type: record.eventType,
           actor_id: record.actorId,
           actor_name: record.actorName,
           actor_type: record.actorType,
           actor_role: record.actorRole,
           brokerage_id: record.brokerageId || 'workspace',
-          ...(isBrokerUuid ? { broker_id: record.brokerageId } : {}),
-          inquiry_id: record.inquiryId && record.inquiryId.length > 20 ? record.inquiryId : null,
+          inquiry_id: safeInquiryId,
           target_type: record.targetType,
           target_id: record.targetId,
           outcome: record.outcome,
@@ -112,13 +188,18 @@ export class AuditService {
           correlation_id: record.correlationId,
           previous_values: record.previousValues || null,
           new_values: record.newValues || null,
-        });
+        };
+        const payload = isBrokerUuid ? { ...basePayload, broker_id: record.brokerageId } : basePayload;
+
+        let { error } = await supabaseAdmin.from('audit_events').insert(payload);
+        if (error && (error.code === '42703' || error.code === 'PGRST204') && 'broker_id' in payload) {
+          ({ error } = await supabaseAdmin.from('audit_events').insert(basePayload));
+        }
         if (error) {
-          remoteAuditTableAvailable = false;
+          logger.warn('[AuditService] Supabase insert failed:', error.message);
         }
       } catch (err: any) {
-        remoteAuditTableAvailable = false;
-        logger.warn('[AuditService] Supabase insert fallback to protected memory store:', err.message);
+        logger.warn('[AuditService] Supabase insert error:', err.message);
       }
     }
 
@@ -254,31 +335,42 @@ export class AuditService {
 
     const enforcedBrokerId = actor.actorRole === 'broker' ? (actor.brokerageId || filters.brokerageId) : filters.brokerageId;
 
-    if (isSupabaseConfigured && remoteAuditTableAvailable) {
+    const limit = Math.min(Math.max(Number(filters.limit) || 200, 1), 1000);
+    const offset = Math.max(Number(filters.offset) || 0, 0);
+
+    if (isSupabaseConfigured) {
       try {
-        let dbQuery = supabaseAdmin
-          .from('audit_events')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(filters.limit || 200);
+        const buildQuery = (withBrokerFilter: boolean) => {
+          let dbQuery = supabaseAdmin
+            .from('audit_events')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .range(offset, offset + limit - 1);
 
-        if (enforcedBrokerId) {
-          dbQuery = dbQuery.eq('broker_id', enforcedBrokerId);
+          if (withBrokerFilter && enforcedBrokerId) {
+            dbQuery = dbQuery.eq('broker_id', enforcedBrokerId);
+          }
+          if (filters.inquiryId) dbQuery = dbQuery.eq('inquiry_id', filters.inquiryId);
+          if (filters.targetType) dbQuery = dbQuery.eq('target_type', filters.targetType);
+          if (filters.targetId) dbQuery = dbQuery.eq('target_id', filters.targetId);
+          if (filters.eventType) dbQuery = dbQuery.eq('event_type', filters.eventType);
+          if (filters.actorId) dbQuery = dbQuery.eq('actor_id', filters.actorId);
+          if (filters.outcome) dbQuery = dbQuery.eq('outcome', filters.outcome);
+          return dbQuery;
+        };
+
+        let { data, error } = await buildQuery(true);
+        if (error && (error.code === '42703' || String(error.message || '').includes('broker_id')) && enforcedBrokerId) {
+          ({ data, error } = await buildQuery(false));
         }
-        if (filters.inquiryId) dbQuery = dbQuery.eq('inquiry_id', filters.inquiryId);
-        if (filters.targetType) dbQuery = dbQuery.eq('target_type', filters.targetType);
-        if (filters.targetId) dbQuery = dbQuery.eq('target_id', filters.targetId);
-        if (filters.eventType) dbQuery = dbQuery.eq('event_type', filters.eventType);
-        if (filters.actorId) dbQuery = dbQuery.eq('actor_id', filters.actorId);
-        if (filters.outcome) dbQuery = dbQuery.eq('outcome', filters.outcome);
 
-        const { data, error } = await dbQuery;
         if (!error && Array.isArray(data)) {
-          return data.map((row: any) => ({
+          const mapped: AuditEventRecord[] = data.map((row: any) => ({
             id: String(row.id),
             eventType: row.event_type,
             actorId: row.actor_id,
             actorName: row.actor_name,
+            actorEmail: row.actor_email || null,
             actorType: row.actor_type,
             actorRole: row.actor_role,
             brokerageId: row.broker_id || row.brokerage_id,
@@ -292,6 +384,10 @@ export class AuditService {
             newValues: row.new_values || undefined,
             createdAt: row.created_at,
           }));
+          return enrichAuditActors(mapped);
+        }
+        if (error) {
+          logger.warn('[AuditService] Supabase listAuditEvents query error:', error.message);
         }
       } catch (err: any) {
         logger.warn('[AuditService] Supabase listAuditEvents fallback:', err.message);
@@ -321,11 +417,9 @@ export class AuditService {
     if (filters.outcome) {
       results = results.filter((e) => e.outcome === filters.outcome);
     }
-    if (filters.limit) {
-      results = results.slice(0, filters.limit);
-    }
+    results = results.slice(offset, offset + limit);
 
-    return results;
+    return enrichAuditActors(results);
   }
 
   /**

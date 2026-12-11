@@ -24,12 +24,6 @@ function todayIsoDate() {
   return new Date().toISOString().split('T')[0];
 }
 
-function formatPhp(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return '₱0';
-  return `₱${Math.round(num).toLocaleString('en-PH')}`;
-}
-
 export default function MarkSoldModal({
   isOpen,
   onClose,
@@ -47,8 +41,6 @@ export default function MarkSoldModal({
   const [clientOptions, setClientOptions] = useState([]);
   const [clientSelectValue, setClientSelectValue] = useState(CUSTOM_CLIENT_VALUE);
   const [clientName, setClientName] = useState('');
-  const [commissionRate, setCommissionRate] = useState('5');
-  const [agentSplitPercentage, setAgentSplitPercentage] = useState('60');
   const [notes, setNotes] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -64,8 +56,6 @@ export default function MarkSoldModal({
     setDeveloperName(property.developerName || property.developer_name || '');
     setClientName(defaultClientName || '');
     setClientSelectValue(CUSTOM_CLIENT_VALUE);
-    setCommissionRate('5');
-    setAgentSplitPercentage('60');
     setNotes('');
     setError('');
 
@@ -107,10 +97,6 @@ export default function MarkSoldModal({
   }, [isOpen, property, defaultClientName]);
 
   const numericTcp = Number(tcp) || 0;
-  const numericCommRate = Number(commissionRate) || 0;
-  const numericAgentSplit = Number(agentSplitPercentage) || 0;
-  const grossCommission = (numericTcp * numericCommRate) / 100;
-  const agentNetCommission = (grossCommission * numericAgentSplit) / 100;
 
   const handleClientSelectChange = (val) => {
     setClientSelectValue(val);
@@ -142,14 +128,6 @@ export default function MarkSoldModal({
       setError('Please select or enter the buyer name.');
       return;
     }
-    if (!Number.isFinite(numericCommRate) || numericCommRate < 0 || numericCommRate > 100) {
-      setError('Commission rate must be between 0% and 100%.');
-      return;
-    }
-    if (!Number.isFinite(numericAgentSplit) || numericAgentSplit < 0 || numericAgentSplit > 100) {
-      setError('Agent split must be between 0% and 100%.');
-      return;
-    }
 
     setError('');
     setIsSubmitting(true);
@@ -161,8 +139,6 @@ export default function MarkSoldModal({
         paymentMethod,
         developerName: developerName.trim(),
         clientName: clientName.trim(),
-        commissionRate: numericCommRate,
-        agentSplitPercentage: numericAgentSplit,
         payoutStatus: 'UNPAID',
         inquiryId: inquiryId || undefined,
         agentId: agentId || undefined,
@@ -321,64 +297,6 @@ export default function MarkSoldModal({
                   />
                 </div>
               </Field>
-
-              {/* Commission Breakdown */}
-              <div className="flex flex-col gap-3 border-t border-outline pt-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Field className="gap-1.5">
-                    <FieldLabel htmlFor="sold-commission-rate" className="text-sm font-medium text-on-surface">
-                      Commission Rate (%)
-                    </FieldLabel>
-                    <Input
-                      id="sold-commission-rate"
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      disabled={isSubmitting}
-                      value={commissionRate}
-                      onChange={(e) => setCommissionRate(e.target.value)}
-                      className="h-11 px-4 rounded-lg border-outline bg-surface text-sm tabular-nums"
-                    />
-                  </Field>
-
-                  <Field className="gap-1.5">
-                    <FieldLabel htmlFor="sold-agent-split" className="text-sm font-medium text-on-surface">
-                      Agent Split (%)
-                    </FieldLabel>
-                    <Input
-                      id="sold-agent-split"
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="1"
-                      disabled={isSubmitting}
-                      value={agentSplitPercentage}
-                      onChange={(e) => setAgentSplitPercentage(e.target.value)}
-                      className="h-11 px-4 rounded-lg border-outline bg-surface text-sm tabular-nums"
-                    />
-                  </Field>
-                </div>
-
-                {numericTcp > 0 && (
-                  <div className="grid grid-cols-2 gap-3 rounded-lg border border-outline bg-surface-variant/40 px-4 py-3 text-xs">
-                    <div>
-                      <span className="text-on-surface-variant block">Gross Commission</span>
-                      <span className="font-semibold text-on-surface text-sm tabular-nums">
-                        {formatPhp(grossCommission)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-on-surface-variant block">
-                        Agent Net ({agentName || 'Assigned Agent'})
-                      </span>
-                      <span className="font-semibold text-primary text-sm tabular-nums">
-                        {formatPhp(agentNetCommission)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </div>
 
               {/* Closing Notes */}
               <div className="border-t border-outline pt-5">

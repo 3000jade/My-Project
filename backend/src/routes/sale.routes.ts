@@ -15,7 +15,7 @@ router.get('/', requireAuth, requireRole(['agent', 'broker', 'sales_admin', 'adm
 
 /**
  * GET /api/sales/pipeline-metrics
- * Aggregate deal pipeline statistics and projected commission
+ * Aggregate deal pipeline statistics
  */
 router.get('/pipeline-metrics', requireAuth, requireRole(['agent', 'broker', 'sales_admin', 'admin']), SaleController.getPipelineMetrics);
 

@@ -29,7 +29,7 @@ const CMS_TABS = [
   { id: 'home', label: 'Homepage', icon: Home },
   { id: 'about', label: 'About Us', icon: Users },
   { id: 'contact', label: 'Contact', icon: Phone },
-  { id: 'guides', label: 'Guides', icon: BookOpen },
+  { id: 'guides', label: 'Guides', icon: BookOpen, hidden: true },
 ];
 
 export default function AdminCmsPage() {
@@ -180,7 +180,7 @@ export default function AdminCmsPage() {
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <TabsList className="h-auto p-1 bg-surface-variant border border-outline rounded-lg">
-              {CMS_TABS.map((tab) => {
+              {CMS_TABS.filter((tab) => !tab.hidden).map((tab) => {
                 const Icon = tab.icon;
                 return (
                   <TabsTrigger

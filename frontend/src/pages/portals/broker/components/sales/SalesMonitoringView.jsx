@@ -5,7 +5,6 @@ import {
   Download,
   Printer,
   TrendingUp,
-  Banknote,
   Briefcase,
   Activity,
   AlertCircle,
@@ -194,8 +193,8 @@ export default function SalesMonitoringView() {
         </div>
       ) : (
         <>
-          {/* Top 4 Executive KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Top 3 Executive KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {kpis.targetAmount ? (
               <KpiCard
                 variant="progress"
@@ -217,15 +216,6 @@ export default function SalesMonitoringView() {
                 footerText={canSetTarget ? 'No goal set yet — click Set Target' : 'All-time verified sales'}
               />
             )}
-
-            <KpiCard
-              variant="trend"
-              statusVariant="success"
-              title="Brokerage Commission"
-              value={formatPesoCompact(kpis.earnedBrokerageCommission)}
-              icon={Banknote}
-              footerText={`+${formatPesoCompact(kpis.projectedBrokerageCommission)} projected from pending`}
-            />
 
             <KpiCard
               variant="trend"

@@ -33,8 +33,6 @@ export const createSaleSchema = z.object({
   property_value: z.number().positive('Property valuation must be greater than zero.'),
   status: z.enum(['COMPLETED', 'PENDING', 'CANCELLED']).default('PENDING'),
   deal_stage: DealStageEnum.optional(),
-  commission_rate: z.number().min(0).max(100).optional().default(5.0),
-  agent_split_percentage: z.number().min(0).max(100).optional().default(60.0),
   payout_status: PayoutStatusEnum.optional().default('UNPAID'),
   notes: z.string().optional().default(''),
   developer_name: z.string().trim().max(150).optional().default(''),
@@ -51,8 +49,6 @@ export const updateSaleSchema = z.object({
   notes: z.string().optional(),
   property_value: z.number().positive().optional(),
   sale_date: z.string().optional(),
-  commission_rate: z.number().min(0).max(100).optional(),
-  agent_split_percentage: z.number().min(0).max(100).optional(),
   payment_method: z.string().trim().max(60).optional(),
 });
 

@@ -13,13 +13,26 @@ import {
   Archive,
   Building2,
   ArrowLeftRight,
+  KeyRound,
 } from 'lucide-react';
 import useAdminUsersSocket from '@/hooks/useAdminUsersSocket';
 import apiClient from '../../services/apiClient';
+import { authService } from '../../services/authService';
 import { branchService } from '@/services/branchService';
 import MoveBranchModal from './MoveBranchModal';
 import { cn } from '@/utils/cn';
+import { useToast } from '@/components/ui';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Select,
   SelectTrigger,
@@ -80,6 +93,9 @@ function getVerificationBadge(u) {
   );
 }
 
+const SHOW_MOVE_BRANCH = false;
+const SHOW_TRANSFER_WORK = false;
+
 export default function BrokerWorkspaceDirectory({
   brokers = [],
   loadingBrokers = false,
@@ -96,9 +112,38 @@ export default function BrokerWorkspaceDirectory({
   onTransferWork,
   refreshTrigger = 0,
 }) {
+  const { toast } = useToast();
   const [selectedBrokerId, setSelectedBrokerId] = useState(null);
   const [branches, setBranches] = useState([]);
   const [moveBranchTarget, setMoveBranchTarget] = useState(null);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState(null);
+  const [resettingPassword, setResettingPassword] = useState(false);
+
+  const handleConfirmResetPassword = async () => {
+    const email = String(resetPasswordTarget?.email || '').trim();
+    if (!email || resettingPassword) return;
+    setResettingPassword(true);
+    try {
+      await authService.forgotPassword(email, `${window.location.origin}/reset-password`);
+      toast({
+        title: 'Password Reset Email Sent',
+        description: `Sent reset instructions to ${email}.`,
+        variant: 'success',
+      });
+      setResetPasswordTarget(null);
+    } catch (err) {
+      toast({
+        title: 'Reset Failed',
+        description:
+          err?.response?.data?.error ||
+          err?.message ||
+          'Unable to send password reset email right now.',
+        variant: 'destructive',
+      });
+    } finally {
+      setResettingPassword(false);
+    }
+  };
 
   useEffect(() => {
     branchService
@@ -326,14 +371,26 @@ export default function BrokerWorkspaceDirectory({
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {SHOW_MOVE_BRANCH && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setMoveBranchTarget(selectedBroker)}
+                      className="h-11 gap-2"
+                    >
+                      <Building2 className="size-4 text-primary" aria-hidden="true" />
+                      Move Branch
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setMoveBranchTarget(selectedBroker)}
+                    disabled={!selectedBroker.email || resettingPassword}
+                    onClick={() => setResetPasswordTarget(selectedBroker)}
                     className="h-11 gap-2"
                   >
-                    <Building2 className="size-4 text-primary" aria-hidden="true" />
-                    Move Branch
+                    <KeyRound className="size-4 text-primary" aria-hidden="true" />
+                    Reset Password
                   </Button>
                   {onAddAgentForBroker && (
                     <Button
@@ -585,7 +642,7 @@ export default function BrokerWorkspaceDirectory({
                         </div>
                       )}
 
-                      {onTransferWork && (
+                      {SHOW_TRANSFER_WORK && onTransferWork && (
                         <div className="border-t border-outline pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                           <div className="flex flex-col gap-0.5">
                             <h4 className="text-sm font-semibold text-on-surface">
@@ -649,6 +706,38 @@ export default function BrokerWorkspaceDirectory({
           }
         }}
       />
+
+      <AlertDialog
+        open={Boolean(resetPasswordTarget)}
+        onOpenChange={(open) => {
+          if (!open && !resettingPassword) setResetPasswordTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Send Password Reset Email?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will email a password reset link to{' '}
+              <span className="font-semibold text-on-surface">
+                {resetPasswordTarget?.email || 'this account'}
+              </span>{' '}
+              so they can choose a new password.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resettingPassword}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleConfirmResetPassword();
+              }}
+              disabled={resettingPassword}
+            >
+              {resettingPassword ? 'Sending...' : 'Send Reset Link'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

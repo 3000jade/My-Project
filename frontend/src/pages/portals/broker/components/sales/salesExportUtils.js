@@ -26,8 +26,6 @@ export function buildMonitoringCsv(data) {
     row(['Closed Deals Count', kpis.closedDealsCount ?? 0]),
     row(['Sales Target (PHP)', kpis.targetAmount ?? 'Not Set']),
     row(['Target Progress (%)', kpis.targetProgressPercent ?? 'N/A']),
-    row(['Earned Brokerage Commission (PHP)', kpis.earnedBrokerageCommission ?? 0]),
-    row(['Projected Brokerage Commission (PHP)', kpis.projectedBrokerageCommission ?? 0]),
     row(['Active Pipeline Value (PHP)', kpis.activePipelineValue ?? 0]),
     row(['Active Pipeline Count', kpis.activePipelineCount ?? 0]),
     row(['Lead-to-Sale Conversion (%)', kpis.conversionRate ?? 0]),
@@ -367,7 +365,6 @@ export function printMonitoringReportA4(data, options = {}) {
     printedBy: options.printedBy || 'Managing Broker',
     summaryItems: [
       { label: 'Closed Sales', value: php(kpis.closedSalesValue), highlight: true },
-      { label: 'Commission', value: php(kpis.earnedBrokerageCommission) },
       { label: 'Active Pipeline', value: php(kpis.activePipelineValue) },
       { label: 'Conversion', value: `${kpis.conversionRate ?? 0}%` },
     ],

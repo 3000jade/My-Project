@@ -120,6 +120,7 @@ export interface AuditEventRecord {
   eventType: string;
   actorId?: string | null;
   actorName?: string;
+  actorEmail?: string | null;
   actorType: 'human' | 'guest' | 'system' | 'integration';
   actorRole?: string;
   brokerageId: string;

@@ -14,10 +14,6 @@ export interface SaleItem {
   property_value: number;
   status: 'COMPLETED' | 'PENDING' | 'CANCELLED';
   deal_stage: 'IN_NEGOTIATION' | 'UNDER_CONTRACT' | 'CONVEYANCE' | 'COMPLETED';
-  commission_rate: number;
-  gross_commission: number;
-  agent_split_percentage: number;
-  agent_net_commission: number;
   payout_status: 'UNPAID' | 'PARTIALLY_RELEASED' | 'PAID';
   notes: string;
   developer_name?: string;
@@ -52,19 +48,10 @@ export interface SalesPipelineMetrics {
   activePipelineValue: number;
   closedDealsCount: number;
   closedSalesVolume: number;
-  estimatedNetCommission: number;
 }
 
 function normalizeSaleRecord(raw: any): SaleItem {
   const property_value = Number(raw.property_value || 0);
-  const commission_rate = Number(raw.commission_rate ?? 5.0);
-  const agent_split_percentage = Number(raw.agent_split_percentage ?? 60.0);
-  const gross_commission = Number(
-    raw.gross_commission ?? ((property_value * commission_rate) / 100)
-  );
-  const agent_net_commission = Number(
-    raw.agent_net_commission ?? ((gross_commission * agent_split_percentage) / 100)
-  );
 
   let deal_stage: DealStage = raw.deal_stage;
   if (!deal_stage) {
@@ -94,10 +81,6 @@ function normalizeSaleRecord(raw: any): SaleItem {
     property_value,
     status: raw.status || 'PENDING',
     deal_stage,
-    commission_rate,
-    gross_commission,
-    agent_split_percentage,
-    agent_net_commission,
     payout_status,
     notes: raw.notes || '',
     developer_name: raw.developer_name || '',
@@ -123,8 +106,6 @@ const initialSales: SaleItem[] = [
     property_value: 68000000,
     status: "COMPLETED",
     deal_stage: "COMPLETED",
-    commission_rate: 5.0,
-    agent_split_percentage: 65.0,
     payout_status: "PAID",
     notes: "Full deed of absolute sale executed. Verified by legal department.",
     created_at: "2026-08-25T10:00:00Z"
@@ -141,8 +122,6 @@ const initialSales: SaleItem[] = [
     property_value: 85500000,
     status: "PENDING",
     deal_stage: "CONVEYANCE",
-    commission_rate: 5.0,
-    agent_split_percentage: 60.0,
     payout_status: "UNPAID",
     notes: "Earnest deposit received. Awaiting bank mortgage release letter.",
     created_at: "2026-09-02T14:30:00Z"
@@ -159,8 +138,6 @@ const initialSales: SaleItem[] = [
     property_value: 185000000,
     status: "PENDING",
     deal_stage: "IN_NEGOTIATION",
-    commission_rate: 4.5,
-    agent_split_percentage: 60.0,
     payout_status: "UNPAID",
     notes: "Offer to purchase draft currently under family council review.",
     created_at: "2026-09-04T11:00:00Z"
@@ -177,8 +154,6 @@ const initialSales: SaleItem[] = [
     property_value: 145000000,
     status: "COMPLETED",
     deal_stage: "COMPLETED",
-    commission_rate: 5.0,
-    agent_split_percentage: 70.0,
     payout_status: "PAID",
     notes: "Foreign executive inward investment remitted via accredited escrow.",
     created_at: "2026-08-15T09:00:00Z"
@@ -195,8 +170,6 @@ const initialSales: SaleItem[] = [
     property_value: 210000000,
     status: "COMPLETED",
     deal_stage: "COMPLETED",
-    commission_rate: 5.0,
-    agent_split_percentage: 70.0,
     payout_status: "PAID",
     notes: "Direct transfer of title to family holding corporation.",
     created_at: "2026-07-20T16:00:00Z"
@@ -213,8 +186,6 @@ const initialSales: SaleItem[] = [
     property_value: 420000000,
     status: "CANCELLED",
     deal_stage: "IN_NEGOTIATION",
-    commission_rate: 4.0,
-    agent_split_percentage: 60.0,
     payout_status: "UNPAID",
     notes: "Cancelled during initial escrow negotiation due to foreign equity structure issues.",
     created_at: "2026-07-02T13:15:00Z"
@@ -358,7 +329,7 @@ export class SaleService {
   }
 
   /**
-   * Calculates comprehensive pipeline and commission metrics for an agent
+   * Calculates comprehensive pipeline metrics for an agent
    */
   public static async getAgentSalesPipelineMetrics(
     agentId: string,
@@ -369,18 +340,14 @@ export class SaleService {
     let activePipelineValue = 0;
     let closedDealsCount = 0;
     let closedSalesVolume = 0;
-    let estimatedNetCommission = 0;
 
     for (const sale of sales) {
       if (sale.deal_stage === 'COMPLETED' || sale.status === 'COMPLETED') {
         closedDealsCount++;
         closedSalesVolume += sale.property_value;
-        estimatedNetCommission += sale.agent_net_commission;
       } else if (sale.status !== 'CANCELLED') {
         activePipelineCount++;
         activePipelineValue += sale.property_value;
-        // Include earned/projected net commission
-        estimatedNetCommission += sale.agent_net_commission;
       }
     }
 
@@ -390,7 +357,6 @@ export class SaleService {
       activePipelineValue,
       closedDealsCount,
       closedSalesVolume,
-      estimatedNetCommission,
     };
   }
 

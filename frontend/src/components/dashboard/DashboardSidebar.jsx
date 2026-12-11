@@ -113,15 +113,16 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       items: [
         { to: '/admin/users', label: 'Users', icon: Shield },
         { to: '/admin/cms', label: 'Website CMS', icon: Globe },
-        { to: '/admin/data-management', label: 'Data Management', icon: Database },
+        { to: '/admin/data-management', label: 'Data Management', icon: Database, hidden: true },
         { to: '/admin/audit', label: 'Audit Trail', icon: ShieldCheck },
       ],
     },
     {
       title: 'Sales Admin',
+      hidden: true,
       items: [
-        { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
-        { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
+        { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard, hidden: true },
+        { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp, hidden: true },
       ],
     },
   ];
@@ -279,15 +280,20 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
         className="px-3 py-3 gap-4 group-data-[collapsible=icon]:px-2 custom-scrollbar"
         data-lenis-prevent="true"
       >
-        {sections.map((section) => (
-          <SidebarGroup key={section.title} className="p-0">
-            {section.title && section.items.length > 1 && (
-              <SidebarGroupLabel className="text-xs font-semibold text-tertiary-container/80 uppercase tracking-wider px-2">
-                {section.title}
-              </SidebarGroupLabel>
-            )}
-            <SidebarMenu className="gap-1">
-              {section.items.map((link) => {
+        {sections
+          .filter((section) => !section.hidden)
+          .map((section) => {
+            const visibleItems = section.items.filter((item) => !item.hidden);
+            if (visibleItems.length === 0) return null;
+            return (
+              <SidebarGroup key={section.title} className="p-0">
+                {section.title && visibleItems.length > 1 && (
+                  <SidebarGroupLabel className="text-xs font-semibold text-tertiary-container/80 uppercase tracking-wider px-2">
+                    {section.title}
+                  </SidebarGroupLabel>
+                )}
+                <SidebarMenu className="gap-1">
+                  {visibleItems.map((link) => {
                 const Icon = link.icon;
                 const isProperties = link.label === 'Properties';
                 const isAgents = link.label === 'Agents';
@@ -415,7 +421,8 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
               })}
             </SidebarMenu>
           </SidebarGroup>
-        ))}
+            );
+          })}
       </SidebarContent>
 
       {/* Bottom Pinned Settings */}

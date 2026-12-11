@@ -62,16 +62,16 @@ export function exportRowsToCsv(filename, rows = []) {
   const headers = Object.keys(rows[0]);
   const escapeCell = (val) => {
     const str = String(val ?? '');
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;
   };
   const csvLines = [
-    headers.join(','),
+    headers.map(escapeCell).join(','),
     ...rows.map((row) => headers.map((h) => escapeCell(row[h])).join(',')),
   ];
-  const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob([`\uFEFF${csvLines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

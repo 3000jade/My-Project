@@ -2,11 +2,10 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ShieldCheck,
   Search,
-  Filter,
   Download,
   FileText,
   CheckCircle2,
-  XCircle,
+  AlertCircle,
   RefreshCw,
   Eye,
   Layers,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Spinner } from '@/components/ui';
 import KpiCard from '@/components/ui/cards/KpiCard';
+import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimitives';
 import DataTable from '../../../components/dashboard/DataTable';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -31,8 +31,15 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  CardFooter,
 } from '@/components/ui/card';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableHead,
+  TableCell,
+} from '@/components/ui/table';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import {
   Sheet,
@@ -44,9 +51,189 @@ import {
 import { auditService } from '../../../services/auditService';
 import { cn } from '@/utils/cn';
 
+const ACTION_LABEL_MAP = {
+  'property.created': 'Property Created',
+  'property.updated': 'Property Updated',
+  'property.deleted': 'Property Deleted',
+  'property.edit_approved': 'Property Edit Approved',
+  'property.edit_rejected': 'Property Edit Rejected',
+  'property.status_changed': 'Property Status Updated',
+  'property.sold': 'Property Marked Sold',
+  'inquiry.created': 'Inquiry Received',
+  'inquiry.assigned': 'Inquiry Assigned',
+  'inquiry.updated': 'Inquiry Updated',
+  'inquiry.closed': 'Inquiry Closed',
+  'agent.created': 'Agent Added',
+  'agent.registered': 'Agent Registered',
+  'agent.updated': 'Agent Updated',
+  'agent.status_changed': 'Agent Status Updated',
+  'agent.verified': 'Agent Verified',
+  'admin.user_created': 'User Account Created',
+  'admin.account_suspended': 'Account Suspended',
+  'admin.user_email_updated': 'User Email Updated',
+  'admin.user_branch_updated': 'User Branch Updated',
+  'auth.account_created': 'New Account Registered',
+  'auth.login': 'User Signed In',
+  'auth.login_denied': 'Sign-In Blocked',
+  'auth.logout': 'User Signed Out',
+  'auth.password_updated': 'Password Updated',
+  'appointment.created': 'Appointment Scheduled',
+  'appointment.updated': 'Appointment Updated',
+  'appointment.deleted': 'Appointment Removed',
+  'client.created': 'Client Added',
+  'client.updated': 'Client Updated',
+  'client.deleted': 'Client Removed',
+  'sale.created': 'Sale Recorded',
+  'sale.updated': 'Sale Updated',
+  'sale.deleted': 'Sale Removed',
+  'cms.created': 'Website Content Added',
+  'cms.updated': 'Website Content Updated',
+  'cms.deleted': 'Website Content Deleted',
+  'branch.created': 'Branch Created',
+  'branch.updated': 'Branch Updated',
+  'branch.deleted': 'Branch Removed',
+  'profile.updated': 'Profile Updated',
+  'audit.tamper_denied': 'Edit Attempt Blocked',
+  'audit.exported': 'Activity Log Exported',
+};
+
+const ROLE_LABEL_MAP = {
+  admin: 'Admin',
+  super_admin: 'Admin',
+  broker: 'Managing Broker',
+  sales_admin: 'Sales Admin',
+  agent: 'Agent',
+  client: 'Client',
+  human: 'Staff',
+  system: 'System',
+};
+
+const TARGET_TYPE_LABEL_MAP = {
+  property: 'Property',
+  inquiry: 'Inquiry',
+  agent: 'Agent',
+  user: 'User Account',
+  auth: 'Account',
+  admin: 'Admin',
+  profile: 'Profile',
+  client: 'Client',
+  sale: 'Sale',
+  sales_admin: 'Sales Admin',
+  appointment: 'Appointment',
+  branch: 'Branch',
+  cms: 'Website CMS',
+  invitation: 'Invitation',
+  notification: 'Notification',
+  audit_event: 'Activity Record',
+};
+
+const FIELD_LABEL_MAP = {
+  list_price: 'Listing Price',
+  price: 'Price',
+  standard_status: 'Status',
+  status: 'Status',
+  staging_notes: 'Notes',
+  assigned_to: 'Assigned User ID',
+  assigned_to_name: 'Assigned To',
+  accreditation_status: 'Accreditation Status',
+  valid_until: 'Valid Until',
+  title: 'Title',
+  description: 'Description',
+  property_value: 'Property Value',
+};
+
+function toTitleCase(raw = '') {
+  return String(raw)
+    .replace(/[._-]+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function formatActionLabel(eventType) {
+  if (!eventType) return 'System Activity';
+  const key = String(eventType).toLowerCase();
+  return ACTION_LABEL_MAP[key] || toTitleCase(key);
+}
+
+function formatRoleLabel(role, actorType) {
+  const key = String(role || actorType || 'system').toLowerCase();
+  return ROLE_LABEL_MAP[key] || toTitleCase(key);
+}
+
+function formatTargetType(targetType) {
+  if (!targetType) return 'Record';
+  const key = String(targetType).toLowerCase();
+  return TARGET_TYPE_LABEL_MAP[key] || toTitleCase(key);
+}
+
+function formatOutcomeLabel(outcome) {
+  const key = String(outcome || '').toLowerCase();
+  if (key === 'success') return 'Completed';
+  if (key === 'denied') return 'Blocked';
+  return toTitleCase(key || 'Recorded');
+}
+
+function formatLocalDateTime(iso) {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  const datePart = date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+  const timePart = date.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+function formatFieldLabel(key) {
+  const normalized = String(key || '').toLowerCase();
+  return FIELD_LABEL_MAP[normalized] || toTitleCase(key);
+}
+
+function formatFieldValue(key, value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') {
+    const lowerKey = String(key || '').toLowerCase();
+    if (lowerKey.includes('price') || lowerKey.includes('value') || lowerKey.includes('amount')) {
+      return `₱${value.toLocaleString('en-PH')}`;
+    }
+    return value.toLocaleString('en-PH');
+  }
+  if (typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+  const str = String(value);
+  if (/^[a-z]+_[a-z_]+$/.test(str)) {
+    return toTitleCase(str);
+  }
+  return str;
+}
+
+function buildDiffRows(previousValues, newValues) {
+  const prev = previousValues && typeof previousValues === 'object' ? previousValues : {};
+  const next = newValues && typeof newValues === 'object' ? newValues : {};
+  const keys = Array.from(new Set([...Object.keys(prev), ...Object.keys(next)]));
+  return keys.map((key) => ({
+    key,
+    label: formatFieldLabel(key),
+    before: formatFieldValue(key, prev[key]),
+    after: formatFieldValue(key, next[key]),
+  }));
+}
+
+const PAGE_SIZE = 200;
+
 export default function AdminAuditPage() {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedOutcome, setSelectedOutcome] = useState('all');
@@ -56,17 +243,45 @@ export default function AdminAuditPage() {
 
   const fetchEvents = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const data = await auditService.listAuditEvents();
+      const data = await auditService.listAuditEvents({ limit: PAGE_SIZE, offset: 0 });
       if (Array.isArray(data)) {
         setEvents(data);
+        setHasMore(data.length >= PAGE_SIZE);
+      } else {
+        setEvents([]);
+        setHasMore(false);
       }
     } catch (err) {
-      console.warn('Failed to fetch audit events:', err.message);
+      setError(err?.response?.data?.error || err?.message || 'Unable to load the activity log right now.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const batch = await auditService.listAuditEvents({ limit: PAGE_SIZE, offset: events.length });
+      if (Array.isArray(batch) && batch.length > 0) {
+        setEvents((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          const unique = batch.filter((item) => !seen.has(item.id));
+          return [...prev, ...unique];
+        });
+        setHasMore(batch.length >= PAGE_SIZE);
+      } else {
+        setHasMore(false);
+      }
+    } catch (err) {
+      setError(err?.response?.data?.error || err?.message || 'Unable to load more activities.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [events.length, hasMore, loadingMore]);
 
   useEffect(() => {
     fetchEvents();
@@ -78,25 +293,35 @@ export default function AdminAuditPage() {
         return false;
       }
       if (selectedCategory !== 'all') {
-        if (selectedCategory === 'property' && !e.eventType?.startsWith('property.')) return false;
-        if (selectedCategory === 'inquiry' && !e.eventType?.startsWith('inquiry.')) return false;
-        if (selectedCategory === 'agent' && !e.eventType?.startsWith('agent.')) return false;
+        const et = String(e.eventType || '').toLowerCase();
+        if (selectedCategory === 'property' && !et.startsWith('property.')) return false;
+        if (selectedCategory === 'inquiry' && !et.startsWith('inquiry.')) return false;
+        if (selectedCategory === 'appointment' && !et.startsWith('appointment.')) return false;
+        if (selectedCategory === 'sales' && !et.startsWith('sale.') && !et.startsWith('sales_admin.') && !et.startsWith('client.')) return false;
+        if (selectedCategory === 'agent' && !et.startsWith('agent.') && !et.startsWith('invitation.') && !et.startsWith('branch.')) return false;
+        if (selectedCategory === 'cms' && !et.startsWith('cms.')) return false;
         if (
           selectedCategory === 'security' &&
-          !e.eventType?.startsWith('auth.') &&
-          !e.eventType?.startsWith('audit.')
+          !et.startsWith('auth.') &&
+          !et.startsWith('admin.') &&
+          !et.startsWith('profile.') &&
+          !et.startsWith('audit.')
         ) {
           return false;
         }
       }
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
-        const matchesActor = e.actorName?.toLowerCase().includes(query);
+        const actionLabel = formatActionLabel(e.eventType).toLowerCase();
+        const matchesActor =
+          e.actorName?.toLowerCase().includes(query) ||
+          e.actorEmail?.toLowerCase().includes(query);
         const matchesTarget =
           e.targetTitle?.toLowerCase().includes(query) ||
           e.targetId?.toLowerCase().includes(query);
         const matchesCorr = e.correlationId?.toLowerCase().includes(query);
-        const matchesEvent = e.eventType?.toLowerCase().includes(query);
+        const matchesEvent =
+          e.eventType?.toLowerCase().includes(query) || actionLabel.includes(query);
         const matchesReason = e.reason?.toLowerCase().includes(query);
         if (!matchesActor && !matchesTarget && !matchesCorr && !matchesEvent && !matchesReason) {
           return false;
@@ -107,8 +332,14 @@ export default function AdminAuditPage() {
   }, [events, selectedCategory, selectedOutcome, searchQuery]);
 
   const totalCount = events.length;
-  const propertyMutationsCount = events.filter((e) => e.eventType?.startsWith('property.')).length;
-  const denialsCount = events.filter((e) => e.outcome === 'denied').length;
+  const propertyUpdatesCount = events.filter((e) => e.eventType?.startsWith('property.')).length;
+  const blockedCount = events.filter((e) => e.outcome === 'denied').length;
+  const hasActiveFilters = Boolean(searchQuery) || selectedCategory !== 'all' || selectedOutcome !== 'all';
+
+  const activeDiffRows = useMemo(
+    () => (activeEvent ? buildDiffRows(activeEvent.previousValues, activeEvent.newValues) : []),
+    [activeEvent]
+  );
 
   const handleExport = async () => {
     setExporting(true);
@@ -118,7 +349,7 @@ export default function AdminAuditPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `human-shelter-audit-export-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `human-shelter-activity-log-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -126,11 +357,11 @@ export default function AdminAuditPage() {
 
       setExportNotice({
         count: payload.count || events.length,
-        timestamp: new Date().toLocaleTimeString(),
+        timestamp: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }),
       });
       setTimeout(() => setExportNotice(null), 5000);
     } catch (err) {
-      console.warn('Export failed:', err.message);
+      setError(err?.response?.data?.error || err?.message || 'Unable to export the activity log.');
     } finally {
       setExporting(false);
     }
@@ -138,60 +369,76 @@ export default function AdminAuditPage() {
 
   const columns = [
     {
-      header: 'Timestamp (UTC)',
+      header: 'Date & Time',
       accessor: 'createdAt',
       render: (row) => (
-        <span className="font-sans tabular-nums text-xs text-on-surface">
-          {row.createdAt ? new Date(row.createdAt).toISOString().replace('T', ' ').slice(0, 19) : '—'}
+        <span className="tabular-nums text-xs text-on-surface whitespace-nowrap">
+          {formatLocalDateTime(row.createdAt)}
         </span>
       ),
     },
     {
-      header: 'Event Type',
+      header: 'Action',
       accessor: 'eventType',
       render: (row) => {
         let badgeColor = 'bg-teal-50 text-primary border-teal-200';
-        if (row.eventType?.startsWith('property.')) badgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
-        if (row.eventType?.startsWith('audit.') || row.eventType?.startsWith('auth.')) {
-          badgeColor = 'bg-red-50 text-red-600 border-red-200';
+        if (row.eventType?.startsWith('property.')) {
+          badgeColor = 'bg-blue-50 text-blue-700 border-blue-200';
         }
-        if (row.eventType?.startsWith('agent.')) badgeColor = 'bg-amber-50 text-amber-700 border-amber-200';
+        if (row.eventType?.startsWith('audit.') || row.eventType?.startsWith('auth.')) {
+          badgeColor = 'bg-red-50 text-red-700 border-red-200';
+        }
+        if (row.eventType?.startsWith('agent.')) {
+          badgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
+        }
 
         return (
-          <span className={cn('px-2 py-0.5 rounded-sm text-xs font-medium border', badgeColor)}>
-            {row.eventType}
+          <span
+            className={cn(
+              'inline-flex items-center px-2.5 py-0.5 rounded-sm text-xs font-medium border whitespace-nowrap',
+              badgeColor
+            )}
+          >
+            {formatActionLabel(row.eventType)}
           </span>
         );
       },
     },
     {
-      header: 'Actor & Role',
+      header: 'User',
       accessor: 'actorName',
       render: (row) => (
-        <div className="flex flex-col">
-          <span className="font-semibold text-xs text-on-surface">{row.actorName || 'System'}</span>
-          <span className="text-xs text-on-surface-variant uppercase tracking-wider">
-            {row.actorRole || row.actorType}
+        <div className="flex flex-col min-w-0 max-w-xs">
+          <span className="font-semibold text-sm text-on-surface truncate">
+            {row.actorName || 'System'}
+          </span>
+          {row.actorEmail && (
+            <span className="text-xs text-on-surface-variant truncate" title={row.actorEmail}>
+              {row.actorEmail}
+            </span>
+          )}
+          <span className="text-xs text-on-surface-variant/80">
+            {formatRoleLabel(row.actorRole, row.actorType)}
           </span>
         </div>
       ),
     },
     {
-      header: 'Target Entity',
+      header: 'Affected Item',
       accessor: 'targetTitle',
       render: (row) => (
-        <div className="flex flex-col max-w-xs truncate">
-          <span className="text-xs font-medium text-on-surface truncate">
-            {row.targetTitle || row.targetId}
+        <div className="flex flex-col max-w-sm min-w-0">
+          <span className="text-sm font-medium text-on-surface truncate">
+            {row.targetTitle || row.targetId || '—'}
           </span>
           <span className="text-xs text-on-surface-variant truncate">
-            {row.targetType} · {row.targetId}
+            {formatTargetType(row.targetType)}
           </span>
         </div>
       ),
     },
     {
-      header: 'Outcome',
+      header: 'Status',
       accessor: 'outcome',
       render: (row) => {
         const isSuccess = row.outcome === 'success';
@@ -200,10 +447,10 @@ export default function AdminAuditPage() {
         return (
           <span
             className={cn(
-              'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border',
+              'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap',
               isSuccess && 'bg-emerald-50 text-emerald-700 border-emerald-200',
-              isDenied && 'bg-red-50 text-red-600 border-red-200',
-              !isSuccess && !isDenied && 'bg-amber-50 text-amber-700 border-amber-200'
+              isDenied && 'bg-red-50 text-red-700 border-red-200',
+              !isSuccess && !isDenied && 'bg-amber-50 text-amber-800 border-amber-200'
             )}
           >
             <span
@@ -213,14 +460,15 @@ export default function AdminAuditPage() {
                 isDenied && 'bg-red-500',
                 !isSuccess && !isDenied && 'bg-amber-500'
               )}
+              aria-hidden="true"
             />
-            <span className="capitalize">{row.outcome}</span>
+            <span>{formatOutcomeLabel(row.outcome)}</span>
           </span>
         );
       },
     },
     {
-      header: 'Actions',
+      header: 'Details',
       accessor: 'id',
       className: 'text-right',
       render: (row) => (
@@ -229,415 +477,402 @@ export default function AdminAuditPage() {
           variant="ghost"
           size="sm"
           onClick={() => setActiveEvent(row)}
-          className="gap-1.5 text-xs text-primary hover:text-primary-hover hover:bg-teal-50"
-          aria-label={`Inspect event ${row.id}`}
+          className="h-9 gap-1.5 text-xs text-primary hover:text-primary-hover hover:bg-tertiary-container/40"
+          aria-label={`View details for ${formatActionLabel(row.eventType)}`}
         >
-          <Eye className="size-4" />
-          <span>Inspect</span>
+          <Eye className="size-4" aria-hidden="true" />
+          <span>View Details</span>
         </Button>
       ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full font-sans">
-      {/* Top Action Bar */}
-      <div className="flex items-center justify-end flex-wrap gap-2">
-        <Button
-          type="button"
-          onClick={fetchEvents}
-          disabled={loading}
-          variant="outline"
-          size="default"
-          className="gap-2 h-11 border-outline hover:bg-background normal-case whitespace-nowrap"
-          aria-label="Refresh audit log"
-        >
-          <RefreshCw className={cn('size-4 text-slate-600', loading && 'motion-safe:animate-spin')} />
-          <span>Refresh</span>
-        </Button>
+    <PageContainer className="font-sans">
+      <SectionStack gap="lg">
+        {exportNotice && (
+          <Alert variant="teal" className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <div>
+                <AlertTitle>Activity Log Exported</AlertTitle>
+                <AlertDescription>
+                  Downloaded {exportNotice.count} activity records at {exportNotice.timestamp}.
+                </AlertDescription>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setExportNotice(null)}
+              className="size-9 shrink-0"
+              aria-label="Dismiss export notice"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          </Alert>
+        )}
 
-        <Button
-          type="button"
-          onClick={handleExport}
-          loading={exporting}
-          className="gap-2 h-11 px-4 bg-primary hover:bg-primary-hover text-white cursor-pointer normal-case whitespace-nowrap"
-          aria-label="Export compliance audit log"
-        >
-          {!exporting && <Download className="size-4 text-white" />}
-          <span>{exporting ? 'Generating Bundle...' : 'Export Compliance Log'}</span>
-        </Button>
-      </div>
+        {error && (
+          <Alert variant="destructive" className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+              <div>
+                <AlertTitle>Could not load activity log</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={fetchEvents}
+              disabled={loading}
+              className="h-11 px-4 shrink-0"
+            >
+              Retry
+            </Button>
+          </Alert>
+        )}
 
-      {/* Export Confirmation Alert Banner */}
-      {exportNotice && (
-        <Alert variant="teal" className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="size-4 shrink-0" />
-            <div>
-              <AlertTitle>Compliance Bundle Generated</AlertTitle>
-              <AlertDescription>
-                Exported {exportNotice.count} immutable evidentiary records at {exportNotice.timestamp}.
-              </AlertDescription>
+        {/* 3-Card Summary Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <KpiCard
+            variant="trend"
+            title="Total Activities"
+            value={totalCount}
+            icon={ShieldCheck}
+            footerText="All recorded system actions"
+          />
+          <KpiCard
+            variant="trend"
+            title="Property Updates"
+            value={propertyUpdatesCount}
+            icon={FileText}
+            footerText="Listing edits, status, and price changes"
+          />
+          <KpiCard
+            variant="action"
+            title="Blocked Actions"
+            value={blockedCount}
+            statusLabel={blockedCount > 0 ? 'Flagged' : 'All Clear'}
+            statusVariant={blockedCount > 0 ? 'destructive' : 'success'}
+            footerText="Denied or unauthorized attempts"
+          />
+        </div>
+
+        {/* Unified Full-Width Activity Log Card */}
+        <Card
+          data-testid="admin-audit-card"
+          className="bg-surface border-outline shadow-none overflow-hidden"
+        >
+          <CardHeader className="p-5 sm:p-6 border-b border-outline flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex flex-col gap-1 min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <CardTitle className="text-lg font-semibold text-on-surface">
+                  Activity Log
+                </CardTitle>
+                <Badge variant="outline" className="tabular-nums text-xs font-medium">
+                  Showing {filteredEvents.length} of {totalCount}
+                </Badge>
+              </div>
+              <CardDescription className="text-sm text-on-surface-variant">
+                Select View Details on any row to see what changed.
+              </CardDescription>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-2 shrink-0">
+              <Button
+                type="button"
+                onClick={fetchEvents}
+                disabled={loading}
+                variant="outline"
+                className="gap-2 h-11 px-4 border-outline text-on-surface hover:bg-background whitespace-nowrap"
+                aria-label="Refresh activity log"
+              >
+                <RefreshCw
+                  className={cn(
+                    'size-4 text-on-surface-variant',
+                    loading && 'motion-safe:animate-spin'
+                  )}
+                  aria-hidden="true"
+                />
+                <span>Refresh</span>
+              </Button>
+
+              <Button
+                type="button"
+                onClick={handleExport}
+                loading={exporting}
+                disabled={exporting}
+                className="gap-2 h-11 px-4 bg-primary hover:bg-primary-hover text-white whitespace-nowrap"
+                aria-label="Export activity log"
+              >
+                {!exporting && <Download className="size-4 text-white" aria-hidden="true" />}
+                <span>{exporting ? 'Exporting...' : 'Export Log'}</span>
+              </Button>
+            </div>
+          </CardHeader>
+
+          {/* Inline Search & Filters */}
+          <div className="p-4 sm:px-6 border-b border-outline bg-background/50 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-on-surface-variant pointer-events-none"
+                aria-hidden="true"
+              />
+              <Input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search by name, email, property, action, or notes..."
+                className="w-full h-11 pl-9 pr-10 rounded-lg border-outline bg-surface text-sm text-on-surface placeholder:text-on-surface-variant"
+                aria-label="Search activity log"
+              />
+              {searchQuery && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 size-9 text-on-surface-variant hover:text-on-surface"
+                  aria-label="Clear search"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+
+            <div className="flex items-center flex-wrap gap-2">
+              <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                <SelectTrigger
+                  className="h-11 w-48 bg-surface border-outline text-sm text-on-surface"
+                  aria-label="Filter by category"
+                >
+                  <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Categories</SelectItem>
+                  <SelectItem value="security">Accounts &amp; Security</SelectItem>
+                  <SelectItem value="property">Properties</SelectItem>
+                  <SelectItem value="inquiry">Inquiries &amp; Messages</SelectItem>
+                  <SelectItem value="appointment">Appointments</SelectItem>
+                  <SelectItem value="sales">Clients &amp; Sales</SelectItem>
+                  <SelectItem value="agent">Agents &amp; Branches</SelectItem>
+                  <SelectItem value="cms">Website CMS</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={selectedOutcome} onValueChange={setSelectedOutcome}>
+                <SelectTrigger
+                  className="h-11 w-40 bg-surface border-outline text-sm text-on-surface"
+                  aria-label="Filter by status"
+                >
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="success">Completed</SelectItem>
+                  <SelectItem value="denied">Blocked</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('all');
+                    setSelectedOutcome('all');
+                  }}
+                  className="h-11 px-3 text-sm text-on-surface-variant hover:text-on-surface"
+                >
+                  Reset
+                </Button>
+              )}
             </div>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setExportNotice(null)}
-            aria-label="Dismiss notice"
-          >
-            <X className="size-4" />
-          </Button>
-        </Alert>
-      )}
 
-      {/* Top KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard
-          variant="trend"
-          title="Total Evidentiary Records"
-          value={totalCount}
-          icon={ShieldCheck}
-          footerText="100% append-only verified by PostgreSQL RLS"
-        />
-        <KpiCard
-          variant="trend"
-          title="Listing Mutations Reviewed"
-          value={propertyMutationsCount}
-          icon={FileText}
-          footerText="Field-level JSON change diffs stored in audit log"
-        />
-        <KpiCard
-          variant="action"
-          title="Security & Tamper Denials"
-          value={denialsCount}
-          statusLabel={denialsCount > 0 ? 'Flagged' : 'Secure'}
-          statusVariant={denialsCount > 0 ? 'destructive' : 'success'}
-          footerText="Zero authorized record modification attempts allowed"
-        />
-        <KpiCard
-          variant="progress"
-          title="Filtered View"
-          value={filteredEvents.length}
-          progress={totalCount ? Math.round((filteredEvents.length / totalCount) * 100) : 0}
-          targetLabel="Events matching active criteria"
-        />
-      </div>
-
-      {/* Asymmetric 8/4 Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 min-w-0 flex flex-col gap-4">
-          <Card className="bg-surface border-outline shadow-xs">
-            <CardContent className="p-4 flex flex-col gap-4">
-              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                <div className="relative flex-1 min-w-0">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400 pointer-events-none" />
-                  <Input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by actor, property, inquiry, or correlation ID..."
-                    className="w-full h-11 pl-9 pr-10 rounded-lg border-outline bg-background text-sm text-on-surface placeholder:text-slate-400"
-                    aria-label="Filter audit events by keyword"
-                  />
-                  {searchQuery && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 size-9 text-slate-400 hover:text-slate-600"
-                      aria-label="Clear search"
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  )}
-                </div>
-
-                <div className="flex items-center flex-wrap gap-2">
-                  <div className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-                    <Filter className="size-4 text-slate-400" />
-                    <span>Category:</span>
-                  </div>
-
-                  <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                    <SelectTrigger
-                      className="h-11 w-52 bg-surface border-outline text-xs text-on-surface"
-                      aria-label="Filter by event category"
-                    >
-                      <SelectValue placeholder="All Event Categories" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Event Categories</SelectItem>
-                      <SelectItem value="property">Listing Mutations</SelectItem>
-                      <SelectItem value="inquiry">Inquiries &amp; Comms</SelectItem>
-                      <SelectItem value="agent">Agent Governance</SelectItem>
-                      <SelectItem value="security">Security &amp; Sessions</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  <Select value={selectedOutcome} onValueChange={setSelectedOutcome}>
-                    <SelectTrigger
-                      className="h-11 w-36 bg-surface border-outline text-xs text-on-surface"
-                      aria-label="Filter by outcome"
-                    >
-                      <SelectValue placeholder="All Outcomes" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Outcomes</SelectItem>
-                      <SelectItem value="success">Success Only</SelectItem>
-                      <SelectItem value="denied">Denied Only</SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {(searchQuery || selectedCategory !== 'all' || selectedOutcome !== 'all') && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedCategory('all');
-                        setSelectedOutcome('all');
-                      }}
-                      className="text-xs text-slate-500 hover:text-on-surface h-11 px-3"
-                    >
-                      Reset
-                    </Button>
-                  )}
-                </div>
+          <CardContent className="p-0">
+            {loading ? (
+              <div className="py-12">
+                <Spinner centered size="lg" text="Loading activity log..." />
               </div>
-
-              <div className="flex items-center justify-between text-xs text-on-surface-variant pt-2 border-t border-outline">
-                <span>
-                  Displaying {filteredEvents.length} of {totalCount} records
-                </span>
-                <span className="font-medium">Strict Immutability Guard: ACTIVE</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          {loading ? (
-            <Spinner centered size="lg" text="Loading audit event trail..." />
-          ) : (
-            <Card
-              data-testid="admin-audit-card"
-              className="bg-surface border-outline shadow-xs overflow-hidden"
-            >
-              <CardHeader className="pb-4 border-b border-outline flex flex-row items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-base font-bold text-on-surface">
-                    Evidentiary Event Ledger
-                  </CardTitle>
-                  <CardDescription className="text-xs text-on-surface-variant">
-                    Click Inspect on any row to view state changes.
-                  </CardDescription>
-                </div>
-                <Badge variant="outline" className="tabular-nums text-xs">
-                  {filteredEvents.length} events
-                </Badge>
-              </CardHeader>
-              <CardContent className="p-0">
+            ) : (
+              <>
                 <DataTable
                   columns={columns}
                   data={filteredEvents}
                   keyField="id"
-                  emptyMessage="No audit events matched your search or facet filters."
+                  emptyMessage={
+                    hasActiveFilters
+                      ? 'No activities match your current filters.'
+                      : 'No activities have been recorded yet.'
+                  }
                 />
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div className="lg:col-span-4 min-w-0 flex flex-col gap-6">
-          <Card className="bg-surface border-outline shadow-xs">
-            <CardHeader className="pb-4 border-b border-outline">
-              <CardTitle className="text-base font-bold text-on-surface">
-                Category Breakdown
-              </CardTitle>
-              <CardDescription className="text-xs text-on-surface-variant">
-                Quick filter by audit domain
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4 flex flex-col gap-2">
-              {[
-                {
-                  key: 'property',
-                  label: 'Listing Mutations',
-                  count: events.filter((e) => e.eventType?.startsWith('property.')).length,
-                },
-                {
-                  key: 'inquiry',
-                  label: 'Inquiries & Comms',
-                  count: events.filter((e) => e.eventType?.startsWith('inquiry.')).length,
-                },
-                {
-                  key: 'agent',
-                  label: 'Agent Governance',
-                  count: events.filter((e) => e.eventType?.startsWith('agent.')).length,
-                },
-                {
-                  key: 'security',
-                  label: 'Security & Sessions',
-                  count: events.filter(
-                    (e) => e.eventType?.startsWith('auth.') || e.eventType?.startsWith('audit.')
-                  ).length,
-                },
-              ].map((cat) => (
-                <Button
-                  key={cat.key}
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedCategory(selectedCategory === cat.key ? 'all' : cat.key)}
-                  className={cn(
-                    'flex items-center justify-between w-full h-12 px-4 rounded-lg border transition-colors text-left cursor-pointer',
-                    selectedCategory === cat.key
-                      ? 'border-primary bg-teal-50/50 hover:bg-teal-50'
-                      : 'border-outline hover:bg-background'
-                  )}
-                >
-                  <span className="text-sm font-medium text-on-surface">{cat.label}</span>
-                  <Badge variant="outline" className="tabular-nums">
-                    {cat.count}
-                  </Badge>
-                </Button>
-              ))}
-            </CardContent>
-            <CardFooter className="pt-4 border-t border-outline flex items-start gap-2 text-xs text-on-surface-variant">
-              <ShieldCheck className="size-4 text-primary shrink-0 mt-0.5" />
-              <span>Records are append-only and protected by database row-level security.</span>
-            </CardFooter>
-          </Card>
-        </div>
-      </div>
-
-      {/* Mutation Diff Inspection Side Drawer */}
-      <Sheet open={Boolean(activeEvent)} onOpenChange={(open) => !open && setActiveEvent(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto font-sans p-6">
-          {activeEvent && (
-            <div className="flex flex-col gap-6">
-              <SheetHeader className="text-left gap-1 pb-4 border-b border-outline">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-primary bg-teal-50 px-2 py-0.5 rounded-sm border border-teal-200">
-                    {activeEvent.eventType}
-                  </span>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 rounded-full text-xs font-semibold uppercase',
-                      activeEvent.outcome === 'success'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-red-50 text-red-600'
-                    )}
-                  >
-                    {activeEvent.outcome}
-                  </span>
-                </div>
-                <SheetTitle className="text-lg font-bold text-on-surface">
-                  {activeEvent.targetTitle || activeEvent.eventType}
-                </SheetTitle>
-                <SheetDescription className="text-xs text-on-surface-variant">
-                  Event ID: <span className="text-slate-700">{activeEvent.id}</span>
-                </SheetDescription>
-              </SheetHeader>
-
-              {/* Event Metadata Ledger */}
-              <div className="grid grid-cols-2 gap-4 text-xs bg-background p-4 rounded-lg border border-outline">
-                <div>
-                  <span className="text-on-surface-variant block text-xs uppercase tracking-wider">
-                    Actor
-                  </span>
-                  <span className="font-semibold text-on-surface">
-                    {activeEvent.actorName || 'System'}
-                  </span>
-                  <span className="text-xs text-slate-500 block">
-                    Role: {activeEvent.actorRole || activeEvent.actorType}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-on-surface-variant block text-xs uppercase tracking-wider">
-                    Timestamp (UTC)
-                  </span>
-                  <span className="tabular-nums text-slate-700 block">
-                    {activeEvent.createdAt ? new Date(activeEvent.createdAt).toISOString() : '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-on-surface-variant block text-xs uppercase tracking-wider">
-                    Target Type
-                  </span>
-                  <span className="font-semibold text-on-surface capitalize">
-                    {activeEvent.targetType}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-on-surface-variant block text-xs uppercase tracking-wider">
-                    Correlation ID
-                  </span>
-                  <span
-                    className="text-xs text-slate-700 block truncate"
-                    title={activeEvent.correlationId}
-                  >
-                    {activeEvent.correlationId}
-                  </span>
-                </div>
-              </div>
-
-              {/* Written Reason / Administrative Rationale */}
-              {activeEvent.reason && (
-                <div className="flex flex-col gap-2">
-                  <h4 className="text-xs font-semibold text-on-surface uppercase tracking-wider">
-                    Administrative Stated Rationale
-                  </h4>
-                  <div className="p-4 bg-surface rounded-lg border border-outline text-xs text-on-surface leading-relaxed">
-                    {activeEvent.reason}
-                  </div>
-                </div>
-              )}
-
-              {/* Stacked Old vs New Data Diffs */}
-              <div className="flex flex-col gap-4">
-                <h4 className="text-xs font-semibold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-                  <Layers className="size-4 text-primary" />
-                  <span>Entity State Mutation Ledger</span>
-                </h4>
-
-                {!activeEvent.previousValues && !activeEvent.newValues ? (
-                  <p className="text-xs text-on-surface-variant italic p-4 bg-slate-50 rounded-lg text-center">
-                    No field-level mutation diff recorded for this security event.
-                  </p>
-                ) : (
-                  <div className="flex flex-col gap-4">
-                    {activeEvent.previousValues && (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs font-semibold text-red-600 flex items-center gap-1">
-                          <XCircle className="size-4" />
-                          <span>Previous State (Before Mutation)</span>
-                        </span>
-                        <pre className="p-4 bg-red-50 text-red-900 rounded-lg border border-red-200 text-xs overflow-x-auto">
-                          {JSON.stringify(activeEvent.previousValues, null, 2)}
-                        </pre>
-                      </div>
-                    )}
-
-                    {activeEvent.newValues && (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-xs font-semibold text-emerald-700 flex items-center gap-1">
-                          <CheckCircle2 className="size-4" />
-                          <span>Committed State (After Mutation)</span>
-                        </span>
-                        <pre className="p-4 bg-emerald-50 text-emerald-900 rounded-lg border border-emerald-200 text-xs overflow-x-auto">
-                          {JSON.stringify(activeEvent.newValues, null, 2)}
-                        </pre>
-                      </div>
-                    )}
+                {hasMore && (
+                  <div className="p-4 border-t border-outline flex flex-col sm:flex-row items-center justify-between gap-3 bg-background/40">
+                    <span className="text-xs text-on-surface-variant tabular-nums">
+                      Loaded {totalCount} activities so far
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleLoadMore}
+                      loading={loadingMore}
+                      disabled={loadingMore}
+                      className="h-11 px-5 gap-2 border-outline text-on-surface hover:bg-surface"
+                    >
+                      <span>{loadingMore ? 'Loading more...' : 'Load More Activities'}</span>
+                    </Button>
                   </div>
                 )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Activity Details Side Drawer */}
+        <Sheet open={Boolean(activeEvent)} onOpenChange={(open) => !open && setActiveEvent(null)}>
+          <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto font-sans p-6">
+            {activeEvent && (
+              <div className="flex flex-col gap-6">
+                <SheetHeader className="text-left gap-1.5 pb-4 border-b border-outline">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-medium text-primary bg-teal-50 px-2.5 py-0.5 rounded-sm border border-teal-200">
+                      {formatActionLabel(activeEvent.eventType)}
+                    </span>
+                    <span
+                      className={cn(
+                        'px-2.5 py-0.5 rounded-full text-xs font-medium border',
+                        activeEvent.outcome === 'success'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-red-50 text-red-700 border-red-200'
+                      )}
+                    >
+                      {formatOutcomeLabel(activeEvent.outcome)}
+                    </span>
+                  </div>
+                  <SheetTitle className="text-lg font-bold text-on-surface">
+                    {activeEvent.targetTitle || formatActionLabel(activeEvent.eventType)}
+                  </SheetTitle>
+                  <SheetDescription className="text-xs text-on-surface-variant">
+                    Record ID: <span className="text-on-surface">{activeEvent.id}</span>
+                  </SheetDescription>
+                </SheetHeader>
+
+                {/* Activity Summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm bg-background p-4 rounded-lg border border-outline">
+                  <div>
+                    <span className="text-xs font-medium text-on-surface-variant block">
+                      Performed By
+                    </span>
+                    <span className="font-semibold text-on-surface block mt-0.5">
+                      {activeEvent.actorName || 'System'}
+                    </span>
+                    {activeEvent.actorEmail && (
+                      <span className="text-xs text-on-surface-variant block truncate" title={activeEvent.actorEmail}>
+                        {activeEvent.actorEmail}
+                      </span>
+                    )}
+                    <span className="text-xs text-on-surface-variant block">
+                      {formatRoleLabel(activeEvent.actorRole, activeEvent.actorType)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs font-medium text-on-surface-variant block">
+                      Date &amp; Time
+                    </span>
+                    <span className="tabular-nums text-on-surface block mt-0.5">
+                      {formatLocalDateTime(activeEvent.createdAt)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs font-medium text-on-surface-variant block">
+                      Item Type
+                    </span>
+                    <span className="font-medium text-on-surface block mt-0.5">
+                      {formatTargetType(activeEvent.targetType)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs font-medium text-on-surface-variant block">
+                      Reference ID
+                    </span>
+                    <span
+                      className="text-xs text-on-surface block mt-1 truncate"
+                      title={activeEvent.correlationId || '—'}
+                    >
+                      {activeEvent.correlationId || '—'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Notes */}
+                {activeEvent.reason && (
+                  <div className="flex flex-col gap-2">
+                    <h4 className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">
+                      Notes
+                    </h4>
+                    <div className="p-4 bg-surface rounded-lg border border-outline text-sm text-on-surface leading-relaxed">
+                      {activeEvent.reason}
+                    </div>
+                  </div>
+                )}
+
+                {/* Before vs. After Field Comparison */}
+                <div className="flex flex-col gap-3">
+                  <h4 className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider flex items-center gap-1.5">
+                    <Layers className="size-4 text-primary" aria-hidden="true" />
+                    <span>What Changed</span>
+                  </h4>
+
+                  {activeDiffRows.length === 0 ? (
+                    <p className="text-sm text-on-surface-variant p-4 bg-background rounded-lg border border-outline text-center">
+                      No field changes were recorded for this activity.
+                    </p>
+                  ) : (
+                    <div className="rounded-lg border border-outline overflow-hidden">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-background">
+                            <TableHead className="text-xs font-semibold text-on-surface-variant">
+                              Field
+                            </TableHead>
+                            <TableHead className="text-xs font-semibold text-on-surface-variant">
+                              Before
+                            </TableHead>
+                            <TableHead className="text-xs font-semibold text-on-surface-variant">
+                              After
+                            </TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {activeDiffRows.map((row) => (
+                            <TableRow key={row.key}>
+                              <TableCell className="text-xs font-medium text-on-surface">
+                                {row.label}
+                              </TableCell>
+                              <TableCell className="text-xs text-on-surface-variant tabular-nums">
+                                {row.before}
+                              </TableCell>
+                              <TableCell className="text-xs font-medium text-emerald-700 tabular-nums">
+                                {row.after}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-        </SheetContent>
-      </Sheet>
-    </div>
+            )}
+          </SheetContent>
+        </Sheet>
+      </SectionStack>
+    </PageContainer>
   );
 }

@@ -24,8 +24,12 @@ import auditRoutes from './audit.routes';
 import cmsRoutes from './cms.routes';
 import branchRoutes from './branch.routes';
 import dataManagementRoutes from './dataManagement.routes';
+import { auditLoggerMiddleware } from '../middleware/auditLogger.middleware';
 
 const router = Router();
+
+// Automatically record mutating API actions across all modules when a route doesn't emit its own detailed audit event
+router.use(auditLoggerMiddleware);
 
 // Master API Routes Table
 router.use('/health', healthRoutes);
