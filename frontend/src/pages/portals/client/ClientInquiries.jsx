@@ -78,7 +78,6 @@ export default function ClientInquiries() {
             ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
             ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
             ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
-            ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
             last_message: text,
             messages: alreadyExists ? existing : [...existing, committedMsg],
           };

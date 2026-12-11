@@ -177,7 +177,6 @@ function validatePayloadEnums(
     ['dp_months', 0, 120, 'Downpayment stretch months must be between 0 and 120.'],
     ['loan_years', 1, 30, 'Loan term years must be between 1 and 30.'],
     ['interest_rate', 0, 30, 'Interest rate must be between 0 and 30.'],
-    ['reservation_fee', 0, 100_000_000, 'Reservation fee must be 0 or greater.'],
   ];
 
   for (const [key, min, max, message] of numericBounds) {

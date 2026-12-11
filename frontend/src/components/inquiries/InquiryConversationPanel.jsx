@@ -29,9 +29,9 @@ import {
 import ViewPropertyButton from '../ui/buttons/ViewPropertyButton';
 import AgentConnectionBanner from './AgentConnectionBanner';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
-import ReservationInvoiceModal from '../reservations/ReservationInvoiceModal';
 import TypingIndicatorBubble from './TypingIndicatorBubble';
 import { appointmentService } from '../../services/appointmentService';
+import { useAuth } from '@/context/AuthContext';
 import {
   Card,
   CardHeader,
@@ -259,6 +259,7 @@ export default function InquiryConversationPanel({
   joiningBroker = false,
   embedded = false,
 }) {
+  const { user: currentUser } = useAuth();
   const [replyText, setReplyText] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState([]);
   const [sendError, setSendError] = useState('');
@@ -427,8 +428,6 @@ export default function InquiryConversationPanel({
   };
   const sessionStatus = resolveInquirySessionStatus(inquiry);
   const hasAssignedAgent = Boolean(inquiry.agent_id || inquiry.agent_name);
-  const isAgentOnline = Boolean(inquiry.agent_online);
-  const isClientOnline = Boolean(inquiry.client_online);
   const isWaitingForConnect = sessionStatus === 'waiting';
   const requiresTakeoverConfirm =
     viewerRole === 'broker' && Boolean(inquiry.agent_name) && isWaitingForConnect;
@@ -744,11 +743,6 @@ export default function InquiryConversationPanel({
                   Broker Invited
                 </Badge>
               )}
-              {inquiry.broker_invite?.status === 'joined' && (
-                <Badge variant="outline" className="bg-teal-50 text-primary border-primary/30 normal-case tracking-normal">
-                  Broker in Chat
-                </Badge>
-              )}
               {viewerRole === 'agent' &&
                 onInviteBroker &&
                 !inquiry.broker_invite?.status && (
@@ -780,34 +774,6 @@ export default function InquiryConversationPanel({
                     <span>{joiningBroker ? 'Joining...' : 'Join Chat'}</span>
                   </Button>
                 )}
-              {viewerRole === 'broker' && hasAssignedAgent && (
-                <Badge
-                  variant="outline"
-                  className={`normal-case tracking-normal gap-1.5 shrink-0 ${isAgentOnline
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
-                >
-                  <span
-                    className={`size-2 rounded-full ${isAgentOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                    aria-hidden="true"
-                  />
-                  <span>{isAgentOnline ? 'Agent Online' : 'Agent Offline'}</span>
-                </Badge>
-              )}
-              <Badge
-                variant="outline"
-                className={`normal-case tracking-normal gap-1.5 shrink-0 ${isClientOnline
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-slate-100 text-slate-600 border-slate-200'
-                  }`}
-              >
-                <span
-                  className={`size-2 rounded-full ${isClientOnline ? 'bg-emerald-500' : 'bg-slate-400'}`}
-                  aria-hidden="true"
-                />
-                <span>{isClientOnline ? 'Client Online' : 'Client Offline'}</span>
-              </Badge>
             </div>
           )}
 
@@ -970,38 +936,6 @@ export default function InquiryConversationPanel({
         </CardHeader>
       )}
 
-      {hideHeader && (
-        <div
-          data-testid="embedded-context-strip"
-          className="px-4 py-2 border-b border-outline bg-background/60 flex items-center justify-between gap-3 text-xs shrink-0"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="font-semibold text-on-surface truncate">
-              {inquiry.client_name || 'Client'}
-            </span>
-            <span className="text-on-surface-variant" aria-hidden="true">•</span>
-            <span className="font-medium text-primary truncate">
-              {inquiry.property_title || 'Property Inquiry'}
-            </span>
-            {inquiry.property_price && (
-              <>
-                <span className="text-on-surface-variant hidden sm:inline" aria-hidden="true">•</span>
-                <span className="text-on-surface font-semibold tabular-nums hidden sm:inline shrink-0">
-                  {inquiry.property_price}
-                </span>
-              </>
-            )}
-          </div>
-          {propertyLinkTo && (
-            <ViewPropertyButton
-              to={propertyLinkTo}
-              label={propertyLinkLabel}
-              className="shrink-0"
-            />
-          )}
-        </div>
-      )}
-
       {/* Scrollable Message Thread using shadcn/ui MessageScroller + Message + Bubble */}
       <CardContent className="p-0 sm:p-0 flex-1 min-h-0 flex flex-col overflow-hidden">
         <div className="relative flex-1 min-h-0 overflow-hidden" data-lenis-prevent="true">
@@ -1036,61 +970,141 @@ export default function InquiryConversationPanel({
 
                   {messages.length > 0 ? (
                     <MessageGroup className="gap-4">
-                      {messages.map((msg, idx) => {
-                        const isOwnMessage =
-                          viewerRole === 'client'
-                            ? msg.sender === 'client'
-                            : msg.sender === 'agent' || msg.sender === 'broker';
-                        const senderLabel =
-                          msg.sender_name || (isOwnMessage ? 'You' : 'Participant');
-                        const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
-                        const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
-                        const inquiryForms = msgAttachments.filter((a) => a?.type === 'inquiry_form');
-                        const invoiceCards = msgAttachments.filter(
-                          (a) => a?.type === 'reservation_invoice'
+                      {(() => {
+                        const isGenericBrokerLabel = (val) =>
+                          !val || /^(agent|broker|broker desk|participant)$/i.test(String(val).trim());
+                        const currentBrokerName =
+                          viewerRole === 'broker'
+                            ? currentUser?.full_name ||
+                              currentUser?.fullName ||
+                              currentUser?.profile?.full_name ||
+                              currentUser?.name ||
+                              ''
+                            : '';
+                        const namedBrokerMsg = messages.find(
+                          (m) => m.sender === 'broker' && !isGenericBrokerLabel(m.sender_name)
                         );
-                        const hasFormStatusEvent = msgAttachments.some(
-                          (a) =>
-                            a?.type === 'inquiry_form_submission' ||
-                            a?.type === 'inquiry_form_approval' ||
-                            a?.type === 'inquiry_form_rejection' ||
-                            a?.type === 'reservation_invoice_receipt' ||
-                            a?.type === 'reservation_decision' ||
-                            a?.type === 'reservation_refund_request' ||
-                            a?.type === 'reservation_refund_decision'
+                        const resolvedBrokerName =
+                          namedBrokerMsg?.sender_name ||
+                          (!isGenericBrokerLabel(inquiry.broker_invite?.joinedByName)
+                            ? inquiry.broker_invite?.joinedByName
+                            : '') ||
+                          currentBrokerName ||
+                          'Managing Broker';
+                        const hasSystemBrokerJoinedMsg = messages.some(
+                          (m) =>
+                            m.sender === 'system' &&
+                            /broker.*joined|joined the conversation/i.test(String(m.content || ''))
                         );
-                        const fileAttachments = msgAttachments.filter(
-                          (a) =>
-                            a?.type !== 'property_card' &&
-                            a?.type !== 'inquiry_form' &&
-                            a?.type !== 'inquiry_form_submission' &&
-                            a?.type !== 'inquiry_form_approval' &&
-                            a?.type !== 'inquiry_form_rejection' &&
-                            a?.type !== 'reservation_invoice' &&
-                            a?.type !== 'reservation_invoice_receipt' &&
-                            a?.type !== 'reservation_decision' &&
-                            a?.type !== 'reservation_refund_request' &&
-                            a?.type !== 'reservation_refund_decision'
+                        const firstBrokerMsgIndex = messages.findIndex(
+                          (m) => m.sender === 'broker'
                         );
-
-                        if (
-                          hasFormStatusEvent &&
-                          inquiryForms.length === 0 &&
-                          invoiceCards.length === 0 &&
-                          propertyCards.length === 0 &&
-                          fileAttachments.length === 0
-                        ) {
-                          return null;
-                        }
-
-                        const displayContent = resolveDisplayMessageContent(msg, idx, inquiry);
 
                         return (
-                          <MessageScrollerItem
-                            key={msg.id || idx}
-                            messageId={String(msg.id || idx)}
-                            scrollAnchor={isOwnMessage}
-                          >
+                          <>
+                            {messages.map((msg, idx) => {
+                              if (msg.sender === 'system') {
+                                return (
+                                  <MessageScrollerItem
+                                    key={msg.id || `sys-${idx}`}
+                                    messageId={String(msg.id || `sys-${idx}`)}
+                                  >
+                                    <Marker
+                                      variant="border"
+                                      data-testid="broker-joined-marker"
+                                      className="text-xs text-primary bg-teal-50 border border-primary/25 rounded-lg px-3 py-2"
+                                    >
+                                      <MarkerIcon>
+                                        <UserPlus className="size-3.5 text-primary" />
+                                      </MarkerIcon>
+                                      <MarkerContent>
+                                        {msg.content ||
+                                          `Managing Broker ${resolvedBrokerName} joined the conversation.`}
+                                      </MarkerContent>
+                                    </Marker>
+                                  </MessageScrollerItem>
+                                );
+                              }
+
+                              const isOwnMessage =
+                                viewerRole === 'client'
+                                  ? msg.sender === 'client'
+                                  : msg.sender === 'agent' || msg.sender === 'broker';
+                              const rawSenderName = String(msg.sender_name || '').trim();
+                              const senderLabel =
+                                msg.sender === 'broker'
+                                  ? isGenericBrokerLabel(rawSenderName)
+                                    ? resolvedBrokerName
+                                    : rawSenderName
+                                  : rawSenderName || (isOwnMessage ? 'You' : 'Participant');
+                              const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+                              const propertyCards = msgAttachments.filter((a) => a?.type === 'property_card');
+                              const inquiryForms = msgAttachments.filter((a) => a?.type === 'inquiry_form');
+                              const invoiceCards = msgAttachments.filter(
+                                (a) => a?.type === 'reservation_invoice'
+                              );
+                              const hasFormStatusEvent = msgAttachments.some(
+                                (a) =>
+                                  a?.type === 'inquiry_form_submission' ||
+                                  a?.type === 'inquiry_form_approval' ||
+                                  a?.type === 'inquiry_form_rejection' ||
+                                  a?.type === 'reservation_invoice_receipt' ||
+                                  a?.type === 'reservation_decision' ||
+                                  a?.type === 'reservation_refund_request' ||
+                                  a?.type === 'reservation_refund_decision'
+                              );
+                              const fileAttachments = msgAttachments.filter(
+                                (a) =>
+                                  a?.type !== 'property_card' &&
+                                  a?.type !== 'inquiry_form' &&
+                                  a?.type !== 'inquiry_form_submission' &&
+                                  a?.type !== 'inquiry_form_approval' &&
+                                  a?.type !== 'inquiry_form_rejection' &&
+                                  a?.type !== 'reservation_invoice' &&
+                                  a?.type !== 'reservation_invoice_receipt' &&
+                                  a?.type !== 'reservation_decision' &&
+                                  a?.type !== 'reservation_refund_request' &&
+                                  a?.type !== 'reservation_refund_decision'
+                              );
+
+                              if (
+                                hasFormStatusEvent &&
+                                inquiryForms.length === 0 &&
+                                invoiceCards.length === 0 &&
+                                propertyCards.length === 0 &&
+                                fileAttachments.length === 0
+                              ) {
+                                return null;
+                              }
+
+                              const displayContent = resolveDisplayMessageContent(msg, idx, inquiry);
+                              const showSyntheticBrokerJoinMarker =
+                                !hasSystemBrokerJoinedMsg && idx === firstBrokerMsgIndex;
+
+                              return (
+                                <React.Fragment key={msg.id || idx}>
+                                  {showSyntheticBrokerJoinMarker && (
+                                    <MessageScrollerItem messageId="broker-joined-synthetic-marker">
+                                      <Marker
+                                        variant="border"
+                                        data-testid="broker-joined-marker"
+                                        className="text-xs text-primary bg-teal-50 border border-primary/25 rounded-lg px-3 py-2"
+                                      >
+                                        <MarkerIcon>
+                                          <UserPlus className="size-3.5 text-primary" />
+                                        </MarkerIcon>
+                                        <MarkerContent>
+                                          {resolvedBrokerName === 'Managing Broker'
+                                            ? 'Managing Broker joined the conversation.'
+                                            : `Managing Broker ${resolvedBrokerName} joined the conversation.`}
+                                        </MarkerContent>
+                                      </Marker>
+                                    </MessageScrollerItem>
+                                  )}
+                                  <MessageScrollerItem
+                                    messageId={String(msg.id || idx)}
+                                    scrollAnchor={isOwnMessage}
+                                  >
                             <Message align={isOwnMessage ? 'end' : 'start'}>
                               <MessageAvatar>
                                 <Avatar size="default">
@@ -1583,10 +1597,34 @@ export default function InquiryConversationPanel({
                                   </MessageFooter>
                                 )}
                               </MessageContent>
-                            </Message>
-                          </MessageScrollerItem>
+                                  </Message>
+                                </MessageScrollerItem>
+                                </React.Fragment>
+                              );
+                            })}
+                            {!hasSystemBrokerJoinedMsg &&
+                              firstBrokerMsgIndex === -1 &&
+                              inquiry.broker_invite?.status === 'joined' && (
+                                <MessageScrollerItem messageId="broker-joined-fallback-marker">
+                                  <Marker
+                                    variant="border"
+                                    data-testid="broker-joined-marker"
+                                    className="text-xs text-primary bg-teal-50 border border-primary/25 rounded-lg px-3 py-2"
+                                  >
+                                    <MarkerIcon>
+                                      <UserPlus className="size-3.5 text-primary" />
+                                    </MarkerIcon>
+                                    <MarkerContent>
+                                      {resolvedBrokerName === 'Managing Broker'
+                                        ? 'Managing Broker joined the conversation.'
+                                        : `Managing Broker ${resolvedBrokerName} joined the conversation.`}
+                                    </MarkerContent>
+                                  </Marker>
+                                </MessageScrollerItem>
+                              )}
+                          </>
                         );
-                      })}
+                      })()}
                     </MessageGroup>
                   ) : (
                     <div className="text-center py-10 text-sm text-on-surface-variant">
@@ -1843,40 +1881,6 @@ export default function InquiryConversationPanel({
           </DialogContent>
         </Dialog>
       )}
-
-      <ReservationInvoiceModal
-        open={Boolean(activeInvoice)}
-        onOpenChange={(open) => {
-          if (!open) setActiveInvoice(null);
-        }}
-        inquiry={inquiry}
-        invoice={activeInvoice}
-        kyc={inquiry?.reservationKyc || null}
-        viewerRole={viewerRole}
-        onReceiptSubmitted={async (receiptData) => {
-          if (onSendReply) {
-            await onSendReply(
-              `Uploaded payment receipt (${receiptData.paymentReferenceNo}).`,
-              [
-                {
-                  type: 'reservation_invoice_receipt',
-                  id: `rcpt-${receiptData.invoiceNumber}-${Date.now()}`,
-                  ...receiptData,
-                },
-              ]
-            );
-          }
-          onInquiryUpdated?.({
-            ...inquiry,
-            reservationKyc: {
-              ...(inquiry?.reservationKyc || {}),
-              paymentReferenceNo: receiptData.paymentReferenceNo,
-              proofOfPaymentUrl: receiptData.proofOfPaymentUrl,
-              proofOfPaymentName: receiptData.proofOfPaymentName,
-            },
-          });
-        }}
-      />
 
       <AlertDialog
         open={Boolean(pendingTakeoverAction)}

@@ -11,16 +11,48 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 
-export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) {
+const PAYMENT_METHODS = ['Cash', 'Bank Financing', 'Pag-IBIG', 'In-House'];
+const PAYOUT_STATUSES = [
+  { value: 'UNPAID', label: 'Unpaid' },
+  { value: 'PARTIALLY_RELEASED', label: 'Partially Released' },
+  { value: 'PAID', label: 'Paid' },
+];
+
+function todayIsoDate() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function formatPhp(amount) {
+  const num = Number(amount);
+  if (!Number.isFinite(num) || num <= 0) return '₱0';
+  return `₱${Math.round(num).toLocaleString('en-PH')}`;
+}
+
+export default function MarkSoldModal({
+  isOpen,
+  onClose,
+  property,
+  defaultClientName = '',
+  inquiryId = '',
+  agentId = '',
+  agentName = '',
+  onSuccess,
+}) {
   const fileInputRef = useRef(null);
 
   const [tcp, setTcp] = useState('');
+  const [saleDate, setSaleDate] = useState(todayIsoDate);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [developerName, setDeveloperName] = useState('');
   const [clientName, setClientName] = useState('');
+  const [commissionRate, setCommissionRate] = useState('5');
+  const [agentSplitPercentage, setAgentSplitPercentage] = useState('60');
+  const [payoutStatus, setPayoutStatus] = useState('UNPAID');
   const [notes, setNotes] = useState('');
   const [proofFile, setProofFile] = useState(null);
   const [proofUrl, setProofUrl] = useState('');
@@ -34,21 +66,32 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
     if (!isOpen || !property) return;
     const rawPrice = Number(property.price_raw ?? property.price ?? 0);
     setTcp(rawPrice > 0 ? String(rawPrice) : '');
+    setSaleDate(todayIsoDate());
+    setPaymentMethod('Cash');
     setDeveloperName(property.developerName || property.developer_name || '');
-    setClientName('');
+    setClientName(defaultClientName || '');
+    setCommissionRate('5');
+    setAgentSplitPercentage('60');
+    setPayoutStatus('UNPAID');
     setNotes('');
     setProofFile(null);
     setProofUrl('');
     setProofName('');
     setError('');
-  }, [isOpen, property]);
+  }, [isOpen, property, defaultClientName]);
+
+  const numericTcp = Number(tcp) || 0;
+  const numericCommRate = Number(commissionRate) || 0;
+  const numericAgentSplit = Number(agentSplitPercentage) || 0;
+  const grossCommission = (numericTcp * numericCommRate) / 100;
+  const agentNetCommission = (grossCommission * numericAgentSplit) / 100;
 
   const handleFilePick = async (e) => {
     const file = e.target.files?.[0];
     if (!file || !property) return;
 
     if (file.size > 15 * 1024 * 1024) {
-      setError('Proof of transaction file must be 15 MB or smaller.');
+      setError('Deed of Sale / Proof file must be 15 MB or smaller.');
       return;
     }
 
@@ -68,7 +111,7 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
       setProofFile(null);
       setProofUrl('');
       setProofName('');
-      setError(err?.message || 'Could not upload proof of transaction. Please try again.');
+      setError(err?.message || 'Could not upload Deed of Sale / proof. Please try again.');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -79,9 +122,12 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
     e.preventDefault();
     if (!property) return;
 
-    const numericTcp = Number(tcp);
     if (!Number.isFinite(numericTcp) || numericTcp <= 0) {
-      setError('Please enter a valid Total Contract Price (TCP) greater than zero.');
+      setError('Please enter a valid Final Sale Price (TCP) greater than zero.');
+      return;
+    }
+    if (!saleDate) {
+      setError('Please select the closing date.');
       return;
     }
     if (!developerName.trim()) {
@@ -92,8 +138,16 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
       setError('Please enter the buyer (client) name.');
       return;
     }
+    if (!Number.isFinite(numericCommRate) || numericCommRate < 0 || numericCommRate > 100) {
+      setError('Commission rate must be between 0% and 100%.');
+      return;
+    }
+    if (!Number.isFinite(numericAgentSplit) || numericAgentSplit < 0 || numericAgentSplit > 100) {
+      setError('Agent split must be between 0% and 100%.');
+      return;
+    }
     if (!proofUrl) {
-      setError('Please upload proof of transaction before marking this property as Sold.');
+      setError('Please upload the Deed of Sale or Proof of Closing before marking this property as Sold.');
       return;
     }
 
@@ -103,16 +157,24 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
       const targetId = property.id || property.listingKey;
       const result = await propertyService.markPropertySold(targetId, {
         tcp: numericTcp,
+        saleDate,
+        paymentMethod,
         developerName: developerName.trim(),
         clientName: clientName.trim(),
+        commissionRate: numericCommRate,
+        agentSplitPercentage: numericAgentSplit,
+        payoutStatus,
+        inquiryId: inquiryId || undefined,
+        agentId: agentId || undefined,
+        agentName: agentName || undefined,
         proofOfTransactionUrl: proofUrl,
-        proofOfTransactionName: proofName || proofFile?.name || 'proof-of-transaction',
+        proofOfTransactionName: proofName || proofFile?.name || 'deed-of-sale',
         notes: notes.trim() || undefined,
       });
       onSuccess?.(result?.property || property, result?.sale);
       onClose?.();
     } catch (err) {
-      setError(err?.message || 'Failed to mark property as Sold. Please try again.');
+      setError(err?.response?.data?.error || err?.message || 'Failed to mark property as Sold. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -120,15 +182,15 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && !isSubmitting && onClose?.()}>
-      <DialogContent className="sm:max-w-lg bg-surface border border-outline rounded-xl p-6">
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto bg-surface border border-outline rounded-xl p-6">
         <DialogHeader className="flex flex-col gap-1">
           <DialogTitle className="text-xl font-bold text-on-surface">
-            Record Sold Transaction
+            Close Deal &amp; Record Sold Property
           </DialogTitle>
           <DialogDescription className="text-sm text-on-surface-variant">
             {property?.title
-              ? `Marking "${property.title}" as Sold unpublishes it from public listings and records the sale.`
-              : 'Enter the transaction details and upload proof to mark this listing as Sold.'}
+              ? `Marking "${property.title}" as Sold hides it from public listings, closes the inquiry, and records the sale in /broker/sales.`
+              : 'Complete the conveyance checklist and upload the Deed of Sale to close this deal.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -141,23 +203,80 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
           )}
 
           <FieldGroup className="gap-4">
-            <Field className="gap-2">
-              <FieldLabel htmlFor="sold-tcp" className="text-sm font-medium text-on-surface">
-                Total Contract Price (TCP) in PHP
-              </FieldLabel>
-              <Input
-                id="sold-tcp"
-                type="number"
-                min="1"
-                step="any"
-                disabled={isSubmitting}
-                value={tcp}
-                onChange={(e) => setTcp(e.target.value)}
-                placeholder="e.g. 25000000"
-                className="h-11 px-4 rounded-lg border-outline bg-surface text-base tabular-nums"
-                required
-              />
-            </Field>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-tcp" className="text-sm font-medium text-on-surface">
+                  Final Sale Price (PHP)
+                </FieldLabel>
+                <Input
+                  id="sold-tcp"
+                  type="number"
+                  min="1"
+                  step="any"
+                  disabled={isSubmitting}
+                  value={tcp}
+                  onChange={(e) => setTcp(e.target.value)}
+                  placeholder="e.g. 25000000"
+                  className="h-11 px-4 rounded-lg border-outline bg-surface text-base tabular-nums"
+                  required
+                />
+              </Field>
+
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-date" className="text-sm font-medium text-on-surface">
+                  Closing Date
+                </FieldLabel>
+                <Input
+                  id="sold-date"
+                  type="date"
+                  disabled={isSubmitting}
+                  value={saleDate}
+                  onChange={(e) => setSaleDate(e.target.value)}
+                  className="h-11 px-4 rounded-lg border-outline bg-surface text-sm"
+                  required
+                />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-payment-method" className="text-sm font-medium text-on-surface">
+                  Payment Method
+                </FieldLabel>
+                <NativeSelect
+                  id="sold-payment-method"
+                  disabled={isSubmitting}
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="h-11 w-full rounded-lg border-outline bg-surface text-sm"
+                >
+                  {PAYMENT_METHODS.map((method) => (
+                    <NativeSelectOption key={method} value={method}>
+                      {method}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-payout-status" className="text-sm font-medium text-on-surface">
+                  Payout Status
+                </FieldLabel>
+                <NativeSelect
+                  id="sold-payout-status"
+                  disabled={isSubmitting}
+                  value={payoutStatus}
+                  onChange={(e) => setPayoutStatus(e.target.value)}
+                  className="h-11 w-full rounded-lg border-outline bg-surface text-sm"
+                >
+                  {PAYOUT_STATUSES.map((opt) => (
+                    <NativeSelectOption key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field className="gap-2">
@@ -193,9 +312,64 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
               </Field>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-commission-rate" className="text-sm font-medium text-on-surface">
+                  Commission Rate (%)
+                </FieldLabel>
+                <Input
+                  id="sold-commission-rate"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  disabled={isSubmitting}
+                  value={commissionRate}
+                  onChange={(e) => setCommissionRate(e.target.value)}
+                  className="h-11 px-4 rounded-lg border-outline bg-surface text-sm tabular-nums"
+                />
+              </Field>
+
+              <Field className="gap-2">
+                <FieldLabel htmlFor="sold-agent-split" className="text-sm font-medium text-on-surface">
+                  Agent Split (%)
+                </FieldLabel>
+                <Input
+                  id="sold-agent-split"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  disabled={isSubmitting}
+                  value={agentSplitPercentage}
+                  onChange={(e) => setAgentSplitPercentage(e.target.value)}
+                  className="h-11 px-4 rounded-lg border-outline bg-surface text-sm tabular-nums"
+                />
+              </Field>
+            </div>
+
+            {numericTcp > 0 && (
+              <div className="grid grid-cols-2 gap-3 rounded-lg border border-outline bg-surface-variant/40 px-4 py-3 text-xs">
+                <div>
+                  <span className="text-on-surface-variant block">Gross Commission</span>
+                  <span className="font-semibold text-on-surface text-sm tabular-nums">
+                    {formatPhp(grossCommission)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-on-surface-variant block">
+                    Agent Net ({agentName || 'Assigned Agent'})
+                  </span>
+                  <span className="font-semibold text-primary text-sm tabular-nums">
+                    {formatPhp(agentNetCommission)}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <Field className="gap-2">
               <FieldLabel htmlFor="sold-proof-input" className="text-sm font-medium text-on-surface">
-                Proof of Transaction (PDF or Image)
+                Deed of Sale (PDF or Image)
               </FieldLabel>
               <Input
                 ref={fileInputRef}
@@ -212,7 +386,7 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
                   <span className="inline-flex items-center gap-2 min-w-0 truncate">
                     <CheckCircle2 className="size-4 shrink-0" />
                     <FileText className="size-4 shrink-0" />
-                    <span className="truncate font-medium">{proofName || 'Proof uploaded'}</span>
+                    <span className="truncate font-medium">{proofName || 'Deed of Sale uploaded'}</span>
                   </span>
                   <Button
                     type="button"
@@ -241,12 +415,12 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
                   {isUploading ? (
                     <>
                       <Spinner size="sm" />
-                      <span>Uploading proof...</span>
+                      <span>Uploading Deed of Sale...</span>
                     </>
                   ) : (
                     <>
                       <Upload className="size-4" />
-                      <span>Upload Proof of Transaction</span>
+                      <span>Upload Deed of Sale</span>
                     </>
                   )}
                 </Button>
@@ -255,7 +429,7 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
 
             <Field className="gap-2">
               <FieldLabel htmlFor="sold-notes" className="text-sm font-medium text-on-surface">
-                Notes (Optional)
+                Closing Notes (Optional)
               </FieldLabel>
               <Input
                 id="sold-notes"
@@ -263,7 +437,7 @@ export default function MarkSoldModal({ isOpen, onClose, property, onSuccess }) 
                 disabled={isSubmitting}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Reservation reference, payment terms, or remarks"
+                placeholder="Deed reference, bank approval, or closing remarks"
                 className="h-11 px-4 rounded-lg border-outline bg-surface text-sm"
               />
             </Field>

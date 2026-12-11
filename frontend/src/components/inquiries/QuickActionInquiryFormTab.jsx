@@ -14,14 +14,12 @@ import { Textarea } from '@/components/ui/textarea';
 import InquirySummaryModal from '@/components/appointments/InquirySummaryModal';
 import {
   CLIENT_RECORDS_UPDATED_EVENT,
-  createEmptyReservationKyc,
   extractAutoFillFromInquiry,
   getSubmittedClientRecord,
   loadInquiryFormDraft,
   saveInquiryFormDraft,
   submitClientInquiryRecord,
 } from './inquiryAutoFillHelper';
-import Stage3ReservationKycForm from './Stage3ReservationKycForm';
 
 const FINANCING_OPTIONS = [
   'Spot Cash',
@@ -61,7 +59,6 @@ function buildInitialDraft(inquiry, property) {
     purchaseTimeline: '1–3 Months',
     natureOfInquiry: ['Schedule a Site Viewing / Tripping'],
     clientMessage: inquiry?.last_message || inquiry?.message || '',
-    reservationKyc: createEmptyReservationKyc(inquiry),
   };
 }
 
@@ -91,25 +88,6 @@ export default function QuickActionInquiryFormTab({
     setReservationRequested(false);
     setConvertedToClient(inquiry?.status === 'closed');
   }, [inquiry?.id, inquiry?.status]);
-
-  useEffect(() => {
-    let active = true;
-    if (!inquiry?.id) return undefined;
-    inquiryService.getReservationKyc?.(inquiry.id)?.then((remoteKyc) => {
-      if (!active || !remoteKyc) return;
-      setFormState((prev) => ({
-        ...prev,
-        reservationKyc: {
-          ...createEmptyReservationKyc(inquiry),
-          ...(prev.reservationKyc || {}),
-          ...remoteKyc,
-        },
-      }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [inquiry?.id]);
 
   useEffect(() => {
     const sync = () => setSubmittedRecord(getSubmittedClientRecord(inquiry?.id));
@@ -351,21 +329,12 @@ export default function QuickActionInquiryFormTab({
         >
           <Button
             type="button"
-            variant={formStage === 'client_form' ? 'default' : 'ghost'}
+            variant="default"
             size="sm"
             onClick={() => setFormStage('client_form')}
             className="min-h-8 px-2.5 text-xs"
           >
             Client Form
-          </Button>
-          <Button
-            type="button"
-            variant={formStage === 'stage3_kyc' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setFormStage('stage3_kyc')}
-            className="min-h-8 px-2.5 text-xs"
-          >
-            Reservation Details
           </Button>
         </div>
 
@@ -428,14 +397,7 @@ export default function QuickActionInquiryFormTab({
         </div>
       )}
 
-      {formStage === 'stage3_kyc' ? (
-        <Stage3ReservationKycForm
-          kycState={formState.reservationKyc || createEmptyReservationKyc(inquiry)}
-          onChange={updateKycField}
-          onSaveKyc={handleSaveKyc}
-          saving={savingKyc}
-        />
-      ) : (
+      {true && (
         <>
           {/* Editable Client & Inquiry Form */}
       <div className="flex flex-col gap-2.5">
@@ -595,24 +557,6 @@ export default function QuickActionInquiryFormTab({
         >
           <FileCheck2 data-icon="inline-start" />
           <span>Auto-Generate A4 Form</span>
-        </Button>
-
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleRequestReservation}
-          disabled={!inquiry || requestingReservation || reservationRequested || sendingReply}
-          className="w-full min-h-10"
-        >
-          <BookmarkCheck data-icon="inline-start" />
-          <span>
-            {reservationRequested
-              ? 'Reservation Requested'
-              : requestingReservation
-                ? 'Requesting Reservation...'
-                : 'Request Reservation'}
-          </span>
         </Button>
 
         <Button

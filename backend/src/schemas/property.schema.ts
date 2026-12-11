@@ -280,6 +280,13 @@ export const markPropertySoldSchema = z.object({
   proofOfTransactionUrl: z.string().trim().min(1, 'Proof of transaction is required.'),
   proofOfTransactionName: z.string().trim().max(255).optional(),
   saleDate: z.string().trim().optional(),
+  paymentMethod: z.enum(['Cash', 'Bank Financing', 'Pag-IBIG', 'In-House']).optional().default('Cash'),
+  commissionRate: z.coerce.number().min(0).max(100).optional().default(5),
+  agentSplitPercentage: z.coerce.number().min(0).max(100).optional().default(60),
+  payoutStatus: z.enum(['UNPAID', 'PARTIALLY_RELEASED', 'PAID']).optional().default('UNPAID'),
+  inquiryId: z.string().trim().optional(),
+  agentId: z.string().trim().optional(),
+  agentName: z.string().trim().max(150).optional(),
   notes: z.string().trim().max(1000).optional(),
 });
 export type MarkPropertySoldInput = z.infer<typeof markPropertySoldSchema>;

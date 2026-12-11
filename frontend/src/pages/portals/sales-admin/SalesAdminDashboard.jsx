@@ -35,7 +35,24 @@ import {
 import { ACTION_LABELS } from '@/constants/uiLabels';
 import { AppMotionProvider } from '@/lib/motion';
 import { formatPhpCurrency, salesAdminService } from '@/services/salesAdminService';
-import { formatRelativeHours, getReviewStatusMeta } from './components/reservationStatusConfig';
+
+function formatRelativeHours(iso) {
+  if (!iso) return 'Just now';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const hrs = Math.max(0, Math.round(diffMs / 3600000));
+  return hrs < 1 ? 'Just now' : hrs < 24 ? `${hrs}h ago` : `${Math.round(hrs / 24)}d ago`;
+}
+
+function getReviewStatusMeta(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'approved' || s === 'completed') {
+    return { label: 'Completed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (s === 'rejected' || s === 'needs_revision') {
+    return { label: 'Flagged', className: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  return { label: 'Open', className: 'bg-amber-50 text-amber-800 border-amber-200' };
+}
 
 function DashboardSkeleton() {
   return (
@@ -134,8 +151,8 @@ export default function SalesAdminDashboard() {
                 ? `Oldest waiting ${kpis.oldestPendingHours}h`
                 : 'Queue is clear'
             }
-            actionLabel="Open Queue"
-            onAction={() => navigate('/sales-admin/transactions?status=pending_review')}
+            actionLabel="Open Analytics"
+            onAction={() => navigate('/sales-admin/analytics')}
           />
 
           <KpiCard
@@ -169,8 +186,8 @@ export default function SalesAdminDashboard() {
             icon={AlertTriangle}
             statusVariant="warning"
             statusLabel="Requires agent follow-up"
-            actionLabel="View Flagged"
-            onAction={() => navigate('/sales-admin/transactions?status=needs_revision')}
+            actionLabel="View Reports"
+            onAction={() => navigate('/sales-admin/reports')}
           />
         </div>
 
@@ -253,7 +270,7 @@ export default function SalesAdminDashboard() {
                 </div>
                 <Button
                   type="button"
-                  onClick={() => navigate('/sales-admin/transactions')}
+                  onClick={() => navigate('/sales-admin/reports')}
                   className="h-10 bg-primary hover:bg-primary-hover text-white shrink-0"
                 >
                   <span>Review All</span>
@@ -290,7 +307,7 @@ export default function SalesAdminDashboard() {
                         <Button
                           type="button"
                           variant="outline"
-                          onClick={() => navigate(`/sales-admin/transactions?review=${item.id}`)}
+                          onClick={() => navigate('/sales-admin/reports')}
                           className="h-10 shrink-0"
                         >
                           <span>Inspect &amp; Review</span>

@@ -205,10 +205,8 @@ export default function PortalClientsPage({ role = 'agent' }) {
           brokerNote: '',
           submittedAt: null,
           isSubmitted: false,
-          reservationKyc: null,
           inquiries: [],
           appointments: [],
-          reservations: [],
           latestActivityAt: 0,
         });
       }
@@ -247,7 +245,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
       }
     };
 
-    // 1. Inquiries + DB-backed Reservation KYC
+    // 1. Inquiries
     inquiries.forEach((inq) => {
       const inqId = String(inq.id);
       const clientKey = normalizeClientKey({
@@ -288,28 +286,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
 
       const inqTs = toTimestamp(inq.created_at);
       if (inqTs > client.latestActivityAt) client.latestActivityAt = inqTs;
-
-      if (inq.reservationKyc) {
-        const kyc = inq.reservationKyc;
-        const kycReviewStatus = kyc.reviewStatus || kyc.review_status || 'pending_review';
-        const kycNote = kyc.brokerNote || kyc.broker_note || '';
-        const kycSubmittedAt = kyc.submittedAt || kyc.updatedAt || kyc.createdAt || inq.created_at;
-
-        client.reservations.push({
-          id: kyc.id || `kyc-${inqId}`,
-          inquiryId: inqId,
-          referenceCode: inq.reference_code || inqId,
-          propertyTitle: inq.property_title || 'Property Reservation',
-          reviewStatus: kycReviewStatus,
-          brokerNote: kycNote,
-          submittedAt: kycSubmittedAt,
-          data: kyc,
-        });
-        if (!client.reservationKyc) client.reservationKyc = kyc;
-        mergeReviewState(client, kycReviewStatus, kycNote, kycSubmittedAt);
-        const kycTs = toTimestamp(kycSubmittedAt);
-        if (kycTs > client.latestActivityAt) client.latestActivityAt = kycTs;
-      }
     });
 
     // 2. Scheduling / Site Inspection Forms (appointments)
@@ -397,24 +373,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
       if (rec.budgetRange) client.budgetRange = rec.budgetRange;
       if (rec.currentCity) client.currentCity = rec.currentCity;
 
-      const alreadyHasReservation = client.reservations.some(
-        (r) => String(r.inquiryId) === recInqId
-      );
-      if (!alreadyHasReservation) {
-        client.reservations.push({
-          id: rec.id || `local-${recInqId}`,
-          inquiryId: recInqId,
-          referenceCode: rec.referenceCode || recInqId,
-          propertyTitle: rec.propertyTitle || client.propertyTitle,
-          reviewStatus: rec.reviewStatus || 'pending_review',
-          brokerNote: rec.brokerNote || '',
-          submittedAt: rec.submittedAt || null,
-          data: rec.reservationKyc || rec,
-        });
-      }
-      if (rec.reservationKyc && !client.reservationKyc) {
-        client.reservationKyc = rec.reservationKyc;
-      }
       mergeReviewState(client, rec.reviewStatus || 'pending_review', rec.brokerNote, rec.submittedAt);
 
       const recTs = toTimestamp(rec.submittedAt);
@@ -426,7 +384,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
         ...client,
         hasInquiry: client.inquiries.length > 0,
         hasScheduling: client.appointments.length > 0,
-        hasReservation: client.reservations.length > 0,
       }))
       .sort((a, b) => {
         if (a.isSubmitted !== b.isSubmitted) return a.isSubmitted ? -1 : 1;
@@ -446,8 +403,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
       const matchesFormType =
         formTypeFilter === 'ALL' ||
         (formTypeFilter === 'INQUIRY' && c.hasInquiry) ||
-        (formTypeFilter === 'SCHEDULING' && c.hasScheduling) ||
-        (formTypeFilter === 'RESERVATION' && c.hasReservation);
+        (formTypeFilter === 'SCHEDULING' && c.hasScheduling);
       const matchesStatus = reviewFilter === 'ALL' || c.reviewStatus === reviewFilter;
       return matchesSearch && matchesFormType && matchesStatus;
     });
@@ -462,8 +418,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
 
   const handleOpenClient = useCallback((client) => {
     setSelectedId(client.id);
-    if (client.hasReservation) setDetailTab('reservation');
-    else if (client.hasScheduling && !client.hasInquiry) setDetailTab('scheduling');
+    if (client.hasScheduling && !client.hasInquiry) setDetailTab('scheduling');
     else setDetailTab('inquiry');
     setDetailOpen(true);
   }, []);
@@ -475,8 +430,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
       return;
     }
 
-    const targetInquiryId =
-      selectedClient.reservations[0]?.inquiryId || selectedClient.inquiryId;
+    const targetInquiryId = selectedClient.inquiryId;
     if (!targetInquiryId) return;
 
     setReviewing(true);
@@ -582,15 +536,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
         >
           <Calendar className="size-3 text-primary" aria-hidden="true" />
           <span>Scheduled{client.appointments.length > 1 ? ` (${client.appointments.length})` : ''}</span>
-        </Badge>
-      )}
-      {client.hasReservation && (
-        <Badge
-          variant="outline"
-          className="text-xs normal-case tracking-normal bg-accent/10 text-on-surface border-accent/30 gap-1"
-        >
-          <ClipboardCheck className="size-3 text-accent" aria-hidden="true" />
-          <span>Reservation{client.reservations.length > 1 ? ` (${client.reservations.length})` : ''}</span>
         </Badge>
       )}
     </div>
@@ -711,9 +656,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
               <NativeSelectOption value="SCHEDULING">
                 Scheduling ({clients.filter((c) => c.hasScheduling).length})
               </NativeSelectOption>
-              <NativeSelectOption value="RESERVATION">
-                Reservations ({clients.filter((c) => c.hasReservation).length})
-              </NativeSelectOption>
             </NativeSelect>
 
             <NativeSelect
@@ -782,7 +724,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
                 </EmptyMedia>
                 <EmptyTitle>No clients found</EmptyTitle>
                 <EmptyDescription>
-                  Client inquiry, scheduling, and reservation forms will appear here automatically.
+                  Client inquiry and scheduling forms will appear here automatically.
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -932,7 +874,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
                       {selectedClient.fullName}
                     </DialogTitle>
                     <DialogDescription className="sr-only">
-                      Client profile and submitted inquiry, scheduling, and reservation forms for {selectedClient.fullName}
+                      Client profile and submitted inquiry and scheduling forms for {selectedClient.fullName}
                     </DialogDescription>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                       <Badge
@@ -980,9 +922,9 @@ export default function PortalClientsPage({ role = 'agent' }) {
                 </div>
               </div>
 
-              {/* Tabbed Submitted Forms: Inquiry / Scheduling / Reservation */}
+              {/* Tabbed Submitted Forms: Inquiry / Scheduling */}
               <Tabs value={detailTab} onValueChange={setDetailTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-3">
+                <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="inquiry" className="gap-1.5 text-xs sm:text-sm">
                     <MessageSquare className="size-3.5" aria-hidden="true" />
                     <span>Inquiry ({selectedClient.inquiries.length})</span>
@@ -990,10 +932,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
                   <TabsTrigger value="scheduling" className="gap-1.5 text-xs sm:text-sm">
                     <Calendar className="size-3.5" aria-hidden="true" />
                     <span>Scheduling ({selectedClient.appointments.length})</span>
-                  </TabsTrigger>
-                  <TabsTrigger value="reservation" className="gap-1.5 text-xs sm:text-sm">
-                    <ClipboardCheck className="size-3.5" aria-hidden="true" />
-                    <span>Reservation ({selectedClient.reservations.length})</span>
                   </TabsTrigger>
                 </TabsList>
 
@@ -1091,133 +1029,6 @@ export default function PortalClientsPage({ role = 'agent' }) {
                           <ArrowRight data-icon="inline-end" />
                         </Link>
                       </Button>
-                    </div>
-                  )}
-                </TabsContent>
-
-                <TabsContent value="reservation" className="mt-4 flex flex-col gap-4">
-                  {selectedClient.reservations.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-outline p-6 text-center text-sm text-on-surface-variant">
-                      No reservation or Stage 3 KYC form submitted for this client yet.
-                    </div>
-                  ) : (
-                    selectedClient.reservations.map((res) => {
-                      const kyc = res.data || {};
-                      const resBadge =
-                        REVIEW_BADGE_MAP[res.reviewStatus] || REVIEW_BADGE_MAP.pending_review;
-                      return (
-                        <div
-                          key={res.id}
-                          className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-2.5 text-sm"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-on-surface truncate">
-                                {res.propertyTitle || selectedClient.propertyTitle}
-                              </p>
-                              <p className="text-xs text-on-surface-variant tabular-nums">
-                                Ref: {res.referenceCode}
-                              </p>
-                            </div>
-                            <Badge variant={resBadge.variant} className="text-xs">
-                              {resBadge.label}
-                            </Badge>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-outline text-xs">
-                            <div className="flex justify-between gap-2">
-                              <span className="text-on-surface-variant">Civil Status</span>
-                              <span className="font-semibold text-on-surface">
-                                {kyc.civilStatus || kyc.civil_status || 'Not provided'}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                              <span className="text-on-surface-variant">Source of Funds</span>
-                              <span className="font-semibold text-on-surface">
-                                {kyc.sourceOfFunds || kyc.source_of_funds || selectedClient.financingMode}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                              <span className="text-on-surface-variant">Buyer Type</span>
-                              <span className="font-semibold text-on-surface">
-                                {kyc.buyerClass || selectedClient.buyerClass}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                              <span className="text-on-surface-variant">Timeline</span>
-                              <span className="font-semibold text-on-surface">
-                                {kyc.purchaseTimeline || selectedClient.purchaseTimeline}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-
-                  {!isBroker && selectedClient.brokerNote && (
-                    <Alert className="border-outline bg-background">
-                      <AlertDescription className="text-sm leading-relaxed">
-                        <strong>Broker Review Note:</strong> {selectedClient.brokerNote}
-                      </AlertDescription>
-                    </Alert>
-                  )}
-
-                  {isBroker && (
-                    <div
-                      className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-3"
-                      data-testid="broker-client-review-panel"
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                        Broker Review
-                      </p>
-
-                      {!selectedClient.isSubmitted ? (
-                        <p className="text-sm text-on-surface-variant">
-                          This client has not submitted a Reservation Form yet. Once submitted, you
-                          can approve or request revisions here.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="broker-client-review-note" className="text-sm">
-                              Broker Review Note (required when requesting revision)
-                            </Label>
-                            <Textarea
-                              id="broker-client-review-note"
-                              value={brokerNote}
-                              onChange={(e) => setBrokerNote(e.target.value)}
-                              placeholder="Add approval remarks or note any missing client info..."
-                              rows={2}
-                              className="text-sm resize-none"
-                            />
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                              type="button"
-                              disabled={reviewing}
-                              onClick={() => handleBrokerReview('approved')}
-                              className="min-h-11 text-sm"
-                            >
-                              {reviewing ? (
-                                <Spinner className="size-4 mr-1.5" />
-                              ) : (
-                                <CheckCircle2 data-icon="inline-start" />
-                              )}
-                              <span>Approve Client Details</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={reviewing}
-                              onClick={() => handleBrokerReview('needs_revision')}
-                              className="min-h-11 text-sm"
-                            >
-                              <RotateCcw data-icon="inline-start" />
-                              <span>Request Revision</span>
-                            </Button>
-                          </div>
-                        </>
-                      )}
                     </div>
                   )}
                 </TabsContent>

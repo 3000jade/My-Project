@@ -59,9 +59,6 @@ import AppointmentWeekCalendar from './AppointmentWeekCalendar';
 import VisualSlotPicker from './VisualSlotPicker';
 import NewAppointmentModal from './NewAppointmentModal';
 import VisualReassignModal from './VisualReassignModal';
-import ReservationTransactionSheet, {
-  getReservationStageMeta,
-} from '@/components/reservations/ReservationTransactionSheet';
 
 const STATUS_BADGE = {
   PENDING_APPROVAL: {
@@ -95,7 +92,6 @@ export default function AppointmentsPanel({
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState('calendar');
   const [linkedInquiries, setLinkedInquiries] = useState([]);
-  const [reservationTarget, setReservationTarget] = useState(null);
 
   const loadLinkedInquiries = useCallback(async () => {
     try {
@@ -140,37 +136,6 @@ export default function AppointmentsPanel({
     [linkedInquiries]
   );
 
-  const reservationRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return linkedInquiries
-      .map((inq) => {
-        const stageMeta = getReservationStageMeta(inq, inq.reservationKyc);
-        if (!stageMeta) return null;
-        const linkedApt =
-          appointments.find((a) => String(a.inquiry_id || '') === String(inq.id)) ||
-          appointments.find(
-            (a) =>
-              String(a.client_email || '').toLowerCase() ===
-                String(inq.client_email || '').toLowerCase() &&
-              String(a.property_id || '') === String(inq.property_id || '')
-          ) ||
-          null;
-        return { inquiry: inq, appointment: linkedApt, stageMeta };
-      })
-      .filter(Boolean)
-      .filter(({ inquiry, appointment }) => {
-        if (!q) return true;
-        return [
-          inquiry.property_title,
-          inquiry.client_name,
-          inquiry.agent_name,
-          inquiry.reference_code,
-          appointment?.property_title,
-        ]
-          .filter(Boolean)
-          .some((v) => String(v).toLowerCase().includes(q));
-      });
-  }, [linkedInquiries, appointments, search]);
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
@@ -374,29 +339,6 @@ export default function AppointmentsPanel({
               >
                 <List className="size-4" /> Table
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                data-testid="appointments-reservations-tab"
-                variant={viewMode === 'reservations' ? 'default' : 'outline'}
-                onClick={() => setViewMode('reservations')}
-                className="gap-1.5"
-              >
-                <BookmarkCheck className="size-4" />
-                <span>Reservations</span>
-                {reservationRows.length > 0 && (
-                  <Badge
-                    variant="outline"
-                    className={
-                      viewMode === 'reservations'
-                        ? 'border-white/30 bg-white/15 text-white tabular-nums px-1.5 py-0 text-xs'
-                        : 'border-outline bg-surface-variant text-on-surface tabular-nums px-1.5 py-0 text-xs'
-                    }
-                  >
-                    {reservationRows.length}
-                  </Badge>
-                )}
-              </Button>
             </div>
             {onRefresh && (
               <Button type="button" variant="outline" size="sm" onClick={onRefresh} disabled={loading} className="gap-1">
@@ -559,92 +501,9 @@ export default function AppointmentsPanel({
             )}
           </div>
 
-          {/* Calendar (default) OR Reservations Ledger OR Table / Client Cards */}
+          {/* Calendar (default) OR Table / Client Cards */}
           {loading ? (
             <p className="text-sm text-on-surface-variant py-6">Loading appointments...</p>
-          ) : viewMode === 'reservations' ? (
-            reservationRows.length === 0 ? (
-              <EmptyState
-                icon="bookmark_added"
-                title="No active reservations"
-                description="Properties with submitted reservation or KYC forms will appear here with live stage tracking."
-              />
-            ) : (
-              <div
-                className="overflow-x-auto rounded-lg border border-outline"
-                data-testid="appointments-reservations-ledger"
-              >
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Property</TableHead>
-                      {isStaff && <TableHead>Client</TableHead>}
-                      <TableHead>Viewing Schedule</TableHead>
-                      <TableHead>Reservation Stage</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {reservationRows.map(({ inquiry, appointment, stageMeta }) => (
-                      <TableRow key={inquiry.id}>
-                        <TableCell>
-                          <div className="font-semibold text-on-surface">
-                            {inquiry.property_title || 'Property Reservation'}
-                          </div>
-                          <div className="text-xs text-on-surface-variant tabular-nums">
-                            {inquiry.reference_code || inquiry.id}
-                            {inquiry.property_price ? ` · ${inquiry.property_price}` : ''}
-                          </div>
-                        </TableCell>
-                        {isStaff && (
-                          <TableCell>
-                            <div className="text-sm font-medium text-on-surface">
-                              {inquiry.client_name}
-                            </div>
-                            <div className="text-xs text-on-surface-variant">
-                              {inquiry.client_email}
-                            </div>
-                          </TableCell>
-                        )}
-                        <TableCell className="tabular-nums whitespace-nowrap">
-                          {appointment ? (
-                            <div>
-                              <div className="text-sm font-medium text-on-surface">
-                                {appointment.appointment_date}
-                              </div>
-                              <div className="text-xs text-on-surface-variant">
-                                {appointment.appointment_time} · {appointment.appointment_type}
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-on-surface-variant">No viewing linked</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col items-start gap-1">
-                            <Badge variant="outline" className={`text-xs font-semibold ${stageMeta.className}`}>
-                              Step {stageMeta.step} of 4 · {stageMeta.label}
-                            </Badge>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setReservationTarget({ inquiry, appointment })}
-                            className="min-h-10 px-3 text-xs font-semibold gap-1.5"
-                          >
-                            <BookmarkCheck className="size-3.5 text-primary" aria-hidden="true" />
-                            <span>{isStaff ? 'Open Transaction' : 'Track Progress'}</span>
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )
           ) : viewMode === 'calendar' ? (
             <AppointmentWeekCalendar
               appointments={filtered}
@@ -691,8 +550,6 @@ export default function AppointmentsPanel({
                 <TableBody>
                   {filtered.map((apt) => {
                     const statusMeta = STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
-                    const linkedInquiry = findLinkedInquiry(apt);
-                    const resStage = getReservationStageMeta(linkedInquiry, linkedInquiry?.reservationKyc);
                     return (
                       <TableRow key={apt.id}>
                         <TableCell className="tabular-nums whitespace-nowrap">
@@ -725,21 +582,6 @@ export default function AppointmentsPanel({
                             <Badge variant="outline" className={statusMeta.className}>
                               {statusMeta.label}
                             </Badge>
-                            {resStage && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  setReservationTarget({ inquiry: linkedInquiry, appointment: apt })
-                                }
-                                className="h-auto p-0 hover:bg-transparent"
-                              >
-                                <Badge variant="outline" className={`text-xs ${resStage.className}`}>
-                                  {resStage.label}
-                                </Badge>
-                              </Button>
-                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -766,19 +608,6 @@ export default function AppointmentsPanel({
         </CardContent>
       </Card>
 
-      {/* Reservation Transaction Process Sheet */}
-      <ReservationTransactionSheet
-        open={Boolean(reservationTarget)}
-        onOpenChange={(open) => !open && setReservationTarget(null)}
-        inquiry={reservationTarget?.inquiry || null}
-        appointment={reservationTarget?.appointment || null}
-        role={role}
-        onUpdated={() => {
-          loadLinkedInquiries();
-          if (onRefresh) onRefresh();
-        }}
-      />
-
       {/* Slide-over Detail Sheet */}
       <AppointmentDetailSheet
         appointment={detailTarget}
@@ -787,10 +616,6 @@ export default function AppointmentsPanel({
         role={role}
         open={Boolean(detailTarget)}
         onOpenChange={(open) => !open && setDetailTarget(null)}
-        onOpenReservation={(inq, apt) => {
-          setDetailTarget(null);
-          setReservationTarget({ inquiry: inq, appointment: apt });
-        }}
         onConfirm={(a) => handleStatusChange(a, 'CONFIRMED')}
         onComplete={(a) => handleStatusChange(a, 'COMPLETED')}
         onNoShow={(a) => handleStatusChange(a, 'NO_SHOW')}

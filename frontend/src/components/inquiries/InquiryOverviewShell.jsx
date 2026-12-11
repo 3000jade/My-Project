@@ -145,8 +145,41 @@ export default function InquiryOverviewShell({
     },
   ];
 
+  const queueTabsEl =
+    queueTabs.length > 0 && onTabChange ? (
+      <div className="w-full min-w-0 overflow-x-auto">
+        <Tabs
+          value={activeTab ?? queueTabs[0]?.value ?? 'ALL'}
+          onValueChange={onTabChange}
+          data-testid={tabsTestId}
+        >
+          <TabsList
+            className={
+              viewMode === 'split'
+                ? 'flex w-full flex-wrap items-center justify-start gap-1 h-auto p-1 rounded-xl bg-surface-variant border border-outline'
+                : 'inline-flex w-max min-w-full sm:min-w-0 sm:w-auto items-center justify-start gap-1 h-auto p-1 rounded-xl bg-surface-variant border border-outline'
+            }
+          >
+            {queueTabs.map((tab) => (
+              <TabsTrigger
+                key={tab.value}
+                value={tab.value}
+                className={
+                  viewMode === 'split'
+                    ? 'min-h-8 px-2.5 py-1 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs'
+                    : 'min-h-11 px-4 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs'
+                }
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </div>
+    ) : null;
+
   return (
-    <div className="flex flex-col gap-6 w-full min-w-0 max-w-full font-sans" data-testid={testId}>
+    <div className="flex flex-col gap-4 w-full min-w-0 max-w-full font-sans" data-testid={testId}>
       <Toaster />
       <PageHeader
         title={title}
@@ -187,27 +220,7 @@ export default function InquiryOverviewShell({
       )}
 
       <div className="flex flex-col gap-4">
-        {queueTabs.length > 0 && onTabChange && (
-          <div className="w-full min-w-0 overflow-x-auto pb-1">
-            <Tabs
-              value={activeTab ?? queueTabs[0]?.value ?? 'ALL'}
-              onValueChange={onTabChange}
-              data-testid={tabsTestId}
-            >
-              <TabsList className="inline-flex w-max min-w-full sm:min-w-0 sm:w-auto items-center justify-start gap-1 h-auto p-1 rounded-xl bg-surface-variant border border-outline">
-                {queueTabs.map((tab) => (
-                  <TabsTrigger
-                    key={tab.value}
-                    value={tab.value}
-                    className="min-h-11 px-4 py-2 rounded-lg text-xs font-semibold text-on-surface-variant hover:text-on-surface data-[state=active]:bg-surface data-[state=active]:text-primary data-[state=active]:border data-[state=active]:border-outline data-[state=active]:shadow-xs"
-                  >
-                    {tab.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
-          </div>
-        )}
+        {viewMode === 'table' && queueTabsEl}
         {viewMode === 'table' && filterToolbarEl}
 
         {loading ? (
@@ -247,6 +260,7 @@ export default function InquiryOverviewShell({
             typingByInquiryId={typingByInquiryId}
             onTypingChange={onTypingChange}
             onResetFilters={onResetFilters}
+            queueTabs={queueTabsEl}
             filterToolbar={filterToolbarEl}
             onSelectInquiry={onSelectInquiry}
             reassignedByInquiryId={reassignedByInquiryId}

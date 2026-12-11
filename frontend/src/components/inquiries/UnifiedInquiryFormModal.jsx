@@ -9,6 +9,7 @@ import {
   FileText,
   Loader2,
   Mail,
+  MapPin,
   Phone,
   Save,
   Send,
@@ -37,10 +38,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  PropertyPickerModal,
-  SelectionTriggerButton,
-} from '@/components/appointments/VisualAssignmentPickers';
+import { PropertyPickerModal } from '@/components/appointments/VisualAssignmentPickers';
 import { appointmentService } from '@/services/appointmentService';
 import { inquiryService } from '@/services/inquiryService';
 import propertyService from '@/services/propertyService';
@@ -53,14 +51,12 @@ import {
   getPropertyThumbnail,
 } from '@/utils/appointmentHelpers';
 import {
-  createEmptyReservationKyc,
   extractAutoFillFromInquiry,
   loadInquiryFormDraft,
   reviewSubmittedClientRecord,
   saveInquiryFormDraft,
   submitClientInquiryRecord,
 } from './inquiryAutoFillHelper';
-import Stage3ReservationKycForm from './Stage3ReservationKycForm';
 
 const FINANCING_OPTIONS = [
   'Undecided',
@@ -273,11 +269,6 @@ function buildInitialDraft(inquiry, property, currentUser = null, formCard = nul
         : (cardData.viewingMode ?? saved.viewingMode ?? 'Site Visit (In-Person)'),
     inquiryType: cardData.inquiryType ?? saved.inquiryType ?? pipeline.inquiry_type ?? 'SITE_VISIT',
     scheduleNotes: cardData.scheduleNotes ?? saved.scheduleNotes ?? '',
-    reservationKyc: {
-      ...createEmptyReservationKyc(inquiry),
-      ...(saved.reservationKyc || {}),
-      ...(cardData.reservationKyc || {}),
-    },
   };
 }
 
@@ -565,25 +556,6 @@ export default function UnifiedInquiryFormModal({
     setInvoiceInstructions(existingKyc?.invoiceInstructions || '');
   }, [inquiry?.id, open, formType, formCard]);
 
-  useEffect(() => {
-    let active = true;
-    if (!inquiry?.id || !open) return undefined;
-    inquiryService.getReservationKyc?.(inquiry.id)?.then((remoteKyc) => {
-      if (!active || !remoteKyc) return;
-      setFormState((prev) => ({
-        ...prev,
-        reservationKyc: {
-          ...createEmptyReservationKyc(inquiry),
-          ...(prev.reservationKyc || {}),
-          ...remoteKyc,
-        },
-      }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [inquiry?.id, open]);
-
   if (!inquiry || !formType) return null;
 
   const meta = FORM_META[formType] || FORM_META.general;
@@ -607,7 +579,6 @@ export default function UnifiedInquiryFormModal({
       const next = {
         ...prev,
         reservationKyc: {
-          ...createEmptyReservationKyc(inquiry),
           ...(prev.reservationKyc || {}),
           [key]: value,
         },
@@ -1103,46 +1074,132 @@ export default function UnifiedInquiryFormModal({
     inquiry?.property_id ||
     '';
 
-  const renderTargetPropertySection = (labelText = 'Target Property') => (
-    <div className="flex flex-col gap-2">
-      <SelectionTriggerButton
-        label={labelText}
-        icon={Building2}
-        hasValue={Boolean(selectedPropertyCard)}
-        placeholder="Select a property card..."
-        title={selectedPropertyCard?.title || ''}
-        subtitle={selectedPropertyCard?.location || ''}
-        badge={
-          selectedPropertyCard?.price
-            ? formatPesoShort(selectedPropertyCard.price_raw ?? selectedPropertyCard.price)
-            : ''
-        }
-        thumbnailUrl={
-          selectedPropertyCard ? getPropertyThumbnail(selectedPropertyCard) : ''
-        }
-        disabled={isReadOnly}
-        onClick={() => !isReadOnly && setPropertyPickerOpen(true)}
-      />
-      {selectedPropertyId && (
-        <div className="flex justify-end">
-          <Button
-            variant="outline"
-            asChild
-            className="w-full sm:w-auto min-h-11"
-          >
-            <a
-              href={`/properties/${selectedPropertyId}`}
-              target="_blank"
-              rel="noopener noreferrer"
+  const renderTargetPropertySection = (labelText = 'Selected Property') => {
+    const propThumb = selectedPropertyCard ? getPropertyThumbnail(selectedPropertyCard) : '';
+    const propPrice = selectedPropertyCard?.price
+      ? formatPesoShort(selectedPropertyCard.price_raw ?? selectedPropertyCard.price)
+      : '';
+    const propType =
+      selectedPropertyCard?.propertyType ||
+      selectedPropertyCard?.property_type ||
+      selectedPropertyCard?.type ||
+      '';
+    const propStatus = selectedPropertyCard?.status || '';
+
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-sm font-medium text-on-surface">{labelText}</Label>
+          {!isReadOnly && (
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={() => setPropertyPickerOpen(true)}
+              className="h-auto p-0 text-xs font-semibold text-primary underline underline-offset-4 hover:text-primary-hover"
+              data-testid="change-property-btn"
             >
-              <ExternalLink data-icon="inline-start" />
-              <span>View Property</span>
-            </a>
-          </Button>
+              {selectedPropertyCard ? 'Change property' : 'Select property'}
+            </Button>
+          )}
         </div>
-      )}
-    </div>
-  );
+
+        {selectedPropertyCard ? (
+          <div className="rounded-xl border border-outline bg-background p-3.5 flex flex-col sm:flex-row sm:items-center gap-3.5">
+            {propThumb ? (
+              <img
+                src={propThumb}
+                alt={selectedPropertyCard.title || 'Selected property'}
+                className="w-full sm:w-24 h-28 sm:h-20 rounded-lg object-cover border border-outline shrink-0 bg-surface"
+              />
+            ) : (
+              <div className="w-full sm:w-24 h-28 sm:h-20 rounded-lg border border-outline bg-teal-50 text-primary flex items-center justify-center shrink-0">
+                <Building2 className="size-6" aria-hidden="true" />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 flex flex-col gap-1">
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <p className="text-sm font-semibold text-on-surface leading-snug">
+                  {selectedPropertyCard.title || 'Selected Property'}
+                </p>
+                {propPrice && (
+                  <span className="text-sm font-bold text-primary tabular-nums shrink-0">
+                    {propPrice}
+                  </span>
+                )}
+              </div>
+
+              {selectedPropertyCard.location && (
+                <p className="text-xs text-on-surface-variant flex items-center gap-1.5 min-w-0">
+                  <MapPin className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+                  <span className="truncate">{selectedPropertyCard.location}</span>
+                </p>
+              )}
+
+              <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {propType && (
+                    <Badge variant="outline" className="text-xs capitalize">
+                      {String(propType).replace(/_/g, ' ')}
+                    </Badge>
+                  )}
+                  {propStatus && (
+                    <Badge variant="secondary" className="text-xs capitalize">
+                      {String(propStatus).replace(/_/g, ' ')}
+                    </Badge>
+                  )}
+                </div>
+
+                {selectedPropertyId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="h-8 px-2.5 text-xs"
+                  >
+                    <a
+                      href={`/properties/${selectedPropertyId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ExternalLink className="size-3.5" data-icon="inline-start" />
+                      <span>View Property</span>
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-outline bg-background p-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="size-9 rounded-lg bg-surface border border-outline flex items-center justify-center text-on-surface-variant shrink-0">
+                <Building2 className="size-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-on-surface">No property selected</p>
+                <p className="text-xs text-on-surface-variant">
+                  Choose a listing to attach to this form.
+                </p>
+              </div>
+            </div>
+            {!isReadOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPropertyPickerOpen(true)}
+                className="min-h-10 shrink-0"
+              >
+                Select Property
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
@@ -1674,13 +1731,6 @@ export default function UnifiedInquiryFormModal({
                   {renderTargetPropertySection('Reserved Property')}
                 </section>
               )}
-
-              <Stage3ReservationKycForm
-                kycState={formState.reservationKyc || createEmptyReservationKyc(inquiry)}
-                onChange={updateKycField}
-                saving={isBusy || isReadOnly}
-                hideSubmitButton
-              />
             </div>
           )}
         </div>

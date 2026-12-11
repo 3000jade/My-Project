@@ -38,6 +38,8 @@ export const createSaleSchema = z.object({
   payout_status: PayoutStatusEnum.optional().default('UNPAID'),
   notes: z.string().optional().default(''),
   developer_name: z.string().trim().max(150).optional().default(''),
+  payment_method: z.string().trim().max(60).optional(),
+  inquiry_id: z.string().trim().optional(),
   proof_of_transaction_url: z.string().trim().optional(),
   proof_of_transaction_name: z.string().trim().max(255).optional(),
 });
@@ -51,6 +53,7 @@ export const updateSaleSchema = z.object({
   sale_date: z.string().optional(),
   commission_rate: z.number().min(0).max(100).optional(),
   agent_split_percentage: z.number().min(0).max(100).optional(),
+  payment_method: z.string().trim().max(60).optional(),
 });
 
 export type QuerySaleInput = {

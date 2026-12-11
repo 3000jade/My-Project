@@ -9,6 +9,7 @@ import { AgentService } from './agent.service';
 import { ProfileService } from './profile.service';
 import { AuditService } from './audit.service';
 import { SaleService } from './sale.service';
+import { InquiryService } from './inquiry.service';
 import type { MarkPropertySoldInput } from '../schemas/property.schema';
 import type {
   StandardStatus,
@@ -3726,8 +3727,8 @@ export class PropertyService {
     }
 
     const actorRole = String(actor.userRole || '').toLowerCase();
-    if (actorRole === 'agent' && existing.listAgentKey !== actor.userId) {
-      const err: any = new Error('Forbidden: You can only mark listings assigned to you as Sold.');
+    if (actorRole !== 'broker' && actorRole !== 'admin') {
+      const err: any = new Error('Forbidden: Only Managing Brokers can mark a property as Sold.');
       err.statusCode = 403;
       throw err;
     }
@@ -3781,25 +3782,85 @@ export class PropertyService {
       existing.location?.address ||
       'Metro Manila';
 
+    const resolvedAgentId = payload.agentId || existing.listAgentKey || actor.userId || 'broker';
+    const resolvedAgentName = payload.agentName || existing.agentName || 'Assigned Consultant';
+    const resolvedBrokerId =
+      actorRole === 'broker' && actor.userId
+        ? actor.userId
+        : (existing as any).brokerId || (existing as any).broker_id || null;
+
     const sale = await SaleService.createSale({
       property_id: existing.id,
       property_title: existing.title,
       property_location: saleLocation,
       client_name: payload.clientName,
-      agent_id: existing.listAgentKey || actor.userId || 'broker',
-      agent_name: existing.agentName || 'Assigned Consultant',
+      agent_id: resolvedAgentId,
+      agent_name: resolvedAgentName,
+      broker_id: resolvedBrokerId,
       sale_date: payload.saleDate || nowIso.split('T')[0],
       property_value: payload.tcp,
       status: 'COMPLETED',
       deal_stage: 'COMPLETED',
-      commission_rate: 5.0,
-      agent_split_percentage: 60.0,
-      payout_status: 'UNPAID',
+      commission_rate: payload.commissionRate ?? 5.0,
+      agent_split_percentage: payload.agentSplitPercentage ?? 60.0,
+      payout_status: payload.payoutStatus || 'UNPAID',
+      payment_method: payload.paymentMethod || 'Cash',
+      inquiry_id: payload.inquiryId || undefined,
       developer_name: payload.developerName,
       proof_of_transaction_url: payload.proofOfTransactionUrl,
       proof_of_transaction_name: payload.proofOfTransactionName,
       notes: payload.notes || `Sold via ${payload.developerName}`,
     });
+
+    if (payload.inquiryId) {
+      try {
+        const linkedInq = await InquiryService.getInquiryById(payload.inquiryId, 'admin');
+        await InquiryService.updateInquiry(payload.inquiryId, {
+          status: 'closed',
+          closure_reason: 'Property sold and conveyance completed.',
+        });
+        await InquiryService.changeBusinessStatus(payload.inquiryId, {
+          businessStatus: 'inactive',
+          outcome: 'closed',
+          reason: 'Property sold and conveyance completed.',
+          actorId: actor.userId || 'broker',
+          actorName: 'Managing Broker',
+          actorRole: actorRole === 'admin' ? 'admin' : 'broker',
+        }).catch(() => {});
+
+        const formattedTcp = `PHP ${Number(payload.tcp || 0).toLocaleString('en-PH')}`;
+        await InquiryService.addMessage(payload.inquiryId, {
+          sender: 'system',
+          senderName: 'System',
+          content: `Sale closed & "${existing.title}" marked Sold (${formattedTcp}, ${payload.paymentMethod || 'Cash'}).`,
+        }).catch(() => {});
+
+        const clientUserId = linkedInq?.clientId || linkedInq?.client_id;
+        if (clientUserId) {
+          await NotificationService.createNotification({
+            title: 'Property Sale Closed',
+            message: `Congratulations! Your purchase of "${existing.title}" (${formattedTcp}) is officially recorded as Sold.`,
+            type: 'sale',
+            related_record: payload.inquiryId,
+            user_id: String(clientUserId),
+            role: 'client',
+          }).catch(() => {});
+        }
+        const assignedAgentUserId = linkedInq?.agentId || linkedInq?.agent_id || existing.listAgentKey;
+        if (assignedAgentUserId && String(assignedAgentUserId) !== String(actor.userId || '')) {
+          await NotificationService.createNotification({
+            title: 'Deal Closed & Marked Sold',
+            message: `"${existing.title}" (${formattedTcp}) has been officially closed and recorded in Sales.`,
+            type: 'sale',
+            related_record: payload.inquiryId,
+            user_id: String(assignedAgentUserId),
+            role: 'agent',
+          }).catch(() => {});
+        }
+      } catch (closeErr: any) {
+        logger.warn('[PropertyService] Failed to close linked inquiry on markPropertySold:', closeErr?.message);
+      }
+    }
 
     await AuditService.recordEvent({
       eventType: 'property_marked_sold',

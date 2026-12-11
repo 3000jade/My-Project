@@ -15,8 +15,6 @@ import {
   scheduleInquiryTourSchema,
   createFollowUpTaskSchema,
   updateFollowUpTaskSchema,
-  upsertReservationKycSchema,
-  reviewReservationKycSchema,
 } from '../schemas/inquiry.schema';
 
 const router = Router();
@@ -160,29 +158,6 @@ router.post(
 );
 
 // Stage 3 Reservation & KYC (Broker Compliance)
-router.get(
-  '/:id/reservation-kyc',
-  requireAuth,
-  requireRole(['agent', 'broker', 'sales_admin'], strictRole),
-  InquiryController.getReservationKyc
-);
-
-router.put(
-  '/:id/reservation-kyc',
-  requireAuth,
-  requireRole(['client', 'agent', 'broker'], strictRole),
-  validateBody(upsertReservationKycSchema),
-  InquiryController.upsertReservationKyc
-);
-
-router.post(
-  '/:id/reservation-kyc/review',
-  requireAuth,
-  requireRole(['broker', 'sales_admin'], strictRole),
-  validateBody(reviewReservationKycSchema),
-  InquiryController.reviewReservationKyc
-);
-
 // Delete inquiry (Broker only)
 router.delete(
   '/:id',

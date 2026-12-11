@@ -20,8 +20,11 @@ import StatusBadge from '@/components/dashboard/StatusBadge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/context/AuthContext';
 import { PropertyPickerModal } from '@/components/appointments/VisualAssignmentPickers';
+import NewAppointmentModal from '@/components/appointments/NewAppointmentModal';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { agentService } from '@/services/agentService';
 import { propertyService } from '@/services/propertyService';
 import {
   CLIENT_RECORDS_UPDATED_EVENT,
@@ -34,7 +37,6 @@ import {
 import AgentInquiryFormModal from './AgentInquiryFormModal';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
 import QuickActionListingTab from './QuickActionListingTab';
-import QuickActionScheduleTab from './QuickActionScheduleTab';
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -49,13 +51,15 @@ export default function AgentInquiryQuickActionPanel({
   propertyLinkTo = null,
   onSendReply,
   sendingReply = false,
-  onPipelineChange,
   onInquiryUpdated,
 }) {
+  const { user: currentUser } = useAuth();
   const [activeAction, setActiveAction] = useState('details');
   const [activeFormModal, setActiveFormModal] = useState(null);
   const [reviewInventoryForm, setReviewInventoryForm] = useState(null);
   const [suggestPickerOpen, setSuggestPickerOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [agentsList, setAgentsList] = useState([]);
   const [catalog, setCatalog] = useState([]);
   const [selectedCount, setSelectedCount] = useState(
     () => loadInquirySuggestions(inquiry?.id).length
@@ -100,6 +104,22 @@ export default function AgentInquiryQuickActionPanel({
     };
   }, []);
 
+  useEffect(() => {
+    if (!scheduleModalOpen || viewerRole !== 'broker' || agentsList.length > 0) return;
+    let active = true;
+    agentService
+      .getAgents()
+      .then((res) => {
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : res?.agents || res?.data || [];
+        setAgentsList(rows);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [scheduleModalOpen, viewerRole, agentsList.length]);
+
   const { activeProperty, hasSelectedProperty } = useMemo(() => {
     if (!inquiry) return { activeProperty: null, hasSelectedProperty: false };
     const genericTitles = new Set([
@@ -142,6 +162,7 @@ export default function AgentInquiryQuickActionPanel({
     for (const m of msgs) {
       const atts = Array.isArray(m?.attachments) ? m.attachments : [];
       for (const a of atts) {
+        if (a?.formType === 'reservation') continue;
         if (a?.type === 'inquiry_form') {
           const fid = String(a.formId || a.id || `${a.formType || 'general'}-${m.created_at}`);
           byId.set(fid, {
@@ -200,6 +221,34 @@ export default function AgentInquiryQuickActionPanel({
     }
     return Array.from(byId.values()).reverse();
   }, [inquiry?.messages]);
+
+  const schedulePrefillInquiry = useMemo(() => {
+    if (!inquiry) return null;
+    const fullName = submittedRecord?.fullName || inquiry.client_name || '';
+    const email = submittedRecord?.email || inquiry.client_email || '';
+    const phone = submittedRecord?.mobile || inquiry.client_phone || '';
+    return {
+      inquiry_id: inquiry.id,
+      client:
+        inquiry.client_id || email || fullName
+          ? {
+              id: inquiry.client_id || null,
+              full_name: fullName,
+              email,
+              phone,
+            }
+          : null,
+      property: activeProperty || null,
+      agent: inquiry.agent_id
+        ? {
+            id: inquiry.agent_id,
+            full_name: inquiry.agent_name || 'Assigned Agent',
+            name: inquiry.agent_name || 'Assigned Agent',
+          }
+        : null,
+      notes: '',
+    };
+  }, [inquiry, submittedRecord, activeProperty]);
 
   if (!inquiry) return null;
 
@@ -438,19 +487,6 @@ export default function AgentInquiryQuickActionPanel({
                   </span>
                   <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
                 </Button>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setActiveFormModal('reservation')}
-                  className="w-full min-h-11 justify-between px-3 text-left font-medium"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <BookmarkCheck className="size-4 text-primary shrink-0" />
-                    <span className="truncate">Reservation Inquiry</span>
-                  </span>
-                  <ChevronRight className="size-4 text-on-surface-variant shrink-0" />
-                </Button>
               </div>
 
               {/* Scrollable Forms Inventory (Sent & Reviewed Forms) */}
@@ -480,8 +516,6 @@ export default function AgentInquiryQuickActionPanel({
                       const typeMeta =
                         item.formType === 'schedule'
                           ? { label: 'Viewing', border: 'border-l-blue-600', pill: 'bg-blue-50 text-blue-700 border-blue-200' }
-                          : item.formType === 'reservation'
-                          ? { label: 'Reservation', border: 'border-l-primary', pill: 'bg-teal-50 text-primary border-primary/30' }
                           : { label: 'Profile', border: 'border-l-slate-500', pill: 'bg-slate-100 text-slate-700 border-slate-200' };
                       const statusMeta =
                         item.formStatus === 'approved'
@@ -531,14 +565,40 @@ export default function AgentInquiryQuickActionPanel({
           )}
 
           {activeAction === 'schedule' && (
-            <QuickActionScheduleTab
-              inquiry={inquiry}
-              viewerRole={viewerRole}
-              property={activeProperty}
-              onPipelineChange={onPipelineChange}
-              onSendReply={onSendReply}
-              onOpenScheduleForm={() => setActiveFormModal('schedule')}
-            />
+            <div
+              className="rounded-xl border border-outline bg-background p-4 flex flex-col gap-4"
+              data-testid="quick-action-schedule-card"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                <CalendarPlus className="size-3.5 text-primary shrink-0" />
+                <span>Schedule Appointment</span>
+              </div>
+
+              <div className="flex flex-col gap-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant">Client</span>
+                  <span className="font-semibold text-on-surface truncate">
+                    {submittedRecord?.fullName || inquiry.client_name || 'Fill manually in modal'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-on-surface-variant">Property</span>
+                  <span className="font-semibold text-on-surface truncate">
+                    {activeProperty?.title || 'Select in modal'}
+                  </span>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                onClick={() => setScheduleModalOpen(true)}
+                className="w-full min-h-11"
+                data-testid="quick-action-create-appointment-btn"
+              >
+                <CalendarPlus data-icon="inline-start" />
+                <span>Create Appointment</span>
+              </Button>
+            </div>
           )}
 
           {activeAction === 'suggest' && (
@@ -569,6 +629,20 @@ export default function AgentInquiryQuickActionPanel({
         </div>
       </div>
 
+      <NewAppointmentModal
+        open={scheduleModalOpen}
+        onOpenChange={setScheduleModalOpen}
+        isBroker={viewerRole === 'broker'}
+        currentUserId={currentUser?.id || null}
+        currentUser={currentUser}
+        agents={agentsList}
+        properties={catalog}
+        prefillInquiry={schedulePrefillInquiry}
+        onCreated={() => {
+          onInquiryUpdated?.();
+        }}
+      />
+
       <PropertyPickerModal
         open={suggestPickerOpen}
         onOpenChange={setSuggestPickerOpen}
@@ -588,7 +662,6 @@ export default function AgentInquiryQuickActionPanel({
         properties={catalog}
         onSendReply={onSendReply}
         sendingReply={sendingReply}
-        onPipelineChange={onPipelineChange}
         onInquiryUpdated={onInquiryUpdated}
       />
 
@@ -615,7 +688,7 @@ export default function AgentInquiryQuickActionPanel({
           (viewerRole === 'broker' ||
             viewerRole === 'sales_admin' ||
             viewerRole === 'admin' ||
-            (viewerRole === 'agent' && reviewInventoryForm?.formType !== 'reservation')) &&
+            viewerRole === 'agent') &&
           (reviewInventoryForm?.formStatus === 'pending_review' ||
             reviewInventoryForm?.formStatus === 'submitted')
         }
@@ -631,25 +704,13 @@ export default function AgentInquiryQuickActionPanel({
               formData: { ...(formData || {}) },
             },
           ];
-          if (formType === 'reservation' && formData?.invoice) {
-            atts.push({
-              type: 'reservation_invoice',
-              id: `inv-${formData.invoice.invoiceNumber || formId}`,
-              ...formData.invoice,
-            });
-          }
-          await onSendReply(
-            formType === 'reservation' && formData?.invoice
-              ? `Issued reservation invoice ${formData.invoice.invoiceNumber}.`
-              : 'Approved client inquiry form and saved to Clients.',
-            atts
-          );
+          await onSendReply('Approved client inquiry form and saved to Clients.', atts);
           setReviewInventoryForm(null);
         }}
         onRejectForm={async ({ formId, formType, formData, note }) => {
           if (!onSendReply) return;
           await onSendReply(
-            `Requested edits on ${formType === 'reservation' ? 'Reservation' : formType === 'schedule' ? 'Viewing Schedule' : 'Client Detail'} form: ${note}`,
+            `Requested edits on ${formType === 'schedule' ? 'Viewing Schedule' : 'Client Detail'} form: ${note}`,
             [
               {
                 type: 'inquiry_form_rejection',

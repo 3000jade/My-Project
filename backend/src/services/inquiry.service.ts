@@ -1518,6 +1518,36 @@ export class InquiryService {
       }
     }
 
+    let resolvedSenderName = String(messageData.senderName || '').trim();
+    const isGenericSenderName =
+      !resolvedSenderName ||
+      /^(agent|broker|broker desk|client|participant|user)$/i.test(resolvedSenderName);
+
+    if (isGenericSenderName && messageData.senderId && messageData.sender !== 'system' && supabaseAdmin) {
+      try {
+        const { data: profile } = await supabaseAdmin
+          .from('profiles')
+          .select('full_name')
+          .eq('id', messageData.senderId)
+          .maybeSingle();
+        if (profile?.full_name && String(profile.full_name).trim()) {
+          resolvedSenderName = String(profile.full_name).trim();
+        }
+      } catch {
+        // Keep fallback senderName if profile lookup fails
+      }
+    }
+    if (!resolvedSenderName) {
+      resolvedSenderName =
+        messageData.sender === 'client'
+          ? 'Client'
+          : messageData.sender === 'broker'
+            ? 'Managing Broker'
+            : messageData.sender === 'system'
+              ? 'System'
+              : 'Agent';
+    }
+
     const nowIso = new Date().toISOString();
     const newMsg: InquiryMessage = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1526,8 +1556,8 @@ export class InquiryService {
       requestId: messageData.requestId,
       sender: messageData.sender,
       senderId: messageData.senderId,
-      sender_name: messageData.senderName,
-      senderName: messageData.senderName,
+      sender_name: resolvedSenderName,
+      senderName: resolvedSenderName,
       timestamp: nowIso,
       content: messageData.content,
       is_read: false,
@@ -1722,9 +1752,9 @@ export class InquiryService {
       InquirySummaryService.markSummariesOutdated(inquiryId, newMsg.id);
     }
 
-    // Notify other participant
+    // Notify other participant (skip broker message bell notifications; brokers use live Inbox)
     const recipientId =
-      messageData.sender === 'client' ? item.agentId || 'broker' : item.clientId || item.email;
+      messageData.sender === 'client' ? item.agentId || null : item.clientId || item.email;
     if (recipientId && messageData.sender !== 'system') {
       await NotificationService.enqueueInquiryEvent({
         eventKey: `message.sent:${newMsg.id}`,
@@ -1732,7 +1762,7 @@ export class InquiryService {
         inquiryId,
         recipientId,
         recipientRole: messageData.sender === 'client' ? 'agent' : 'client',
-        title: `New Message from ${messageData.senderName}`,
+        title: `New Message from ${resolvedSenderName}`,
         message: messageData.content.slice(0, 120),
         channels: ['system', 'email'],
         suppressExternalIfViewing: true,
@@ -1750,7 +1780,7 @@ export class InquiryService {
           inquiry_id: inquiryId,
           sender_id: isSenderUuid ? messageData.senderId : null,
           sender_role: messageData.sender,
-          sender_name: messageData.senderName,
+          sender_name: resolvedSenderName,
           content: messageData.content,
         };
 

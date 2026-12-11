@@ -27,8 +27,17 @@ import {
 import { salesAdminService } from '@/services/salesAdminService';
 import { inquiryService } from '@/services/inquiryService';
 import apiClient from '@/services/apiClient';
-import { getReviewStatusMeta } from './components/reservationStatusConfig';
-import TransactionStatusTracker from '@/components/inquiries/TransactionStatusTracker';
+
+function getReviewStatusMeta(status) {
+  const s = String(status || '').toLowerCase();
+  if (s === 'approved' || s === 'completed') {
+    return { label: 'Completed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (s === 'rejected' || s === 'needs_revision') {
+    return { label: 'Flagged', className: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  return { label: 'Open', className: 'bg-amber-50 text-amber-800 border-amber-200' };
+}
 
 export default function SalesAdminCommunication() {
   const navigate = useNavigate();
@@ -303,31 +312,10 @@ export default function SalesAdminCommunication() {
                         Agent: {activeTx.agent_name} · Ref: {activeTx.payment_reference_no}
                       </CardDescription>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => navigate(`/sales-admin/transactions?review=${activeTx.id}`)}
-                      className="h-10 shrink-0"
-                    >
-                      <span>Inspect Reservation</span>
-                      <ExternalLink className="size-4 ml-2" />
-                    </Button>
                   </div>
                 </CardHeader>
 
                 <CardContent className="pt-4 flex flex-col gap-4">
-                  <TransactionStatusTracker
-                    inquiry={{
-                      id: activeTx.inquiry_id || activeTx.id,
-                      status: activeTx.review_status === 'approved' ? 'RESERVED' : 'RESERVED',
-                    }}
-                    reservationKyc={{
-                      reviewStatus: activeTx.review_status || 'pending_review',
-                      brokerNote: activeTx.decision_note || '',
-                    }}
-                    collapsible
-                    defaultExpanded={false}
-                  />
                   <Tabs value={activeTab} onValueChange={setActiveTab}>
                     <TabsList className="mb-4">
                       <TabsTrigger value="messages" className="gap-2">

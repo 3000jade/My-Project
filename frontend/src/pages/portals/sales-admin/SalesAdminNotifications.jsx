@@ -186,7 +186,7 @@ export default function SalesAdminNotifications() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => navigate('/sales-admin/transactions')}
+                          onClick={() => navigate('/sales-admin/dashboard')}
                           className="h-9"
                         >
                           <span>View</span>

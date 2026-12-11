@@ -433,22 +433,6 @@ export default function ListingStepIdentityPricing({
                   className="h-11 bg-surface border-outline rounded-lg text-sm font-medium text-on-surface"
                 />
               </Field>
-
-              <Field>
-                <FieldLabel htmlFor="reservation-fee" className="text-sm font-semibold text-on-surface">
-                  Reservation Fee (PHP)
-                </FieldLabel>
-                <Input
-                  id="reservation-fee"
-                  type="text"
-                  inputMode="decimal"
-                  maxLength={18}
-                  placeholder="e.g. 50,000"
-                  value={formData.paymentBreakdown?.reservationFee || ''}
-                  onChange={(e) => updateBreakdown({ reservationFee: e.target.value })}
-                  className="h-11 bg-surface border-outline rounded-lg text-sm font-medium text-on-surface"
-                />
-              </Field>
             </div>
 
             {/* Partnered Banks Selector + Logo Cards */}

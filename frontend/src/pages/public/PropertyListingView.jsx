@@ -785,7 +785,6 @@ export default function PropertyListingView() {
   }, [property, credentials]);
 
   const hasPaymentContent = Boolean(
-    paymentBreakdown?.reservationFee ||
     paymentBreakdown?.downpayment ||
     paymentBreakdown?.loanableAmount ||
     paymentBreakdown?.monthlyAmortization ||
@@ -1525,14 +1524,6 @@ export default function PropertyListingView() {
                             <span className="text-[#64748B]">Price per Sqm</span>
                             <span className="font-mono font-semibold text-[#1E293B]">
                               {pricePerSqm}
-                            </span>
-                          </div>
-                        )}
-                        {Number(String(paymentBreakdown?.reservationFee ?? '').replace(/[^0-9.-]/g, '')) > 0 && (
-                          <div className="flex items-center justify-between py-2 border-b border-[#E2E8F0]">
-                            <span className="text-[#64748B]">Reservation Fee</span>
-                            <span className="font-semibold text-[#1E293B]">
-                              {formatPhpCurrency(paymentBreakdown.reservationFee)}
                             </span>
                           </div>
                         )}

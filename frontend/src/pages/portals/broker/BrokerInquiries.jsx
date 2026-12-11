@@ -11,6 +11,24 @@ import { inquiryService } from '../../../services/inquiryService';
 import { useStaffInquiryTyping } from '../../../hooks/useStaffInquiryTyping';
 import { agentService } from '../../../services/agentService';
 
+function isWaitingOverOneMinute(inq, nowMs) {
+  if (!inq || inq.business_status === 'inactive') return false;
+  const rawStatus = String(inq.status || '').toUpperCase();
+  if (rawStatus === 'RESOLVED' || rawStatus === 'CLOSED') return false;
+  const msgs = Array.isArray(inq.messages) ? inq.messages : [];
+  const nonSystemMsgs = msgs.filter((m) => m?.sender !== 'system');
+  if (nonSystemMsgs.length === 0) {
+    const createdMs = new Date(inq.created_at || inq.createdAt || 0).getTime();
+    return !Number.isNaN(createdMs) && createdMs > 0 && nowMs - createdMs >= 60_000;
+  }
+  const lastMsg = nonSystemMsgs[nonSystemMsgs.length - 1];
+  if (lastMsg?.sender !== 'client') return false;
+  const lastMs = new Date(
+    lastMsg.timestamp || lastMsg.created_at || inq.updated_at || inq.created_at || 0
+  ).getTime();
+  return !Number.isNaN(lastMs) && lastMs > 0 && nowMs - lastMs >= 60_000;
+}
+
 export default function BrokerInquiries({ scope = 'overview' }) {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -34,7 +52,13 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   const [sendingReply, setSendingReply] = useState(false);
   const [connectingSession, setConnectingSession] = useState(false);
   const [joiningBroker, setJoiningBroker] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const loadInquiriesRef = useRef(null);
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, []);
   const inquiriesRef = useRef(inquiries);
   useEffect(() => {
     inquiriesRef.current = inquiries;
@@ -47,8 +71,26 @@ export default function BrokerInquiries({ scope = 'overview' }) {
 
     const currentMatch = inquiriesRef.current.find((inq) => String(inq.id) === targetId);
     if (!currentMatch) {
+      if (msg.sender !== 'system' && msg.sender !== 'broker') {
+        toast({
+          title: `New message from ${msg.sender_name || 'Client'}`,
+          description: String(msg.content || 'Sent an attachment.').slice(0, 100),
+        });
+      }
       loadInquiriesRef.current?.();
       return;
+    }
+
+    const existingMsgs = Array.isArray(currentMatch.messages) ? currentMatch.messages : [];
+    const isDuplicateIncoming =
+      (msg.id && existingMsgs.some((m) => m.id && String(m.id) === String(msg.id))) ||
+      (msg.requestId &&
+        existingMsgs.some((m) => m.requestId && String(m.requestId) === String(msg.requestId)));
+    if (!isDuplicateIncoming && msg.sender !== 'system' && msg.sender !== 'broker') {
+      toast({
+        title: `New message from ${msg.sender_name || currentMatch.client_name || 'Client'}`,
+        description: String(msg.content || 'Sent an attachment.').slice(0, 100),
+      });
     }
 
     const submissionAtt = (Array.isArray(msg.attachments) ? msg.attachments : []).find(
@@ -81,7 +123,6 @@ export default function BrokerInquiries({ scope = 'overview' }) {
         ...(submittedFd.mobile ? { client_phone: submittedFd.mobile } : {}),
         ...(submittedFd.scheduleDate ? { preferred_date: submittedFd.scheduleDate } : {}),
         ...(submittedFd.scheduleTime ? { preferred_time: submittedFd.scheduleTime } : {}),
-        ...(submissionAtt?.formType === 'reservation' ? { status: 'RESERVED' } : {}),
         chat_session: nextSession,
         updated_at: msg.created_at || msg.timestamp || new Date().toISOString(),
         last_message: msg.content || inq.last_message,
@@ -265,11 +306,17 @@ export default function BrokerInquiries({ scope = 'overview' }) {
   const handleSendReply = async (inquiryId, text, attachments = []) => {
     setSendingReply(true);
     const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const brokerDisplayName =
+      user?.full_name ||
+      user?.fullName ||
+      user?.profile?.full_name ||
+      user?.name ||
+      'Managing Broker';
     const optimisticMsg = {
       id: `msg-${Date.now()}`,
       requestId,
       sender: 'broker',
-      sender_name: 'Broker Desk',
+      sender_name: brokerDisplayName,
       timestamp: 'Just now',
       content: text,
       attachments,
@@ -282,6 +329,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
         ...optimisticMsg,
         ...(saved?.id ? { id: saved.id } : {}),
         ...(saved?.requestId ? { requestId: saved.requestId } : {}),
+        ...(saved?.sender_name ? { sender_name: saved.sender_name } : {}),
         ...(saved?.timestamp ? { timestamp: saved.timestamp } : {}),
       };
       setInquiries((prev) =>
@@ -302,7 +350,6 @@ export default function BrokerInquiries({ scope = 'overview' }) {
           };
         })
       );
-      toast({ title: 'Reply sent', description: 'Your message was added to the conversation.' });
     } catch (err) {
       toast({
         title: 'Reply failed',
@@ -355,6 +402,9 @@ export default function BrokerInquiries({ scope = 'overview' }) {
 
   const totalCount = scopedInquiries.length;
   const activeCount = scopedInquiries.filter((i) => i.business_status !== 'inactive').length;
+  const waitingOneMinCount = scopedInquiries.filter((i) =>
+    isWaitingOverOneMinute(i, nowTick)
+  ).length;
   const inactiveCount = scopedInquiries.filter((i) => i.business_status === 'inactive').length;
   const unassignedCount = scopedInquiries.filter((i) => i.operational_status === 'unassigned' || !i.agent_id).length;
 
@@ -373,6 +423,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
 
     let matchesTab = true;
     if (activeTab === 'ACTIVE') matchesTab = inq.business_status !== 'inactive';
+    else if (activeTab === 'WAITING_1M') matchesTab = isWaitingOverOneMinute(inq, nowTick);
     else if (activeTab === 'INACTIVE') matchesTab = inq.business_status === 'inactive';
     else if (activeTab === 'UNASSIGNED') matchesTab = inq.operational_status === 'unassigned' || !inq.agent_id;
 
@@ -470,6 +521,7 @@ export default function BrokerInquiries({ scope = 'overview' }) {
       queueTabs={[
         { value: 'ALL', label: `All (${totalCount})` },
         { value: 'ACTIVE', label: `Active (${activeCount})` },
+        { value: 'WAITING_1M', label: `Needs Reply (${waitingOneMinCount})` },
         ...(!isTeamScope ? [{ value: 'UNASSIGNED', label: `Unassigned (${unassignedCount})` }] : []),
         { value: 'INACTIVE', label: `Inactive (${inactiveCount})` },
       ]}

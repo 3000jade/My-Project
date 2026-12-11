@@ -93,7 +93,6 @@ const INITIAL_FORM_DATA = {
   customGalleryCategories: [],
   categoryDescriptions: {},
   paymentBreakdown: {
-    reservationFee: '',
   },
   // Location
   region: '',
@@ -415,7 +414,6 @@ export default function BrokerCreateListings() {
           customGalleryCategories: Array.isArray(custom.customGalleryCategories) ? custom.customGalleryCategories : [],
           categoryDescriptions: custom.categoryDescriptions || {},
           paymentBreakdown: {
-            reservationFee: custom.paymentBreakdown?.reservationFee || '',
           },
           // Location
           region: p.location?.region || p.region || '',

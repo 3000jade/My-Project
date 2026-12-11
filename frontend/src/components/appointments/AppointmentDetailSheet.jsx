@@ -33,8 +33,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import InquirySummaryModal from './InquirySummaryModal';
-import TransactionStatusTracker from '@/components/inquiries/TransactionStatusTracker';
-import { getReservationStageMeta } from '@/components/reservations/ReservationTransactionSheet';
 
 const STEPS = ['REQUESTED', 'CONFIRMED', 'COMPLETED'];
 
@@ -80,7 +78,6 @@ export default function AppointmentDetailSheet({
   role = 'broker',
   open = false,
   onOpenChange,
-  onOpenReservation,
   onConfirm,
   onComplete,
   onNoShow,
@@ -241,35 +238,6 @@ export default function AppointmentDetailSheet({
           )}
 
           <Separator />
-
-          {/* Reservation Tracking Section (when linked inquiry has reservation progress) */}
-          {linkedInquiry && getReservationStageMeta(linkedInquiry, linkedInquiry.reservationKyc) && (
-            <div className="flex flex-col gap-3" data-testid="appointment-reservation-tracking">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
-                  <BookmarkCheck className="size-3.5 text-primary" aria-hidden="true" />
-                  Reservation Tracking
-                </span>
-                {onOpenReservation && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onOpenReservation(linkedInquiry, appointment)}
-                    className="min-h-9 px-3 text-xs font-semibold"
-                  >
-                    {isStaff ? 'Open Transaction' : 'Track Progress'}
-                  </Button>
-                )}
-              </div>
-              <TransactionStatusTracker
-                inquiry={linkedInquiry}
-                appointments={[appointment]}
-                reservationKyc={linkedInquiry.reservationKyc || null}
-                viewerRole={role}
-              />
-            </div>
-          )}
 
           {/* Level 3: Two-Column "People & Place" Architectural Ledger */}
           <dl className="flex flex-col gap-4 text-sm">

@@ -16,10 +16,16 @@ import { inquiryService, formatRecentMessagePreview } from '@/services/inquirySe
 import InquiryConversationPanel, { resolveInquirySessionStatus } from './InquiryConversationPanel';
 import AgentInquiryQuickActionPanel from './AgentInquiryQuickActionPanel';
 import UnifiedInquiryFormModal from './UnifiedInquiryFormModal';
-import {
-  resolveApprovalBadge,
-  resolveInquiryTransactionType,
-} from './TransactionStatusTracker';
+function resolveApprovalBadge(status) {
+  const s = String(status || '').toUpperCase();
+  if (s === 'CONFIRMED' || s === 'COMPLETED') {
+    return { label: s === 'COMPLETED' ? 'Completed' : 'Confirmed', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+  }
+  if (s === 'CANCELLED' || s === 'NO_SHOW') {
+    return { label: s === 'NO_SHOW' ? 'No Show' : 'Cancelled', className: 'bg-red-50 text-red-700 border-red-200' };
+  }
+  return { label: 'Requested', className: 'bg-amber-50 text-amber-800 border-amber-200' };
+}
 import {
   Badge,
   Card,
@@ -45,6 +51,46 @@ function formatThreadShortDate(iso) {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return String(iso).slice(0, 10) || 'Recent';
   return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function formatThreadShortTime(iso) {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+function getLatestActivityIso(item) {
+  const msgs = Array.isArray(item?.messages) ? item.messages : [];
+  const lastMsg = msgs[msgs.length - 1];
+  return (
+    lastMsg?.timestamp ||
+    lastMsg?.created_at ||
+    item?.updated_at ||
+    item?.updatedAt ||
+    item?.created_at ||
+    item?.createdAt ||
+    ''
+  );
+}
+
+function getLatestActivityMs(item) {
+  const msgs = Array.isArray(item?.messages) ? item.messages : [];
+  const lastMsg = msgs[msgs.length - 1];
+  const candidates = [
+    lastMsg?.timestamp,
+    lastMsg?.created_at,
+    item?.updated_at,
+    item?.updatedAt,
+    item?.created_at,
+    item?.createdAt,
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const ms = new Date(raw).getTime();
+    if (!Number.isNaN(ms)) return ms;
+  }
+  return 0;
 }
 
 function getInitials(name = '') {
@@ -85,6 +131,7 @@ export default function InquiryInboxSplitView({
   typingByInquiryId = {},
   onTypingChange,
   onResetFilters,
+  queueTabs = null,
   filterToolbar = null,
   onSelectInquiry,
   reassignedByInquiryId = {},
@@ -94,9 +141,26 @@ export default function InquiryInboxSplitView({
   joiningBroker = false,
   onInquiryUpdated,
 }) {
-  const [selectedId, setSelectedId] = useState(initialSelectedId || items[0]?.id || null);
+  const prioritizedItems = [...items].sort((a, b) => {
+    if (viewerRole === 'broker') {
+      const aInv = a.broker_invite?.status === 'invited' ? 0 : 1;
+      const bInv = b.broker_invite?.status === 'invited' ? 0 : 1;
+      if (aInv !== bInv) return aInv - bInv;
+    }
+    const timeDiff = getLatestActivityMs(b) - getLatestActivityMs(a);
+    if (timeDiff !== 0) return timeDiff;
+    if (viewerRole !== 'client') {
+      const aWait = resolveInquirySessionStatus(a) === 'waiting' ? 0 : 1;
+      const bWait = resolveInquirySessionStatus(b) === 'waiting' ? 0 : 1;
+      return aWait - bWait;
+    }
+    return 0;
+  });
+
+  const mostRecentId = prioritizedItems[0]?.id || null;
+  const [selectedId, setSelectedId] = useState(initialSelectedId || mostRecentId);
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(initialSelectedId));
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [, setTick] = useState(0);
@@ -124,50 +188,15 @@ export default function InquiryInboxSplitView({
   }, [initialSelectedId]);
 
   useEffect(() => {
-    if (items.length === 0) {
+    if (prioritizedItems.length === 0) {
       setSelectedId(null);
       return;
     }
-    const stillExists = items.some((i) => String(i.id) === String(selectedId));
+    const stillExists = prioritizedItems.some((i) => String(i.id) === String(selectedId));
     if (!stillExists) {
-      setSelectedId(items[0].id);
+      setSelectedId(prioritizedItems[0].id);
     }
-  }, [items, selectedId]);
-
-  const getLatestActivityMs = (item) => {
-    const msgs = Array.isArray(item?.messages) ? item.messages : [];
-    const lastMsg = msgs[msgs.length - 1];
-    const candidates = [
-      lastMsg?.timestamp,
-      lastMsg?.created_at,
-      item?.updated_at,
-      item?.updatedAt,
-      item?.created_at,
-      item?.createdAt,
-    ];
-    for (const raw of candidates) {
-      if (!raw) continue;
-      const ms = new Date(raw).getTime();
-      if (!Number.isNaN(ms)) return ms;
-    }
-    return 0;
-  };
-
-  const prioritizedItems = [...items].sort((a, b) => {
-    if (viewerRole === 'broker') {
-      const aInv = a.broker_invite?.status === 'invited' ? 0 : 1;
-      const bInv = b.broker_invite?.status === 'invited' ? 0 : 1;
-      if (aInv !== bInv) return aInv - bInv;
-    }
-    const timeDiff = getLatestActivityMs(b) - getLatestActivityMs(a);
-    if (timeDiff !== 0) return timeDiff;
-    if (viewerRole !== 'client') {
-      const aWait = resolveInquirySessionStatus(a) === 'waiting' ? 0 : 1;
-      const bWait = resolveInquirySessionStatus(b) === 'waiting' ? 0 : 1;
-      return aWait - bWait;
-    }
-    return 0;
-  });
+  }, [prioritizedItems, selectedId]);
 
   const visibleItems = prioritizedItems.slice(0, visibleLimit);
   const remainingCount = Math.max(0, prioritizedItems.length - visibleItems.length);
@@ -243,7 +272,6 @@ export default function InquiryInboxSplitView({
     if (!inq) return null;
     const isCurrentTimeline = String(clientTimeline.inquiryId) === String(inq.id);
     const linkedAppointments = isCurrentTimeline ? clientTimeline.appointments : [];
-    const linkedReservationKyc = isCurrentTimeline ? clientTimeline.reservationKyc || null : null;
     const timelineLoading = clientTimeline.loading && isCurrentTimeline;
 
     if (viewerRole === 'agent' || viewerRole === 'broker') {
@@ -261,19 +289,14 @@ export default function InquiryInboxSplitView({
       );
     }
     if (viewerRole === 'client') {
-      const txType = resolveInquiryTransactionType(
-        inq,
-        linkedAppointments,
-        linkedReservationKyc
-      );
       const primaryAppointment = linkedAppointments[0] || null;
       const scheduleBadge = resolveApprovalBadge(primaryAppointment?.status);
       const hasLinkedProperty = Boolean(inq.property_id && inq.property_title);
       const hasSchedule =
-        txType === 'schedule' ||
         Boolean(primaryAppointment) ||
         String(inq.status || '').toUpperCase() === 'SCHEDULED' ||
         Boolean(inq.preferred_date);
+      const txType = hasSchedule ? 'schedule' : 'general';
 
       const clientForms = (() => {
         const msgs = Array.isArray(inq?.messages) ? inq.messages : [];
@@ -281,6 +304,7 @@ export default function InquiryInboxSplitView({
         for (const m of msgs) {
           const atts = Array.isArray(m?.attachments) ? m.attachments : [];
           for (const a of atts) {
+            if (a?.formType === 'reservation') continue;
             if (a?.type === 'inquiry_form') {
               const fid = String(a.formId || a.id || `${a.formType || 'general'}-${m.created_at}`);
               byId.set(fid, {
@@ -426,7 +450,7 @@ export default function InquiryInboxSplitView({
           </div>
 
           {/* Scheduling Summary (only for Scheduling inquiries / appointments) */}
-          {hasSchedule && txType !== 'reservation' && (
+          {hasSchedule && (
             <div className="rounded-xl border border-outline bg-surface p-4 flex flex-col gap-2.5 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
@@ -625,14 +649,14 @@ export default function InquiryInboxSplitView({
     <>
       <div
         data-testid="inquiry-split-shell"
-        className="grid grid-cols-1 md:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-12rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden md:divide-x md:divide-outline"
+        className="grid grid-cols-1 md:grid-cols-12 gap-0 items-stretch min-w-0 h-[calc(100dvh-9.5rem)] min-h-96 rounded-xl border border-outline bg-surface shadow-xs overflow-hidden md:divide-x md:divide-outline"
       >
         {/* Pane 1: Conversation Thread List */}
         <div
           className={`md:col-span-5 xl:col-span-3 bg-surface flex flex-col overflow-hidden min-w-0 h-full ${mobileShowChat ? 'hidden md:flex' : 'flex'
             }`}
         >
-          <div className="px-4 py-2 min-h-11 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-2.5 min-h-11 border-b border-outline bg-background/70 flex items-center justify-between gap-2 shrink-0">
             <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
               Conversations
             </span>
@@ -643,8 +667,9 @@ export default function InquiryInboxSplitView({
               {prioritizedItems.length}
             </Badge>
           </div>
-          {filterToolbar && (
-            <div className="p-4 border-b border-outline bg-background/40 shrink-0">
+          {(queueTabs || filterToolbar) && (
+            <div className="p-3 border-b border-outline bg-background/40 flex flex-col gap-2.5 shrink-0">
+              {queueTabs}
               {filterToolbar}
             </div>
           )}
@@ -719,22 +744,35 @@ export default function InquiryInboxSplitView({
                   </Avatar>
 
                   <div className="min-w-0 flex-1 flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2">
                       <span
                         className={`text-sm text-on-surface truncate ${isSelected || isUnread ? 'font-bold' : 'font-semibold'
                           }`}
                       >
                         {displayTitle}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs text-on-surface-variant tabular-nums shrink-0">
-                        {isUnread && (
-                          <span
-                            className="size-2 rounded-full bg-accent shrink-0"
-                            aria-label="New unread inquiry"
-                          />
-                        )}
-                        <span>{formatThreadShortDate(item.updated_at || item.created_at)}</span>
-                      </span>
+                      {(() => {
+                        const latestIso = getLatestActivityIso(item);
+                        const shortTime = formatThreadShortTime(latestIso);
+                        return (
+                          <span className="flex flex-col items-end leading-tight text-xs text-on-surface-variant tabular-nums shrink-0">
+                            <span className="inline-flex items-center gap-1">
+                              {isUnread && (
+                                <span
+                                  className="size-2 rounded-full bg-accent shrink-0"
+                                  aria-label="New unread inquiry"
+                                />
+                              )}
+                              <span>{formatThreadShortDate(latestIso)}</span>
+                            </span>
+                            {shortTime && (
+                              <span className="text-xs text-on-surface-variant/80">
+                                {shortTime}
+                              </span>
+                            )}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     <div className="flex items-center justify-between gap-2 min-w-0">
@@ -858,17 +896,6 @@ export default function InquiryInboxSplitView({
                   ? 'Quick Actions'
                   : 'My Forms'}
               </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setInspectorOpen(false)}
-                data-testid="close-inspector-btn"
-                aria-label="Close details panel"
-                className="min-h-11 min-w-11 rounded-full text-on-surface-variant hover:text-on-surface"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </Button>
             </div>
             <div
               data-lenis-prevent="true"

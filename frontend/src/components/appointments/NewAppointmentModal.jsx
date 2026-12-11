@@ -135,11 +135,28 @@ export default function NewAppointmentModal({
       setSelectedAgent(null);
       setNotes('');
     } else if (prefillInquiry) {
-        setStep(2);
-        setClientMode('existing');
-        setSelectedClient(prefillInquiry.client || null);
-        setNewClient({ full_name: '', email: '', phone: '' });
-        setNewClientConfirmed(false);
+        const pfClient = prefillInquiry.client || null;
+        const hasClientAccount = Boolean(pfClient?.id || pfClient?.email);
+        const hasCompleteClient = Boolean(pfClient?.full_name && pfClient?.email);
+        const hasProperty = Boolean(prefillInquiry.property);
+        setStep(hasClientAccount && hasCompleteClient && hasProperty ? 2 : 1);
+        if (hasClientAccount) {
+          setClientMode('existing');
+          setSelectedClient(pfClient);
+          setNewClient({ full_name: '', email: '', phone: '' });
+          setNewClientConfirmed(false);
+        } else {
+          setClientMode('new');
+          setSelectedClient(null);
+          setNewClient({
+            full_name: pfClient?.full_name || '',
+            email: pfClient?.email || '',
+            phone: pfClient?.phone || '',
+          });
+          setNewClientConfirmed(
+            Boolean(pfClient?.full_name && pfClient?.email && pfClient?.phone)
+          );
+        }
         setSelectedProperty(prefillInquiry.property || null);
         setSelectedAgent(
           prefillInquiry.agent ||

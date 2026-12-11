@@ -226,36 +226,6 @@ export function printInquirySummaryPdf(appointment, summary) {
   const cli = summary.client || {};
   const prop = summary.property || {};
   const comp = summary.compliance || {};
-  const kyc = summary.reservationKyc || null;
-  const kycHtml =
-    kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1)
-      ? `<section class="sec-block sec-page-break">
-    <div class="sec-bar">E. Stage 3 Client Reservation &amp; KYC (Broker Compliance)</div>
-    <table class="tbl">
-      <tr>
-        <td><span class="lbl">Full Legal Name</span><span class="val-b">${escapeHtml([kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName, kyc.suffix].filter(Boolean).join(' '))}</span></td>
-        <td><span class="lbl">Date &amp; Place of Birth</span><span class="val">${escapeHtml([kyc.dateOfBirth, kyc.placeOfBirth].filter(Boolean).join(' · '))}</span></td>
-      </tr>
-      <tr>
-        <td><span class="lbl">Citizenship &amp; Civil Status</span><span class="val">${escapeHtml([kyc.nationality, kyc.civilStatus].filter(Boolean).join(' · '))}${kyc.civilStatus === 'Married' && kyc.spouseFullName ? ` (Spouse: ${escapeHtml(kyc.spouseFullName)})` : ''}</span></td>
-        <td><span class="lbl">Tax Identification Number (TIN)</span><span class="val-b">${escapeHtml(kyc.tin || '—')}</span></td>
-      </tr>
-      <tr>
-        <td><span class="lbl">Government ID 1</span><span class="val">${escapeHtml([kyc.govIdType1, kyc.govIdNumber1].filter(Boolean).join(': ') || '—')}</span></td>
-        <td><span class="lbl">Government ID 2</span><span class="val">${escapeHtml([kyc.govIdType2, kyc.govIdNumber2].filter(Boolean).join(': ') || '—')}</span></td>
-      </tr>
-      <tr>
-        <td><span class="lbl">Permanent Residential Address</span><span class="val">${escapeHtml(kyc.permanentAddress || '—')}</span></td>
-        <td><span class="lbl">Present Mailing Address</span><span class="val">${escapeHtml(kyc.presentAddress || 'Same as permanent')}</span></td>
-      </tr>
-      <tr>
-        <td><span class="lbl">Occupation &amp; Employer</span><span class="val">${escapeHtml([kyc.occupation, kyc.employerName, kyc.employerAddress].filter(Boolean).join(' · ') || '—')}</span></td>
-        <td><span class="lbl">Gross Monthly Income &amp; Source of Funds</span><span class="val">${escapeHtml(kyc.grossMonthlyIncome !== '' && kyc.grossMonthlyIncome !== undefined ? `PHP ${Number(kyc.grossMonthlyIncome).toLocaleString()} · ${kyc.sourceOfFunds || ''}` : kyc.sourceOfFunds || '—')}</span></td>
-      </tr>
-      ${kyc.representativeName ? `<tr><td colspan="2"><span class="lbl">Authorized Representative (SPA)</span><span class="val">${escapeHtml([kyc.representativeName, kyc.representativeContact, kyc.representativeEmail].filter(Boolean).join(' · '))}</span></td></tr>` : ''}
-    </table>
-    </section>`
-      : '';
 
   const html = `<!doctype html>
 <html lang="en">
@@ -263,31 +233,33 @@ export function printInquirySummaryPdf(appointment, summary) {
   <meta charset="utf-8" />
   <title>${escapeHtml(intake.ticket_no || 'INQ')} - ${escapeHtml(appointment.property_title || '')}</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm; }
+    @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    html, body { margin: 0; padding: 0; width: 100%; background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 9.5pt; line-height: 1.3; }
-    .sheet { width: 100%; max-width: 186mm; margin: 0 auto; padding: 4mm 0; }
-    .doc-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 6px; margin-bottom: 8px; break-after: avoid; page-break-after: avoid; }
-    .org { font-size: 10pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
-    h1 { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; margin: 3px 0 0; }
-    .sec-block { margin-top: 8px; break-inside: avoid; page-break-inside: avoid; }
-    .sec-page-break { break-before: page; page-break-before: always; margin-top: 0; }
-    .sec-bar { font-size: 9pt; font-weight: 700; text-transform: uppercase; background: #f1f5f9; border: 1px solid #000; border-bottom: none; padding: 3px 8px; break-after: avoid; page-break-after: avoid; }
+    html, body { margin: 0; padding: 0; width: 100%; background: #fff; color: #000; font-family: "Times New Roman", Times, serif; font-size: 8.8pt; line-height: 1.24; }
+    .sheet { width: 100%; max-width: 190mm; margin: 0 auto; padding: 0; }
+    .doc-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px; break-after: avoid; page-break-after: avoid; }
+    .org { font-size: 9.5pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    h1 { font-size: 11pt; font-weight: 700; text-transform: uppercase; margin: 2px 0 0; }
+    .sec-block { margin-top: 6px; break-inside: avoid; page-break-inside: avoid; }
+    .sec-bar { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; background: #f1f5f9; border: 1px solid #000; border-bottom: none; padding: 3px 7px; break-after: avoid; page-break-after: avoid; }
     .tbl { width: 100%; border-collapse: collapse; border: 1px solid #000; table-layout: fixed; }
     .tbl tr { break-inside: avoid; page-break-inside: avoid; }
-    .tbl td { border: 1px solid #000; padding: 4px 7px; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
-    .lbl { display: block; font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: #334155; margin-bottom: 1px; }
-    .val { font-size: 9.5pt; }
-    .val-b { font-size: 9.5pt; font-weight: 700; }
-    .chk-wrap { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 2px; }
-    .chk-opt { display: inline-flex; align-items: center; gap: 4px; font-size: 9pt; }
-    .chk-box { width: 10px; height: 10px; border: 1px solid #000; display: inline-flex; align-items: center; justify-content: center; font-size: 8pt; font-weight: 700; line-height: 1; flex-shrink: 0; }
+    .tbl td { border: 1px solid #000; padding: 3.5px 6px; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+    .lbl { display: block; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; color: #334155; margin-bottom: 1px; }
+    .val { font-size: 8.8pt; }
+    .val-b { font-size: 8.8pt; font-weight: 700; }
+    .chk-wrap { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 1px; }
+    .chk-opt { display: inline-flex; align-items: center; gap: 4px; font-size: 8.4pt; }
+    .chk-box { width: 9px; height: 9px; border: 1px solid #000; display: inline-flex; align-items: center; justify-content: center; font-size: 7.5pt; font-weight: 700; line-height: 1; flex-shrink: 0; }
     .chk-box.checked { background: #000; color: #fff; }
-    .decl { font-size: 8.5pt; line-height: 1.35; margin: 0; }
-    .sig-role { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; margin-bottom: 20px; text-align: center; }
-    .sig-line { border-top: 1px solid #000; padding-top: 3px; font-size: 9pt; font-weight: 700; text-align: center; }
-    .sig-sub { font-size: 8.5pt; margin-top: 1px; text-align: center; }
-    @media print { .sheet { padding: 0; max-width: none; width: 100%; } }
+    .decl { font-size: 8pt; line-height: 1.3; margin: 0; }
+    .sig-role { font-size: 8pt; font-weight: 700; text-transform: uppercase; margin-bottom: 16px; text-align: center; }
+    .sig-line { border-top: 1px solid #000; padding-top: 2px; font-size: 8.5pt; font-weight: 700; text-align: center; }
+    .sig-sub { font-size: 8pt; margin-top: 1px; text-align: center; }
+    @media print {
+      html, body { width: 190mm; }
+      .sheet { padding: 0; max-width: none; width: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -338,8 +310,18 @@ export function printInquirySummaryPdf(appointment, summary) {
         </tr>
       </table>
     </section>
-    ${kycHtml}
   </div>
+  <script>
+    window.addEventListener('load', function () {
+      var sheet = document.querySelector('.sheet');
+      if (!sheet) return;
+      var maxHeightPx = 1040;
+      if (sheet.scrollHeight > maxHeightPx && sheet.scrollHeight < maxHeightPx * 1.35) {
+        var scale = Math.max(0.76, maxHeightPx / sheet.scrollHeight);
+        sheet.style.zoom = scale.toFixed(3);
+      }
+    });
+  </script>
 </body>
 </html>`;
 

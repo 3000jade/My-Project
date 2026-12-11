@@ -12,7 +12,6 @@ import apiClient from './apiClient';
 export const FORM_TYPE_PREVIEW_LABEL = {
   general: 'Inquiry Form',
   schedule: 'Viewing Schedule Form',
-  reservation: 'Reservation Form',
 };
 
 export function formatRecentMessagePreview(msg) {
@@ -372,29 +371,6 @@ export const inquiryService = {
   /**
    * Stage 3: Client Reservation & KYC (Broker Compliance)
    */
-  async getReservationKyc(inquiryId) {
-    if (!inquiryId) return null;
-    try {
-      const response = await apiClient.get(`/inquiries/${inquiryId}/reservation-kyc`);
-      return response?.data ?? response ?? null;
-    } catch (err) {
-      console.warn(`[inquiryService] Fetch reservation KYC ${inquiryId} failed:`, err.message);
-      return null;
-    }
-  },
-
-  async saveReservationKyc(inquiryId, payload) {
-    if (!inquiryId) throw new Error('Inquiry ID is required');
-    const response = await apiClient.put(`/inquiries/${inquiryId}/reservation-kyc`, payload);
-    return response?.data ?? response;
-  },
-
-  async reviewReservationKyc(inquiryId, payload) {
-    if (!inquiryId) throw new Error('Inquiry ID is required');
-    const response = await apiClient.post(`/inquiries/${inquiryId}/reservation-kyc/review`, payload);
-    return response?.data ?? response;
-  },
-
   /**
    * Fetch inquiries with optional status or agent filtering (Staff)
    */

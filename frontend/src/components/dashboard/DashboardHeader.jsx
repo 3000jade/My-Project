@@ -36,7 +36,6 @@ import {
 } from '../../services/notificationService';
 import { inquiryService } from '../../services/inquiryService';
 import { clientUserService } from '../../services/clientUserService';
-import { salesAdminService } from '../../services/salesAdminService';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '../../context/AuthContext';
 import { useUserLocalDateTime } from '../../hooks/useUserLocalDateTime';
@@ -69,7 +68,7 @@ const ROUTE_META = [
   ['/broker/inquiries/my', 'My Inquiries', MessageSquare],
   ['/broker/inquiries', 'Inquiries Overview', MessageSquare],
   ['/broker/clients', 'Clients', Users],
-  ['/broker/appointments', 'Appointments', Calendar],
+  ['/broker/appointments', 'Calendar', Calendar],
   ['/broker/agents/invite', 'Invite Agent', Users],
   ['/broker/agents', 'Agents', Users],
   ['/broker/sales', 'Sales', Banknote],
@@ -81,18 +80,17 @@ const ROUTE_META = [
   ['/agent/properties', 'Properties', Building2],
   ['/agent/inquiries', 'Inquiries', MessageSquare],
   ['/agent/clients', 'Clients', Users],
-  ['/agent/appointments', 'Appointments', Calendar],
+  ['/agent/appointments', 'Calendar', Calendar],
   ['/agent/profile', 'Profile', User],
   ['/client/saved-properties', 'Saved Properties', Bookmark],
   ['/client/inquiries', 'Inquiries', MessageSquare],
-  ['/client/appointments', 'Appointments', Calendar],
+  ['/client/appointments', 'Calendar', Calendar],
   ['/client/profile', 'Profile', User],
   ['/admin/cms', 'Website CMS', Globe],
   ['/admin/users', 'Users', Shield],
   ['/admin/data-management', 'Data Management', Database],
   ['/admin/audit', 'Audit Trail', ShieldCheck],
   ['/sales-admin/dashboard', 'Overall Monitoring', LayoutDashboard],
-  ['/sales-admin/transactions', 'Transactions', ClipboardCheck],
   ['/sales-admin/notifications', 'Notifications', Bell],
   ['/sales-admin/communication', 'Communication', MessageSquare],
   ['/sales-admin/reports', 'Reports', FileText],
@@ -141,11 +139,8 @@ export default function DashboardHeader({
     try {
       setInboxLoading(true);
       if (role === 'sales_admin' || role === 'admin') {
-        const list = await salesAdminService.listTransactions({ status: 'pending_review' });
-        if (Array.isArray(list)) {
-          setInboxItems(list);
-          setInboxUnreadCount(list.length);
-        }
+        setInboxItems([]);
+        setInboxUnreadCount(0);
         return;
       }
       const list =
@@ -181,8 +176,12 @@ export default function DashboardHeader({
     let isMounted = true;
     const safeFetch = async () => {
       try {
-        const data = await notificationService.getNotifications();
-        if (!isMounted || !Array.isArray(data)) return;
+        const rawData = await notificationService.getNotifications();
+        if (!isMounted || !Array.isArray(rawData)) return;
+        const data =
+          role === 'broker'
+            ? rawData.filter((n) => !/^new message\b/i.test(String(n?.title || '').trim()))
+            : rawData;
 
         if (!notifsInitializedRef.current) {
           data.forEach((n) => {
@@ -235,7 +234,7 @@ export default function DashboardHeader({
       isMounted = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [role]);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   const badgeLabel = unreadCount > 9 ? '9+' : String(unreadCount);
@@ -381,7 +380,7 @@ export default function DashboardHeader({
           onRefresh={fetchInboxItems}
           onSelectItem={(item) => {
             if (role === 'sales_admin' || role === 'admin') {
-              navigate('/sales-admin/transactions');
+              navigate('/sales-admin/dashboard');
               return;
             }
             navigate(item?.id ? `${inboxPath}/${item.id}` : inboxPath);

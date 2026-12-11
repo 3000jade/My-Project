@@ -165,14 +165,12 @@ export default function InquirySummaryModal({
         ...baseSummary,
         client: { ...(baseSummary.client || {}), ...(formOverrides.client || {}) },
         property: { ...(baseSummary.property || {}), ...(formOverrides.property || {}) },
-        reservationKyc: formOverrides.reservationKyc || baseSummary.reservationKyc || null,
       }
     : baseSummary;
   const intake = summary.intake || {};
   const cli = summary.client || {};
   const prop = summary.property || {};
   const comp = summary.compliance || {};
-  const kyc = summary.reservationKyc || null;
 
   const inquiryPath =
     role === 'client'
@@ -291,78 +289,6 @@ export default function InquirySummaryModal({
               tabular
             />
           </FormSection>
-
-          {kyc && (kyc.legalFirstName || kyc.tin || kyc.govIdNumber1) && (
-            <FormSection
-              title="Reservation & KYC Details"
-              testId="summary-stage3-kyc-section"
-            >
-              <FormField
-                label="Full Legal Name"
-                value={[kyc.legalFirstName, kyc.legalMiddleName, kyc.legalLastName, kyc.suffix]
-                  .filter(Boolean)
-                  .join(' ')}
-              />
-              <FormField
-                label="Date & Place of Birth"
-                value={[kyc.dateOfBirth, kyc.placeOfBirth].filter(Boolean).join(' · ')}
-                tabular
-              />
-              <FormField
-                label="Citizenship & Civil Status"
-                value={
-                  [kyc.nationality, kyc.civilStatus].filter(Boolean).join(' · ') +
-                  (kyc.civilStatus === 'Married' && kyc.spouseFullName
-                    ? ` (Spouse: ${kyc.spouseFullName})`
-                    : '')
-                }
-              />
-              <FormField label="Tax Identification Number (TIN)" value={kyc.tin} tabular />
-              <FormField
-                label="Government ID 1"
-                value={[kyc.govIdType1, kyc.govIdNumber1].filter(Boolean).join(': ')}
-                tabular
-              />
-              <FormField
-                label="Government ID 2"
-                value={[kyc.govIdType2, kyc.govIdNumber2].filter(Boolean).join(': ')}
-                tabular
-              />
-              <FormField label="Permanent Residential Address" value={kyc.permanentAddress} />
-              <FormField
-                label="Present Mailing Address"
-                value={kyc.presentAddress || 'Same as permanent'}
-              />
-              <FormField
-                label="Occupation & Employer"
-                value={[kyc.occupation, kyc.employerName, kyc.employerAddress]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-              <FormField
-                label="Gross Monthly Income & Source of Funds"
-                value={
-                  kyc.grossMonthlyIncome !== '' && kyc.grossMonthlyIncome !== undefined
-                    ? `PHP ${Number(kyc.grossMonthlyIncome).toLocaleString()} · ${kyc.sourceOfFunds || ''}`
-                    : kyc.sourceOfFunds
-                }
-                tabular
-              />
-              {kyc.representativeName && (
-                <FormField
-                  label="Authorized Representative (SPA)"
-                  value={[
-                    kyc.representativeName,
-                    kyc.representativeContact,
-                    kyc.representativeEmail,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  fullWidth
-                />
-              )}
-            </FormSection>
-          )}
         </div>
 
         <DialogFooter className="px-6 py-4 border-t border-outline bg-background/50 flex-col sm:flex-row sm:justify-between gap-2">

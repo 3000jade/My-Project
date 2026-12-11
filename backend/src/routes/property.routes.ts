@@ -197,7 +197,7 @@ router.patch(
 router.post(
   '/:id/mark-sold',
   requireAuth,
-  requireRole(['agent', 'broker', 'admin']),
+  requireRole(['broker', 'admin']),
   validateBody(markPropertySoldSchema),
   PropertyController.markPropertySold
 );

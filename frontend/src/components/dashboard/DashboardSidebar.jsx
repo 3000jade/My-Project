@@ -121,7 +121,6 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Sales Admin',
       items: [
         { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
-        { to: '/sales-admin/transactions', label: 'Transactions', icon: ClipboardCheck },
         { to: '/sales-admin/analytics', label: 'Analytical Scale', icon: TrendingUp },
       ],
     },
@@ -132,7 +131,6 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
       title: 'Operations',
       items: [
         { to: '/sales-admin/dashboard', label: 'Overall Monitoring', icon: LayoutDashboard },
-        { to: '/sales-admin/transactions', label: 'Transactions', icon: ClipboardCheck },
         { to: '/sales-admin/notifications', label: 'Notifications', icon: Bell },
         { to: '/sales-admin/communication', label: 'Communication', icon: MessageSquare },
       ],
@@ -166,8 +164,7 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
           ],
         },
         { to: '/broker/clients', label: 'Clients', icon: Users },
-        { to: '/broker/appointments', label: 'Appointments', icon: Calendar },
-        { to: '/broker/transactions', label: 'Transactions', icon: ClipboardCheck },
+        { to: '/broker/appointments', label: 'Calendar', icon: Calendar },
         { to: '/broker/agents', label: 'Agents', icon: Users },
         { to: '/broker/sales', label: 'Sales', icon: BarChart3 },
       ],
@@ -179,15 +176,13 @@ export default function DashboardSidebar({ role = 'broker', onClose }) {
     { to: '/agent/properties', label: 'Properties', icon: Building2 },
     { to: '/agent/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
     { to: '/agent/clients', label: 'Clients', icon: Users },
-    { to: '/agent/appointments', label: 'Appointments', icon: Calendar },
-    { to: '/agent/transactions', label: 'Transactions', icon: ClipboardCheck },
+    { to: '/agent/appointments', label: 'Calendar', icon: Calendar },
   ];
 
   const clientLinks = [
     { to: '/client/saved-properties', label: 'Saved Properties', icon: Bookmark },
     { to: '/client/inquiries', label: 'Inquiries', icon: MessageSquare, hasUnreadBadge: true },
-    { to: '/client/appointments', label: 'Appointments', icon: Calendar },
-    { to: '/client/transactions', label: 'Transactions', icon: ClipboardCheck },
+    { to: '/client/appointments', label: 'Calendar', icon: Calendar },
     { to: '/properties', label: 'Explore Listings', icon: Compass },
   ];
 

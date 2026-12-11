@@ -21,6 +21,8 @@ export interface SaleItem {
   payout_status: 'UNPAID' | 'PARTIALLY_RELEASED' | 'PAID';
   notes: string;
   developer_name?: string;
+  payment_method?: string | null;
+  inquiry_id?: string | null;
   proof_of_transaction_url?: string | null;
   proof_of_transaction_name?: string | null;
   broker_id?: string | null;
@@ -82,6 +84,8 @@ function normalizeSaleRecord(raw: any): SaleItem {
     payout_status,
     notes: raw.notes || '',
     developer_name: raw.developer_name || '',
+    payment_method: raw.payment_method || null,
+    inquiry_id: raw.inquiry_id || null,
     proof_of_transaction_url: raw.proof_of_transaction_url || null,
     proof_of_transaction_name: raw.proof_of_transaction_name || null,
     broker_id: raw.broker_id || null,
@@ -390,14 +394,29 @@ export class SaleService {
 
     if (isSupabaseConfigured) {
       try {
-        const { data: created, error } = await supabaseAdmin
+        let insertRes = await supabaseAdmin
           .from('sales')
           .insert([newSale])
           .select()
           .single();
 
-        if (!error && created) {
-          return normalizeSaleRecord(created);
+        if (insertRes.error && insertRes.error.code === 'PGRST204') {
+          const fallbackRow = { ...newSale } as Record<string, any>;
+          delete fallbackRow.payment_method;
+          delete fallbackRow.inquiry_id;
+          insertRes = await supabaseAdmin
+            .from('sales')
+            .insert([fallbackRow])
+            .select()
+            .single();
+        }
+
+        if (!insertRes.error && insertRes.data) {
+          return normalizeSaleRecord({
+            ...insertRes.data,
+            payment_method: insertRes.data.payment_method ?? newSale.payment_method,
+            inquiry_id: insertRes.data.inquiry_id ?? newSale.inquiry_id,
+          });
         }
       } catch (err: any) {
         logger.warn('Supabase createSale error, using fallback:', err.message);

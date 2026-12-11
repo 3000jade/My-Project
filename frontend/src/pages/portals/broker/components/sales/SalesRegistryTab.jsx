@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import {
   Eye,
@@ -29,10 +30,13 @@ import {
   CheckCircle2,
   Clock,
   ShieldCheck,
+  Plus,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/dashboard/skeletons';
+import MarkSoldModal from '@/components/properties/MarkSoldModal';
 import { saleService } from '@/services/saleService';
 import { agentService } from '@/services/agentService';
+import { propertyService } from '@/services/propertyService';
 
 export default function SalesRegistryTab() {
   const { toast } = useToast();
@@ -41,6 +45,26 @@ export default function SalesRegistryTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [updating, setUpdating] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [availableProperties, setAvailableProperties] = useState([]);
+  const [loadingProperties, setLoadingProperties] = useState(false);
+  const [propertyForSale, setPropertyForSale] = useState(null);
+
+  const openRecordSalePicker = async () => {
+    setPickerOpen(true);
+    setLoadingProperties(true);
+    try {
+      const res = await propertyService.getProperties({ limit: 200 });
+      const list = Array.isArray(res) ? res : res?.properties || res?.items || res?.data || [];
+      setAvailableProperties(
+        list.filter((p) => String(p?.status || '').toLowerCase() !== 'sold' && p?.standardStatus !== 'Closed')
+      );
+    } catch {
+      setAvailableProperties([]);
+    } finally {
+      setLoadingProperties(false);
+    }
+  };
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -186,7 +210,7 @@ export default function SalesRegistryTab() {
 
   return (
     <div className="flex flex-col gap-6 w-full min-w-0">
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -197,6 +221,14 @@ export default function SalesRegistryTab() {
         >
           <RefreshCw className={`size-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
           <span>Refresh</span>
+        </Button>
+        <Button
+          type="button"
+          onClick={openRecordSalePicker}
+          className="h-11 px-4 gap-2 bg-primary hover:bg-primary-hover text-white font-semibold"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          <span>Record Sale</span>
         </Button>
       </div>
 
@@ -441,6 +473,58 @@ export default function SalesRegistryTab() {
                     </p>
                   </div>
                 )}
+                {selectedSale.payment_method && (
+                  <div>
+                    <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
+                      Payment Method
+                    </p>
+                    <p className="font-medium text-[#1E293B] dark:text-slate-200 mt-1">
+                      {selectedSale.payment_method}
+                    </p>
+                  </div>
+                )}
+                <div>
+                  <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
+                    Payout Status
+                  </p>
+                  <NativeSelect
+                    aria-label="Update payout status"
+                    disabled={updating}
+                    value={selectedSale.payout_status || 'UNPAID'}
+                    onChange={async (e) => {
+                      const nextPayout = e.target.value;
+                      setUpdating(true);
+                      try {
+                        const updated = await saleService.updateSale(selectedSale.id, {
+                          payout_status: nextPayout,
+                        });
+                        setSelectedSale((prev) => (prev ? { ...prev, ...(updated || {}), payout_status: nextPayout } : prev));
+                        setSales((prev) =>
+                          prev.map((s) =>
+                            s.id === selectedSale.id ? { ...s, ...(updated || {}), payout_status: nextPayout } : s
+                          )
+                        );
+                        toast({
+                          title: 'Payout Status Updated',
+                          description: `Payout marked as ${nextPayout.replace(/_/g, ' ')}.`,
+                        });
+                      } catch (err) {
+                        toast({
+                          title: 'Update Failed',
+                          description: err?.message || 'Could not update payout status.',
+                          variant: 'destructive',
+                        });
+                      } finally {
+                        setUpdating(false);
+                      }
+                    }}
+                    className="h-9 mt-1 w-full rounded-lg border-outline bg-surface text-xs"
+                  >
+                    <NativeSelectOption value="UNPAID">Unpaid</NativeSelectOption>
+                    <NativeSelectOption value="PARTIALLY_RELEASED">Partially Released</NativeSelectOption>
+                    <NativeSelectOption value="PAID">Paid</NativeSelectOption>
+                  </NativeSelect>
+                </div>
                 {selectedSale.proof_of_transaction_url && (
                   <div>
                     <p className="text-xs text-[#64748B] dark:text-slate-400 uppercase tracking-wider font-bold">
@@ -501,6 +585,75 @@ export default function SalesRegistryTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Select Property to Record Sale */}
+      <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+        <DialogContent className="sm:max-w-lg bg-surface border border-outline rounded-xl p-6">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-on-surface">
+              Select Property to Mark Sold
+            </DialogTitle>
+            <DialogDescription className="text-sm text-on-surface-variant">
+              Choose an active brokerage listing to record its final sale details and Deed of Sale.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-80 overflow-y-auto flex flex-col gap-2 py-2">
+            {loadingProperties ? (
+              <p className="text-sm text-on-surface-variant py-6 text-center">Loading listings...</p>
+            ) : availableProperties.length === 0 ? (
+              <p className="text-sm text-on-surface-variant py-6 text-center">
+                No active listings available to mark as sold.
+              </p>
+            ) : (
+              availableProperties.map((prop) => (
+                <Button
+                  key={prop.id}
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setPropertyForSale(prop);
+                  }}
+                  className="h-auto py-3 px-4 justify-between text-left border-outline hover:border-primary/40"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-on-surface truncate">{prop.title}</p>
+                    <p className="text-xs text-on-surface-variant truncate">
+                      {prop.location?.city || prop.city || 'Metro Manila'}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold text-primary tabular-nums shrink-0 ml-3">
+                    {Number(prop.price_raw ?? prop.price ?? 0) > 0
+                      ? `₱${Number(prop.price_raw ?? prop.price).toLocaleString('en-PH')}`
+                      : 'Price TBD'}
+                  </span>
+                </Button>
+              ))
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setPickerOpen(false)} className="h-11">
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <MarkSoldModal
+        isOpen={Boolean(propertyForSale)}
+        onClose={() => setPropertyForSale(null)}
+        property={propertyForSale}
+        agentId={propertyForSale?.listAgentKey || propertyForSale?.agentId || ''}
+        agentName={propertyForSale?.agentName || ''}
+        onSuccess={() => {
+          setPropertyForSale(null);
+          toast({
+            title: 'Sale Recorded',
+            description: 'Property marked as Sold and added to the Sales Registry.',
+          });
+          loadData();
+        }}
+      />
     </div>
   );
 }
