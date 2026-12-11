@@ -133,6 +133,7 @@ export default function RescheduleAppointmentModal({
     return appointments;
   }, [appointment, role, agentBusySlots, appointments]);
 
+  const isClient = role === 'client';
   const cutoffBlocked = isWithinClientCutoff(appointment, role);
   const originalTime24 = appointment ? to24HourTime(appointment.appointment_time) : '';
   const hasScheduleChanged =
@@ -184,7 +185,7 @@ export default function RescheduleAppointmentModal({
       >
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold tracking-tight text-on-surface">
-            Reschedule Appointment
+            {isClient ? 'Request Reschedule' : 'Reschedule Appointment'}
           </DialogTitle>
           <DialogDescription className="text-xs text-on-surface-variant">
             {appointment?.property_title || 'Property Viewing'}
@@ -233,6 +234,15 @@ export default function RescheduleAppointmentModal({
                 </span>
               </div>
             </div>
+
+            {isClient && !cutoffBlocked && (
+              <Alert className="border-amber-200 bg-amber-50/70 text-amber-950">
+                <Clock className="size-4 text-amber-700" aria-hidden="true" />
+                <AlertDescription className="text-xs leading-relaxed">
+                  Your assigned agent or broker must approve this new time before your schedule updates. Your current slot stays active until approved.
+                </AlertDescription>
+              </Alert>
+            )}
 
             {cutoffBlocked && (
               <Alert className="border-amber-200 bg-amber-50 text-amber-950">
@@ -321,7 +331,15 @@ export default function RescheduleAppointmentModal({
                 {submitting && (
                   <Loader2 className="motion-safe:animate-spin" data-icon="inline-start" />
                 )}
-                <span>{submitting ? 'Rescheduling...' : 'Confirm Reschedule'}</span>
+                <span>
+                  {submitting
+                    ? isClient
+                      ? 'Sending Request...'
+                      : 'Rescheduling...'
+                    : isClient
+                      ? 'Send Reschedule Request'
+                      : 'Confirm Reschedule'}
+                </span>
               </Button>
             </DialogFooter>
           </form>

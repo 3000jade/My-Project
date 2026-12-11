@@ -256,41 +256,66 @@ function extractPrimaryImage(property) {
 }
 
 export function mapPropertyToGalleryCard(property) {
-  const bedrooms = Number(property?.bedrooms) || 0;
-  const bathrooms = Number(property?.bathrooms) || 0;
-  const area = Number(property?.floor_area || property?.lot_area) || 0;
-  const parking = Number(property?.garage || property?.parking) || 0;
-  const numericPrice = Number(property?.price) || 0;
-  const locationParts = [property?.city, property?.province].filter(Boolean);
-  const location = locationParts.length > 0 ? locationParts.join(', ') : property?.address || 'Philippines';
+  const bedrooms = Number(property?.bedrooms ?? property?.beds ?? property?.specs?.beds) || 0;
+  const bathrooms = Number(property?.bathrooms ?? property?.baths ?? property?.specs?.baths) || 0;
+  const area =
+    Number(
+      property?.floor_area ??
+        property?.lot_area ??
+        property?.specs?.floorArea ??
+        property?.specs?.lotArea ??
+        property?.specs?.area
+    ) || 0;
+  const parking = Number(property?.garage ?? property?.parking ?? property?.specs?.parking) || 0;
+  const numericPrice =
+    Number(property?.price_raw) ||
+    (typeof property?.price === 'number'
+      ? property.price
+      : Number(String(property?.price || '').replace(/[^0-9.-]+/g, ''))) ||
+    0;
+  const locObj = property?.location && typeof property.location === 'object' ? property.location : null;
+  const locationParts = [
+    property?.city || locObj?.city,
+    property?.province || locObj?.stateOrProvince,
+  ].filter(Boolean);
+  const location =
+    locationParts.length > 0
+      ? locationParts.join(', ')
+      : typeof property?.location === 'string' && property.location
+        ? property.location
+        : property?.address || locObj?.address || 'Philippines';
 
   const specParts = [];
   if (bedrooms > 0) specParts.push(`${bedrooms} Beds`);
   if (bathrooms > 0) specParts.push(`${bathrooms} Baths`);
   if (area > 0) specParts.push(`${area.toLocaleString()} sqm`);
 
-  const status = formatStatusLabel(property?.listing_type, property?.status);
+  const status = formatStatusLabel(property?.listing_type || property?.transactionType, property?.status);
 
   return {
+    ...property,
     id: String(property?.id ?? ''),
-    refCode: property?.reference_code ? `REF: ${property.reference_code}` : `REF: HS-${String(property?.id ?? '').slice(0, 6).toUpperCase()}`,
-    status,
+    refCode: property?.reference_code
+      ? `REF: ${property.reference_code}`
+      : `REF: HS-${String(property?.id ?? '').slice(0, 6).toUpperCase()}`,
+    status: property?.status || status,
     statusColor: status === 'Pre-Selling' ? 'bg-on-surface-variant/90' : 'bg-primary/90',
     title: property?.title || 'Featured Property',
-    propertySubType: property?.property_type || 'Residence',
+    propertySubType: property?.property_type || property?.propertyType || property?.specs?.propertyType || 'Residence',
     typeColor: 'bg-accent',
     architect: property?.developer || '',
     yearBuilt: property?.year_built ? String(property.year_built) : '',
-    location,
-    price: numericPrice > 0 ? numericPrice.toLocaleString('en-US') : 'Upon Request',
+    location: locObj || location,
+    price_raw: numericPrice,
+    price: property?.formattedPrice || (numericPrice > 0 ? `₱ ${numericPrice.toLocaleString('en-PH')}` : 'Upon Request'),
     priceSuffix: status === 'For Rent' ? '/ mo' : '',
-    specs: specParts.join(' • ') || 'Contact for details',
+    specs: property?.specs && typeof property.specs === 'object' ? property.specs : specParts.join(' • ') || 'Contact for details',
     area: area > 0 ? `${area.toLocaleString()} sqm` : '--',
     rooms: bedrooms > 0 || bathrooms > 0 ? `${bedrooms} Bed • ${bathrooms} Bath` : '--',
     parking: parking > 0 ? `${parking} Cars` : '--',
     image: extractPrimaryImage(property),
     tagline: property?.description || '',
-    publicRemarks: property?.description || '',
+    publicRemarks: property?.description || property?.publicRemarks || '',
     features: Array.isArray(property?.amenities) ? property.amenities.slice(0, 4) : [],
   };
 }

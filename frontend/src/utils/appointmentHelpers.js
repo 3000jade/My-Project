@@ -1,4 +1,8 @@
 // Pure formatting, pipeline metadata, and A4 summary helpers for appointments & inquiries.
+import {
+  listSubmittedClientRecords,
+  loadInquiryFormDraft,
+} from '@/components/inquiries/inquiryAutoFillHelper';
 
 export const INQUIRY_TYPE_OPTIONS = [
   {
@@ -122,16 +126,30 @@ export function getPropertyThumbnail(prop) {
 
 export function buildInquirySummary(appointment, linkedInquiry = null) {
   if (!appointment) return null;
-  const clientName = linkedInquiry?.client_name || linkedInquiry?.name || appointment.client_name || 'Client';
-  const clientEmail = linkedInquiry?.client_email || linkedInquiry?.email || appointment.client_email || 'Not provided';
-  const clientPhone = linkedInquiry?.client_phone || linkedInquiry?.phone || appointment.client_phone || 'Not provided';
+  const inquiryKey = appointment.inquiry_id || linkedInquiry?.id || null;
+  const savedRecord = inquiryKey
+    ? listSubmittedClientRecords().find((r) => String(r.inquiryId || r.id) === String(inquiryKey)) || null
+    : null;
+  const savedDraft = inquiryKey ? loadInquiryFormDraft(inquiryKey) || null : null;
+  const savedForm = { ...(savedDraft || {}), ...(savedRecord || {}) };
+  const qual = appointment.qualification_details || {};
+
+  const clientName =
+    savedForm.fullName || linkedInquiry?.client_name || linkedInquiry?.name || appointment.client_name || 'Client';
+  const clientEmail =
+    savedForm.email || linkedInquiry?.client_email || linkedInquiry?.email || appointment.client_email || 'Not provided';
+  const clientPhone =
+    savedForm.mobile || linkedInquiry?.client_phone || linkedInquiry?.phone || appointment.client_phone || 'Not provided';
   const agentName = linkedInquiry?.agent_name || appointment.agent_name || 'Human Shelter Principal Broker';
-  const propertyTitle = linkedInquiry?.property_title || appointment.property_title || 'Selected Property';
+  const propertyTitle =
+    savedForm.propertyTitle || savedForm.targetReference || linkedInquiry?.property_title || appointment.property_title || 'Selected Property';
   const location =
+    savedForm.propertyLocation ||
+    savedForm.location ||
     linkedInquiry?.property_location ||
-    appointment.location ||
     appointment.property_address ||
-    'Metro Manila, Philippines';
+    'To be confirmed';
+  const meetupLocation = appointment.location || appointment.property_address || 'To be confirmed';
   const dateStr = appointment.appointment_date || '';
   const timeStr = appointment.appointment_time || '10:00 AM';
 
@@ -153,7 +171,9 @@ export function buildInquirySummary(appointment, linkedInquiry = null) {
   );
 
   const rawPrice = linkedInquiry?.property_price || linkedInquiry?.propertyPrice || '';
-  const budgetRange = rawPrice ? formatPesoShort(Number(String(rawPrice).replace(/[^0-9.]/g, ''))) : 'To be confirmed';
+  const budgetRange =
+    savedForm.budgetRange ||
+    (rawPrice ? formatPesoShort(Number(String(rawPrice).replace(/[^0-9.]/g, ''))) : 'To be confirmed');
 
   return {
     inquiry_id: appointment.inquiry_id || linkedInquiry?.id || ticketNo,
@@ -171,24 +191,34 @@ export function buildInquirySummary(appointment, linkedInquiry = null) {
       full_name: clientName,
       mobile: clientPhone,
       email: clientEmail,
-      current_city: linkedInquiry?.client_city || 'Metro Manila',
-      nationality: 'Filipino',
-      civil_status: 'Single',
-      buyer_classification: 'Direct Buyer',
+      current_city:
+        savedForm.currentCity ||
+        linkedInquiry?.client_city ||
+        appointment.client_location ||
+        'Not provided',
+      nationality: savedForm.nationality || savedForm.reservationKyc?.nationality || '',
+      civil_status: savedForm.civilStatus || savedForm.reservationKyc?.civilStatus || '',
+      buyer_classification: savedForm.buyerClass || '',
     },
     property: {
       target_reference: propertyTitle,
       location,
-      preferred_specs: 'Per listing specifications',
-      nature_of_inquiry: typeMeta.natureChecked,
-      purchase_timeline: '1–3 Months',
-      financing_mode: 'Bank Financing',
+      meetup_location: meetupLocation,
+      preferred_specs: savedForm.preferredSpecs || 'Per listing specifications',
+      nature_of_inquiry:
+        Array.isArray(savedForm.natureOfInquiry) && savedForm.natureOfInquiry.length > 0
+          ? savedForm.natureOfInquiry
+          : typeMeta.natureChecked,
+      purchase_timeline: savedForm.purchaseTimeline || qual.purchase_timeline || '',
+      financing_mode: savedForm.financingMode || qual.financing_mode || '',
       budget_range: budgetRange,
       client_message:
+        savedForm.clientMessage ||
         linkedInquiry?.message ||
         appointment.notes ||
         `Requesting private site viewing for ${propertyTitle}.`,
     },
+    reservationKyc: savedForm.reservationKyc || null,
     compliance: {
       data_privacy_consented: true,
       client_confirmation: `Electronic Submission Verified · ${formatMdy(dateStr)} ${timeStr} (${clientEmail})`,

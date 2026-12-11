@@ -33,12 +33,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
 import InquirySummaryModal from './InquirySummaryModal';
+import LocationPinMap from '@/pages/portals/broker/components/property-form/LocationPinMap';
 
 const STEPS = ['REQUESTED', 'CONFIRMED', 'COMPLETED'];
 
 const STATUS_META = {
   PENDING_APPROVAL: {
-    label: 'Pending Client Approval',
+    label: 'Pending Approval',
     className: 'bg-amber-50 text-amber-800 border-amber-200',
     accent: 'bg-amber-500',
   },
@@ -79,6 +80,7 @@ export default function AppointmentDetailSheet({
   open = false,
   onOpenChange,
   onConfirm,
+  onDecline,
   onComplete,
   onNoShow,
   onReschedule,
@@ -99,11 +101,21 @@ export default function AppointmentDetailSheet({
 
   const isStaff = role === 'broker' || role === 'agent';
   const isBroker = role === 'broker';
-  const isPendingApproval = appointment.status === 'PENDING_APPROVAL' || appointment.status === 'REQUESTED';
+  const pendingResched = appointment.pending_reschedule || null;
+  const isPendingApproval =
+    Boolean(pendingResched) ||
+    appointment.status === 'PENDING_APPROVAL' ||
+    appointment.status === 'REQUESTED';
   const isActive =
     isPendingApproval || appointment.status === 'CONFIRMED';
   const stepIndex = STEPS.indexOf(appointment.status);
-  const statusMeta = STATUS_META[appointment.status] || STATUS_META.REQUESTED;
+  const statusMeta = pendingResched
+    ? {
+        label: 'Reschedule Pending',
+        className: 'bg-amber-50 text-amber-800 border-amber-200',
+        accent: 'bg-amber-500',
+      }
+    : STATUS_META[appointment.status] || STATUS_META.REQUESTED;
   const approvalToken = appointment.approval_token || '';
 
   const matchedAgent = agents.find((a) => String(a.id) === String(appointment.agent_id));
@@ -166,7 +178,38 @@ export default function AppointmentDetailSheet({
             </Alert>
           )}
 
-          {isActive && appointment.reschedule_reason && (
+          {pendingResched && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 flex flex-col gap-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-amber-950 flex items-center gap-1.5">
+                  <Clock className="size-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                  Reschedule Request Pending Approval
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap tabular-nums">
+                <span className="text-on-surface-variant line-through">
+                  {pendingResched.previous_date || appointment.appointment_date} · {pendingResched.previous_time || appointment.appointment_time}
+                </span>
+                <span className="text-amber-700 font-semibold" aria-hidden="true">→</span>
+                <span className="font-semibold text-on-surface">
+                  {pendingResched.requested_date} · {pendingResched.requested_time} (
+                  {pendingResched.requested_duration_minutes || appointment.duration_minutes}m)
+                </span>
+              </div>
+              {pendingResched.reason && (
+                <p className="text-on-surface-variant leading-relaxed">
+                  Note: {pendingResched.reason}
+                </p>
+              )}
+              {!isStaff && (
+                <p className="text-amber-800">
+                  Your current slot remains active until your agent or broker approves this request.
+                </p>
+              )}
+            </div>
+          )}
+
+          {isActive && !pendingResched && appointment.reschedule_reason && (
             <div className="rounded-lg border border-primary/25 bg-teal-50/60 p-3 flex flex-col gap-0.5 text-xs">
               <span className="font-semibold text-primary">Latest Reschedule Note</span>
               <p className="text-on-surface leading-relaxed">{appointment.reschedule_reason}</p>
@@ -258,25 +301,60 @@ export default function AppointmentDetailSheet({
 
           {/* Level 3: Two-Column "People & Place" Architectural Ledger */}
           <dl className="flex flex-col gap-4 text-sm">
-            {/* Property Row */}
+            {/* Meet-Up Location Row */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
               <dt className="sm:col-span-4 text-xs font-semibold uppercase tracking-wider text-on-surface-variant pt-1">
-                Location
+                Meet-Up Location
               </dt>
-              <dd className="sm:col-span-8 flex items-center justify-between gap-2 min-w-0">
-                <span className="text-on-surface flex items-center gap-2 min-w-0">
-                  <MapPin className="size-4 text-on-surface-variant shrink-0" />
-                  <span className="truncate">
-                    {appointment.location || appointment.property_address || 'Metro Manila'}
+              <dd className="sm:col-span-8 flex flex-col gap-2 min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-on-surface flex items-center gap-2 min-w-0">
+                    <MapPin className="size-4 text-primary shrink-0" />
+                    <span className="truncate">
+                      {appointment.location || appointment.property_address || 'To be confirmed'}
+                    </span>
                   </span>
-                </span>
-                {isBroker && appointment.property_id && (
-                  <Button asChild size="sm" variant="link" className="h-auto p-0 gap-1 shrink-0 text-primary">
-                    <Link to={`/broker/properties/${appointment.property_id}/edit`}>
-                      View <ExternalLink className="size-3.5" />
-                    </Link>
-                  </Button>
-                )}
+                  {isBroker && appointment.property_id && (
+                    <Button asChild size="sm" variant="link" className="h-auto p-0 gap-1 shrink-0 text-primary">
+                      <Link to={`/broker/properties/${appointment.property_id}/edit`}>
+                        View <ExternalLink className="size-3.5" />
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+                {(() => {
+                  const isVirtual =
+                    String(appointment.location || '').toLowerCase().includes('online') ||
+                    String(appointment.appointment_type || '').toLowerCase().includes('online');
+                  const rawCoords = appointment.qualification_details?.meetup_coords;
+                  const lat = Number(rawCoords?.lat ?? appointment.latitude);
+                  const lng = Number(rawCoords?.lng ?? appointment.longitude);
+                  if (isVirtual || !Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+                    return null;
+                  }
+                  return (
+                    <div className="flex flex-col gap-1.5">
+                      <div className="isolate z-0 rounded-lg overflow-hidden border border-outline">
+                        <LocationPinMap
+                          position={[lat, lng]}
+                          zoom={17}
+                          title={appointment.location || appointment.property_title || 'Meet-Up Location'}
+                          interactive={false}
+                          className="h-44 w-full"
+                        />
+                      </div>
+                      <a
+                        href={`https://www.google.com/maps?q=${lat},${lng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline w-fit"
+                      >
+                        <span>Open in Google Maps</span>
+                        <ExternalLink className="size-3" />
+                      </a>
+                    </div>
+                  );
+                })()}
               </dd>
             </div>
 
@@ -467,12 +545,26 @@ export default function AppointmentDetailSheet({
 
           {/* Sticky Bottom Action Bar */}
           <div className="mt-auto pt-4 border-t border-outline flex flex-wrap items-center gap-2">
-            {isStaff && appointment.status === 'REQUESTED' && (
-              <Button type="button" size="sm" onClick={() => onConfirm?.(appointment)} className="gap-1">
-                <CheckCircle2 className="size-4" /> Confirm
-              </Button>
+            {isStaff && isPendingApproval && (
+              <>
+                <Button type="button" size="sm" onClick={() => onConfirm?.(appointment)} className="min-h-11 gap-1">
+                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                  {pendingResched ? 'Approve New Slot' : 'Approve'}
+                </Button>
+                {onDecline && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onDecline(appointment)}
+                    className="min-h-11 border-red-200 text-red-700 hover:bg-red-50"
+                  >
+                    {pendingResched ? 'Decline' : 'Reject'}
+                  </Button>
+                )}
+              </>
             )}
-            {isStaff && appointment.status === 'CONFIRMED' && (
+            {isStaff && appointment.status === 'CONFIRMED' && !pendingResched && (
               <>
                 <Button type="button" size="sm" onClick={() => onComplete?.(appointment)} className="gap-1">
                   <CheckCircle2 className="size-4" /> Mark Completed

@@ -53,6 +53,19 @@ export interface AppointmentActivityEntryDTO {
   timestamp: string;
 }
 
+export interface PendingRescheduleDTO {
+  requested_date: string;
+  requested_time: string;
+  requested_duration_minutes: number;
+  previous_date: string;
+  previous_time: string;
+  previous_duration_minutes: number;
+  previous_status: AppointmentStatus;
+  reason?: string | null;
+  requested_by_role: string;
+  requested_at: string;
+}
+
 export interface AppointmentItemDTO {
   id: string;
   brokerage_id: string;
@@ -81,6 +94,7 @@ export interface AppointmentItemDTO {
   cancellation_reason?: string | null;
   rejection_reason?: string | null;
   reschedule_reason?: string | null;
+  pending_reschedule?: PendingRescheduleDTO | null;
   has_conflict?: boolean;
   conflict_reason?: string | null;
   reminders?: AppointmentReminderDTO[];

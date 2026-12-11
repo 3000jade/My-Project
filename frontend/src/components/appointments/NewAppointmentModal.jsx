@@ -40,6 +40,7 @@ import {
   SelectionTriggerButton,
 } from './VisualAssignmentPickers';
 import VisualSlotPicker from './VisualSlotPicker';
+import LocationPinMap from '@/pages/portals/broker/components/property-form/LocationPinMap';
 
 export default function NewAppointmentModal({
   open = false,
@@ -79,6 +80,8 @@ export default function NewAppointmentModal({
   const [duration, setDuration] = useState(60);
   const [viewingType, setViewingType] = useState('Site Visit');
   const [notes, setNotes] = useState('');
+  const [meetupLocation, setMeetupLocation] = useState('');
+  const [meetupCoords, setMeetupCoords] = useState(null);
   const [brokerInitialStatus, setBrokerInitialStatus] = useState('CONFIRMED');
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -416,6 +419,18 @@ export default function NewAppointmentModal({
           selectedProperty?.agentName ||
           'Assigned Consultant'
         : selectedAgent?.full_name || selectedAgent?.name || 'Unassigned Queue';
+      const resolvedMeetupLoc =
+        meetupLocation.trim() ||
+        selectedProperty?.location ||
+        selectedProperty?.city ||
+        'To be confirmed';
+      const propLat = Number(selectedProperty?.latitude ?? selectedProperty?.coordinates?.lat);
+      const propLng = Number(selectedProperty?.longitude ?? selectedProperty?.coordinates?.lng);
+      const finalCoords =
+        meetupCoords ||
+        (Number.isFinite(propLat) && Number.isFinite(propLng) && propLat !== 0 && propLng !== 0
+          ? [propLat, propLng]
+          : null);
       const created = await appointmentService.createAppointment({
         client_id: isClient ? currentUser?.id || currentUserId || null : resolvedClient?.id || null,
         client_name: resolvedClient?.full_name || clientDisplayName,
@@ -424,7 +439,7 @@ export default function NewAppointmentModal({
         property_id: selectedProperty?.id ? String(selectedProperty.id) : null,
         property_title: selectedProperty?.title || 'General Appointment',
         property_address: selectedProperty?.location || selectedProperty?.city || '',
-        location: selectedProperty?.location || selectedProperty?.city || 'To be confirmed',
+        location: resolvedMeetupLoc,
         agent_id: resolvedAgentId,
         agent_name: resolvedAgentName,
         appointment_date: date,
@@ -433,6 +448,7 @@ export default function NewAppointmentModal({
         appointment_type: mappedType,
         inquiry_id: prefillInquiry?.inquiry_id || undefined,
         notes: notes.trim(),
+        ...(finalCoords ? { qualification_details: { meetup_coords: { lat: finalCoords[0], lng: finalCoords[1] } } } : {}),
         status: targetStatus,
       });
 
@@ -756,6 +772,42 @@ export default function NewAppointmentModal({
                 onChangeDuration={setDuration}
                 existingAppointments={isClient && agentBusySlots.length > 0 ? agentBusySlots : appointments}
               />
+
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="new-apt-meetup">Meet-Up Location</Label>
+                <Input
+                  id="new-apt-meetup"
+                  value={meetupLocation}
+                  onChange={(e) => setMeetupLocation(e.target.value)}
+                  placeholder={selectedProperty?.location || 'Property site, branch office, or landmark...'}
+                />
+                <div className="isolate z-0 rounded-lg overflow-hidden border border-outline">
+                  <LocationPinMap
+                    position={
+                      meetupCoords ||
+                      (Number.isFinite(Number(selectedProperty?.latitude)) &&
+                      Number.isFinite(Number(selectedProperty?.longitude)) &&
+                      Number(selectedProperty?.latitude) !== 0
+                        ? [Number(selectedProperty.latitude), Number(selectedProperty.longitude)]
+                        : [14.5995, 120.9842])
+                    }
+                    zoom={17}
+                    title={meetupLocation || selectedProperty?.title || 'Meet-Up Location'}
+                    interactive
+                    onChange={(nextPos) => {
+                      const lat = Array.isArray(nextPos) ? Number(nextPos[0]) : Number(nextPos?.lat);
+                      const lng = Array.isArray(nextPos) ? Number(nextPos[1]) : Number(nextPos?.lng);
+                      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                        setMeetupCoords([lat, lng]);
+                      }
+                    }}
+                    className="h-44 w-full"
+                  />
+                </div>
+                <p className="text-xs text-on-surface-variant">
+                  Click or drag the map pin to set the exact meet-up point.
+                </p>
+              </div>
 
               <div className="flex flex-col gap-2">
                 <Label htmlFor="new-apt-notes">Notes (optional)</Label>

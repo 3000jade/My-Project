@@ -277,7 +277,7 @@ export const markPropertySoldSchema = z.object({
   tcp: z.coerce.number().finite().positive('Total Contract Price (TCP) must be greater than zero.'),
   developerName: z.string().trim().min(2, 'Developer name is required.').max(150),
   clientName: z.string().trim().min(2, 'Client name is required.').max(150),
-  proofOfTransactionUrl: z.string().trim().min(1, 'Proof of transaction is required.'),
+  proofOfTransactionUrl: z.string().trim().optional(),
   proofOfTransactionName: z.string().trim().max(255).optional(),
   saleDate: z.string().trim().optional(),
   paymentMethod: z.enum(['Cash', 'Bank Financing', 'Pag-IBIG', 'In-House']).optional().default('Cash'),

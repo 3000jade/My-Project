@@ -238,6 +238,7 @@ export default function InquirySummaryModal({
           <FormSection title="Property & Transaction Preferences">
             <FormField label="Target Property" value={prop.target_reference} />
             <FormField label="Property Location" value={prop.location} />
+            <FormField label="Meet-Up Location" value={prop.meetup_location} fullWidth />
             <FormField label="Preferred Unit Specs" value={prop.preferred_specs} tabular />
             <FormField label="Estimated Budget Range" value={prop.budget_range} tabular />
             <FormField label="Nature of Inquiry" fullWidth>

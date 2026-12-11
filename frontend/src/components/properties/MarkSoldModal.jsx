@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { AlertCircle, CheckCircle2, FileText, Upload, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { propertyService } from '@/services/propertyService';
 import { inquiryService } from '@/services/inquiryService';
 import {
@@ -30,11 +30,6 @@ function formatPhp(amount) {
   return `₱${Math.round(num).toLocaleString('en-PH')}`;
 }
 
-function isImageFileOrUrl(file, url = '') {
-  if (file?.type?.startsWith('image/')) return true;
-  return /\.(png|jpe?g|webp|gif)(\?.*)?$/i.test(String(url));
-}
-
 export default function MarkSoldModal({
   isOpen,
   onClose,
@@ -45,8 +40,6 @@ export default function MarkSoldModal({
   agentName = '',
   onSuccess,
 }) {
-  const fileInputRef = useRef(null);
-
   const [tcp, setTcp] = useState('');
   const [saleDate, setSaleDate] = useState(todayIsoDate);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
@@ -57,20 +50,9 @@ export default function MarkSoldModal({
   const [commissionRate, setCommissionRate] = useState('5');
   const [agentSplitPercentage, setAgentSplitPercentage] = useState('60');
   const [notes, setNotes] = useState('');
-  const [proofFile, setProofFile] = useState(null);
-  const [proofPreviewUrl, setProofPreviewUrl] = useState('');
-  const [proofUrl, setProofUrl] = useState('');
-  const [proofName, setProofName] = useState('');
 
-  const [isUploading, setIsUploading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    return () => {
-      if (proofPreviewUrl) URL.revokeObjectURL(proofPreviewUrl);
-    };
-  }, [proofPreviewUrl]);
 
   useEffect(() => {
     if (!isOpen || !property) return;
@@ -85,13 +67,6 @@ export default function MarkSoldModal({
     setCommissionRate('5');
     setAgentSplitPercentage('60');
     setNotes('');
-    setProofFile(null);
-    setProofPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return '';
-    });
-    setProofUrl('');
-    setProofName('');
     setError('');
 
     inquiryService
@@ -136,9 +111,6 @@ export default function MarkSoldModal({
   const numericAgentSplit = Number(agentSplitPercentage) || 0;
   const grossCommission = (numericTcp * numericCommRate) / 100;
   const agentNetCommission = (grossCommission * numericAgentSplit) / 100;
-  const showImagePreview = Boolean(
-    proofPreviewUrl || (proofUrl && isImageFileOrUrl(proofFile, proofUrl))
-  );
 
   const handleClientSelectChange = (val) => {
     setClientSelectValue(val);
@@ -148,50 +120,6 @@ export default function MarkSoldModal({
     }
     const picked = clientOptions.find((c) => c.key === val);
     if (picked) setClientName(picked.name);
-  };
-
-  const handleClearProof = () => {
-    setProofFile(null);
-    setProofPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return '';
-    });
-    setProofUrl('');
-    setProofName('');
-  };
-
-  const handleFilePick = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !property) return;
-
-    if (file.size > 15 * 1024 * 1024) {
-      setError('Deed of Sale file must be 15 MB or smaller.');
-      return;
-    }
-
-    setError('');
-    setProofFile(file);
-    setProofPreviewUrl((prev) => {
-      if (prev) URL.revokeObjectURL(prev);
-      return file.type?.startsWith('image/') ? URL.createObjectURL(file) : '';
-    });
-    setIsUploading(true);
-    try {
-      const targetId = property.id || property.listingKey;
-      const uploaded = await propertyService.uploadTransactionProof(targetId, file);
-      const url = uploaded?.url || uploaded?.webViewLink || uploaded?.mediaUrl || uploaded?.id;
-      if (!url) {
-        throw new Error('Upload succeeded but no file link was returned.');
-      }
-      setProofUrl(String(url));
-      setProofName(uploaded?.name || file.name);
-    } catch (err) {
-      handleClearProof();
-      setError(err?.message || 'Could not upload Deed of Sale. Please try again.');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
   };
 
   const handleSubmit = async (e) => {
@@ -222,10 +150,6 @@ export default function MarkSoldModal({
       setError('Agent split must be between 0% and 100%.');
       return;
     }
-    if (!proofUrl) {
-      setError('Please upload the Deed of Sale or Proof of Closing before marking this property as Sold.');
-      return;
-    }
 
     setError('');
     setIsSubmitting(true);
@@ -243,8 +167,6 @@ export default function MarkSoldModal({
         inquiryId: inquiryId || undefined,
         agentId: agentId || undefined,
         agentName: agentName || undefined,
-        proofOfTransactionUrl: proofUrl,
-        proofOfTransactionName: proofName || proofFile?.name || 'deed-of-sale',
         notes: notes.trim() || undefined,
       });
       onSuccess?.(result?.property || property, result?.sale);
@@ -458,74 +380,8 @@ export default function MarkSoldModal({
                 )}
               </div>
 
-              {/* Deed of Sale & Notes */}
-              <div className="flex flex-col gap-4 border-t border-outline pt-5">
-                <Field className="gap-2">
-                  <FieldLabel htmlFor="sold-proof-input" className="text-sm font-medium text-on-surface">
-                    Deed of Sale (PDF or Image)
-                  </FieldLabel>
-                  <Input
-                    ref={fileInputRef}
-                    id="sold-proof-input"
-                    type="file"
-                    accept="application/pdf,image/jpeg,image/png,image/webp"
-                    onChange={handleFilePick}
-                    className="sr-only"
-                    disabled={isUploading || isSubmitting}
-                  />
-
-                  {proofUrl || isUploading ? (
-                    <div className="rounded-xl border border-outline bg-surface-variant/30 overflow-hidden">
-                      {showImagePreview && (
-                        <div className="bg-surface-variant/50 border-b border-outline p-3 flex items-center justify-center">
-                          <img
-                            src={proofPreviewUrl || proofUrl}
-                            alt={proofName || 'Uploaded Deed of Sale'}
-                            className="max-h-56 w-full object-contain rounded-lg"
-                          />
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
-                        <span className="inline-flex items-center gap-2 min-w-0 truncate text-emerald-700">
-                          {isUploading ? (
-                            <Spinner size="sm" />
-                          ) : (
-                            <CheckCircle2 className="size-4 shrink-0" />
-                          )}
-                          <FileText className="size-4 shrink-0" />
-                          <span className="truncate font-medium">
-                            {isUploading
-                              ? 'Uploading Deed of Sale...'
-                              : proofName || 'Deed of Sale uploaded'}
-                          </span>
-                        </span>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={isSubmitting || isUploading}
-                          onClick={handleClearProof}
-                          aria-label="Remove proof file"
-                          className="size-8 text-on-surface-variant hover:text-red-600 shrink-0"
-                        >
-                          <X className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={isUploading || isSubmitting}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="h-11 w-full justify-center gap-2 rounded-lg border-dashed border-outline-variant bg-surface-variant/40 text-sm font-medium text-on-surface normal-case tracking-normal"
-                    >
-                      <Upload className="size-4" />
-                      <span>Upload Deed of Sale</span>
-                    </Button>
-                  )}
-                </Field>
-
+              {/* Closing Notes */}
+              <div className="border-t border-outline pt-5">
                 <Field className="gap-1.5">
                   <FieldLabel htmlFor="sold-notes" className="text-sm font-medium text-on-surface">
                     Closing Notes (Optional)
@@ -556,7 +412,7 @@ export default function MarkSoldModal({
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || isUploading}
+              disabled={isSubmitting}
               className="h-11 px-6 rounded-lg bg-primary hover:bg-primary-hover text-white text-sm font-semibold normal-case tracking-normal gap-2"
             >
               {isSubmitting ? (

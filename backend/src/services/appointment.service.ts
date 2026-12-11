@@ -4,6 +4,7 @@ import logger from '../utils/logger';
 import { AgentAvailabilityService } from './agentAvailability.service';
 import { AgentService } from './agent.service';
 import { InquiryService } from './inquiry.service';
+import { ClientService } from './client.service';
 import { publishInquiryEvent } from '../utils/inquiryStream';
 import type {
   AppointmentItemDTO,
@@ -167,6 +168,7 @@ function encodeNotesWithMetadata(
     cancellation_reason: item.cancellation_reason || null,
     rejection_reason: item.rejection_reason || null,
     reschedule_reason: item.reschedule_reason || null,
+    pending_reschedule: item.pending_reschedule || null,
     reminders: item.reminders || [],
     activity_history: item.activity_history || [],
     approval_token: item.approval_token || null,
@@ -479,6 +481,7 @@ function normalizeDbRow(row: any): AppointmentItemDTO {
     cancellation_reason: row.cancellation_reason ?? meta.cancellation_reason ?? null,
     rejection_reason: row.rejection_reason ?? meta.rejection_reason ?? null,
     reschedule_reason: row.reschedule_reason ?? meta.reschedule_reason ?? null,
+    pending_reschedule: row.pending_reschedule ?? meta.pending_reschedule ?? null,
     reminders: Array.isArray(row.reminders)
       ? row.reminders
       : Array.isArray(meta.reminders) && meta.reminders.length > 0
@@ -1049,10 +1052,25 @@ export class AppointmentService {
       }
 
       localAppointmentsState.unshift(newAppointment);
+      await ClientService.upsertFromLead({
+        broker_id: newAppointment.brokerage_id || null,
+        assigned_agent_id: newAppointment.agent_id || null,
+        user_id: newAppointment.client_id || null,
+        full_name: newAppointment.client_name,
+        email: newAppointment.client_email,
+        phone: newAppointment.client_phone,
+        preferred_location: newAppointment.location || null,
+        lead_status: 'VIEWING',
+      }).catch((err: any) => {
+        logger.warn('[AppointmentService] Auto-sync client CRM warning:', err?.message);
+      });
       if (newAppointment.inquiry_id) {
         publishInquiryEvent('inquiry:status', {
           inquiryId: String(newAppointment.inquiry_id),
           agentId: newAppointment.agent_id || null,
+          clientId: newAppointment.client_id || null,
+          clientEmail: newAppointment.client_email || null,
+          status: newAppointment.status === 'CONFIRMED' ? 'scheduled' : undefined,
           preferred_date: newAppointment.appointment_date,
           appointment: newAppointment,
         });
@@ -1072,11 +1090,17 @@ export class AppointmentService {
     const item = await this.getAppointmentById(id);
     if (!item) return null;
 
+    const actorRole = String(actor?.role || '').toLowerCase();
+    const rescheduleDecision = String((updateData as any).reschedule_decision || '').toLowerCase();
+    const isStaffActor = actorRole === 'agent' || actorRole === 'broker' || actorRole === 'admin';
+
     // Client 2-hour cutoff rule for self-service cancellation or rescheduling
-    if (actor?.role === 'client') {
+    if (actorRole === 'client') {
       const isRescheduling =
         (updateData.appointment_date && updateData.appointment_date !== item.appointment_date) ||
-        (updateData.appointment_time && updateData.appointment_time !== item.appointment_time);
+        (updateData.appointment_time && updateData.appointment_time !== item.appointment_time) ||
+        (updateData.duration_minutes !== undefined &&
+          Number(updateData.duration_minutes) !== Number(item.duration_minutes || 60));
       const isCancelling = updateData.status?.toUpperCase() === 'CANCELLED';
 
       if (isRescheduling || isCancelling) {
@@ -1088,20 +1112,79 @@ export class AppointmentService {
           );
         }
       }
+      if (
+        rescheduleDecision === 'approve' ||
+        rescheduleDecision === 'decline' ||
+        (Boolean(item.pending_reschedule) && updateData.status?.toUpperCase() === 'CONFIRMED')
+      ) {
+        throw new Error('Only the assigned agent or broker can approve or decline reschedule requests.');
+      }
     }
 
-    const nextDate = updateData.appointment_date || item.appointment_date;
-    const nextTime = updateData.appointment_time || item.appointment_time;
-    const nextDuration = Number(updateData.duration_minutes || item.duration_minutes || 60);
+    const nowIso = new Date().toISOString();
+    const existingPending = item.pending_reschedule || null;
+
+    // 1. Staff declining a client's pending reschedule restores the original confirmed slot
+    const isDecliningPendingReschedule =
+      isStaffActor &&
+      Boolean(existingPending) &&
+      (rescheduleDecision === 'decline' ||
+        (updateData.status?.toUpperCase() === 'REJECTED' && rescheduleDecision !== 'reject_appointment'));
+
+    // 2. Staff approving a client's pending reschedule applies the requested date/time/duration
+    const isApprovingPendingReschedule =
+      isStaffActor &&
+      Boolean(existingPending) &&
+      (rescheduleDecision === 'approve' || updateData.status?.toUpperCase() === 'CONFIRMED');
+
+    const requestedDate = isApprovingPendingReschedule && existingPending
+      ? existingPending.requested_date
+      : updateData.appointment_date || item.appointment_date;
+    const requestedTime = isApprovingPendingReschedule && existingPending
+      ? existingPending.requested_time
+      : updateData.appointment_time || item.appointment_time;
+    const requestedDuration = isApprovingPendingReschedule && existingPending
+      ? Number(existingPending.requested_duration_minutes || item.duration_minutes || 60)
+      : Number(updateData.duration_minutes || item.duration_minutes || 60);
     const nextBuffer =
       updateData.buffer_minutes !== undefined
         ? Number(updateData.buffer_minutes)
         : item.buffer_minutes ?? 15;
 
+    const requestedParsed = parseManilaDateTime(requestedDate, requestedTime);
     const scheduleChanged =
-      nextDate !== item.appointment_date ||
-      nextTime !== item.appointment_time ||
-      nextDuration !== item.duration_minutes;
+      !isDecliningPendingReschedule &&
+      (requestedParsed.dateFormatted !== item.appointment_date ||
+        requestedParsed.time12h !== item.appointment_time ||
+        requestedDuration !== item.duration_minutes);
+
+    // Client reschedule requests require agent or broker approval before moving the confirmed slot
+    const isClientRescheduleRequest =
+      actorRole === 'client' &&
+      scheduleChanged &&
+      updateData.status?.toUpperCase() !== 'CANCELLED';
+
+    if (
+      (scheduleChanged || isClientRescheduleRequest) &&
+      updateData.status?.toUpperCase() !== 'CANCELLED' &&
+      updateData.status?.toUpperCase() !== 'NO_SHOW'
+    ) {
+      await this.validateSlotAvailability({
+        agentId: item.agent_id,
+        appointmentDate: requestedParsed.dateFormatted,
+        appointmentTime: requestedParsed.time12h,
+        durationMinutes: requestedDuration,
+        bufferMinutes: nextBuffer,
+        excludeAppointmentId: id,
+      });
+    }
+
+    let nextDate = item.appointment_date;
+    let nextTime = item.appointment_time;
+    let nextDuration = item.duration_minutes || 60;
+    let nextStartAt = item.start_at;
+    let nextEndAt = item.end_at;
+    let nextPendingReschedule = existingPending;
 
     let nextStatus: AppointmentStatus = updateData.status
       ? ((updateData.status.toUpperCase() === 'PENDING'
@@ -1109,28 +1192,90 @@ export class AppointmentService {
           : updateData.status.toUpperCase()) as AppointmentStatus)
       : item.status;
 
-    if (scheduleChanged && nextStatus !== 'CANCELLED' && nextStatus !== 'NO_SHOW') {
-      await this.validateSlotAvailability({
-        agentId: item.agent_id,
-        appointmentDate: nextDate,
-        appointmentTime: nextTime,
-        durationMinutes: nextDuration,
-        bufferMinutes: nextBuffer,
-        excludeAppointmentId: id,
-      });
+    if (isClientRescheduleRequest) {
+      // Preserve current confirmed slot while awaiting agent/broker approval
+      const basePreviousStatus =
+        existingPending?.previous_status ||
+        (item.status === 'PENDING_APPROVAL' ? 'REQUESTED' : item.status);
+      nextStatus = 'PENDING_APPROVAL';
+      nextPendingReschedule = {
+        requested_date: requestedParsed.dateFormatted,
+        requested_time: requestedParsed.time12h,
+        requested_duration_minutes: requestedDuration,
+        previous_date: existingPending?.previous_date || item.appointment_date,
+        previous_time: existingPending?.previous_time || item.appointment_time,
+        previous_duration_minutes:
+          existingPending?.previous_duration_minutes || item.duration_minutes || 60,
+        previous_status: basePreviousStatus,
+        reason: updateData.reschedule_reason || null,
+        requested_by_role: 'client',
+        requested_at: nowIso,
+      };
+    } else if (isDecliningPendingReschedule && existingPending) {
+      nextStatus = existingPending.previous_status || 'CONFIRMED';
+      nextPendingReschedule = null;
+    } else if (isApprovingPendingReschedule && existingPending) {
+      nextDate = requestedParsed.dateFormatted;
+      nextTime = requestedParsed.time12h;
+      nextDuration = requestedDuration;
+      nextStartAt = requestedParsed.startAtIso;
+      nextEndAt = new Date(
+        new Date(requestedParsed.startAtIso).getTime() + requestedDuration * 60 * 1000
+      ).toISOString();
+      nextStatus = 'CONFIRMED';
+      nextPendingReschedule = null;
+    } else {
+      if (scheduleChanged) {
+        nextDate = requestedParsed.dateFormatted;
+        nextTime = requestedParsed.time12h;
+        nextDuration = requestedDuration;
+        nextStartAt = requestedParsed.startAtIso;
+        nextEndAt = new Date(
+          new Date(requestedParsed.startAtIso).getTime() + requestedDuration * 60 * 1000
+        ).toISOString();
+      }
+      if (
+        nextStatus === 'CANCELLED' ||
+        nextStatus === 'COMPLETED' ||
+        nextStatus === 'NO_SHOW' ||
+        (isStaffActor && scheduleChanged)
+      ) {
+        nextPendingReschedule = null;
+      }
     }
 
-    const parsed = parseManilaDateTime(nextDate, nextTime);
-    const nextStartAt = scheduleChanged ? parsed.startAtIso : item.start_at;
-    const nextEndAt = scheduleChanged
-      ? new Date(new Date(parsed.startAtIso).getTime() + nextDuration * 60 * 1000).toISOString()
-      : item.end_at;
-
     const nextReminders = buildRemindersForStart(nextStartAt, nextStatus, item.reminders);
-    const nowIso = new Date().toISOString();
 
     const history: AppointmentActivityEntryDTO[] = [...(item.activity_history || [])];
-    if (scheduleChanged) {
+    if (isClientRescheduleRequest) {
+      history.push({
+        id: `act-${Date.now()}-resched-req`,
+        action: 'rescheduled',
+        actor_id: actor?.id || null,
+        actor_role: 'client',
+        previous_start_at: item.start_at,
+        new_start_at: requestedParsed.startAtIso,
+        previous_status: item.status,
+        new_status: 'PENDING_APPROVAL',
+        reason:
+          updateData.reschedule_reason ||
+          `Requested new slot: ${requestedParsed.dateFormatted} at ${requestedParsed.time12h} (awaiting approval)`,
+        timestamp: nowIso,
+      });
+    } else if (isDecliningPendingReschedule && existingPending) {
+      history.push({
+        id: `act-${Date.now()}-resched-declined`,
+        action: 'notes_updated',
+        actor_id: actor?.id || null,
+        actor_role: actor?.role || null,
+        previous_status: item.status,
+        new_status: nextStatus,
+        reason:
+          (updateData as any).rejection_reason ||
+          `Reschedule request to ${existingPending.requested_date} at ${existingPending.requested_time} declined. Original slot kept.`,
+        timestamp: nowIso,
+      });
+    } else if (scheduleChanged) {
       history.push({
         id: `act-${Date.now()}-resched`,
         action: 'rescheduled',
@@ -1138,12 +1283,14 @@ export class AppointmentService {
         actor_role: actor?.role || null,
         previous_start_at: item.start_at,
         new_start_at: nextStartAt,
-        reason: updateData.reschedule_reason || null,
+        reason:
+          (isApprovingPendingReschedule ? existingPending?.reason : updateData.reschedule_reason) ||
+          null,
         timestamp: nowIso,
       });
     }
 
-    if (nextStatus !== item.status) {
+    if (nextStatus !== item.status && !isClientRescheduleRequest && !isDecliningPendingReschedule) {
       const actionMap: Record<AppointmentStatus, AppointmentActivityEntryDTO['action']> = {
         REQUESTED: 'created',
         PENDING_APPROVAL: 'created',
@@ -1169,12 +1316,15 @@ export class AppointmentService {
       });
     }
 
+    const sanitizedUpdateData: any = { ...updateData };
+    delete sanitizedUpdateData.reschedule_decision;
+
     const updatedItem: AppointmentItemDTO = {
       ...item,
-      ...updateData,
+      ...sanitizedUpdateData,
       status: nextStatus,
-      appointment_date: parsed.dateFormatted,
-      appointment_time: parsed.time12h,
+      appointment_date: nextDate,
+      appointment_time: nextTime,
       start_at: nextStartAt,
       end_at: nextEndAt,
       duration_minutes: nextDuration,
@@ -1183,15 +1333,24 @@ export class AppointmentService {
       internal_notes:
         updateData.internal_notes !== undefined ? updateData.internal_notes : item.internal_notes,
       cancellation_reason:
-        (updateData as any).rejection_reason !== undefined
+        !isDecliningPendingReschedule && (updateData as any).rejection_reason !== undefined
           ? (updateData as any).rejection_reason
           : updateData.cancellation_reason !== undefined
             ? updateData.cancellation_reason
             : item.cancellation_reason,
+      rejection_reason:
+        (updateData as any).rejection_reason !== undefined
+          ? (updateData as any).rejection_reason
+          : isApprovingPendingReschedule
+            ? null
+            : item.rejection_reason,
       reschedule_reason:
-        updateData.reschedule_reason !== undefined
-          ? updateData.reschedule_reason
-          : item.reschedule_reason,
+        isApprovingPendingReschedule && existingPending?.reason
+          ? existingPending.reason
+          : updateData.reschedule_reason !== undefined
+            ? updateData.reschedule_reason
+            : item.reschedule_reason,
+      pending_reschedule: nextPendingReschedule,
       reminders: nextReminders,
       activity_history: history,
       updated_by: actor?.id || item.updated_by || null,
@@ -1262,6 +1421,8 @@ export class AppointmentService {
       publishInquiryEvent('inquiry:status', {
         inquiryId: String(updatedItem.inquiry_id),
         agentId: updatedItem.agent_id || null,
+        clientId: updatedItem.client_id || null,
+        clientEmail: updatedItem.client_email || null,
         status: nextStatus === 'CONFIRMED' ? 'scheduled' : undefined,
         preferred_date: updatedItem.appointment_date,
         appointment: updatedItem,
@@ -1356,6 +1517,8 @@ export class AppointmentService {
       publishInquiryEvent('inquiry:status', {
         inquiryId: String(updatedItem.inquiry_id),
         agentId: updatedItem.agent_id || null,
+        clientId: updatedItem.client_id || null,
+        clientEmail: updatedItem.client_email || null,
         preferred_date: updatedItem.appointment_date,
         appointment: updatedItem,
       });

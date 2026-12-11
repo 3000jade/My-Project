@@ -23,24 +23,9 @@ import {
   HOMEPAGE_CMS_SLUGS,
   DEFAULT_GALLERY_SECTION,
   mergeSectionPayload,
-  mapPropertyToGalleryCard,
   resolveFeaturedProperties,
   extractPropertiesList,
 } from '@/components/cms/homepageCmsDefaults';
-
-function toPropertyCardProps(item) {
-  return {
-    ...item,
-    ref_code: item.refCode,
-    transactionType: item.status,
-    propertyType: item.propertySubType,
-    beds: item.specs?.match(/(\d+(?:\.\d+)?)\s*Bed/i)?.[1] ?? null,
-    baths: item.specs?.match(/(\d+(?:\.\d+)?)\s*Bath/i)?.[1] ?? null,
-    parking: item.parking?.replace(/\s*Cars?/i, '') ?? null,
-    agentName: item.agentName || 'Human Shelter Realty',
-    isFeatured: true,
-  };
-}
 
 export default function ArchitecturalGallerySection() {
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -56,7 +41,7 @@ export default function ArchitecturalGallerySection() {
     let mounted = true;
     Promise.all([
       cmsService.getPublicContentBySlug('page', HOMEPAGE_CMS_SLUGS.gallery).catch(() => null),
-      propertyService.getProperties({ limit: 50 }).catch(() => []),
+      propertyService.getProperties({ limit: 100 }).catch(() => []),
     ])
       .then(([cmsItem, propertiesList]) => {
         if (!mounted) return;
@@ -65,7 +50,7 @@ export default function ArchitecturalGallerySection() {
 
         const rawProperties = extractPropertiesList(propertiesList);
         const featured = resolveFeaturedProperties(rawProperties, merged.featured_property_ids);
-        setDisplayItems(featured.map(mapPropertyToGalleryCard));
+        setDisplayItems(featured);
       })
       .finally(() => {
         if (mounted) setIsLoading(false);
@@ -287,7 +272,7 @@ export default function ArchitecturalGallerySection() {
                       key={item.id}
                       className="pl-4 md:pl-6 min-w-0 basis-11/12 sm:basis-1/2 lg:basis-1/3 shrink-0"
                     >
-                      <PropertyCard property={toPropertyCardProps(item)} />
+                      <PropertyCard property={{ ...item, isFeatured: true }} />
                     </div>
                   ))}
                 </div>

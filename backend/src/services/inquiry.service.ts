@@ -7,6 +7,7 @@ import { AuditService } from './audit.service';
 import { NotificationService } from './notification.service';
 import { InquirySummaryService } from './inquirySummary.service';
 import { AppointmentService } from './appointment.service';
+import { ClientService } from './client.service';
 import type {
   InquiryBusinessStatus,
   InquiryOperationalStatus,
@@ -589,6 +590,18 @@ export class InquiryService {
         logger.warn('[InquiryService] Auto-sync tour inquiry to appointment warning:', err?.message);
       }
     }
+
+    await ClientService.upsertFromLead({
+      broker_id: newInquiry.brokerId || null,
+      assigned_agent_id: newInquiry.agentId || null,
+      user_id: newInquiry.clientId || null,
+      full_name: newInquiry.name,
+      email: newInquiry.email,
+      phone: newInquiry.phone,
+      lead_status: 'ACTIVE',
+    }).catch((err: any) => {
+      logger.warn('[InquiryService] Auto-sync client CRM warning:', err?.message);
+    });
 
     return newInquiry;
   }
@@ -1689,45 +1702,6 @@ export class InquiryService {
         }
         if (att.formType === 'reservation') {
           item.status = 'reserved';
-        }
-        if (att.formType === 'schedule' && typeof fd.scheduleDate === 'string' && fd.scheduleDate.trim()) {
-          const scheduleDate = fd.scheduleDate.trim().slice(0, 10);
-          try {
-            const existing = await AppointmentService.listAppointments({});
-            const alreadySynced = existing.some(
-              (a) =>
-                String(a.inquiry_id || '') === String(inquiryId) &&
-                String(a.appointment_date || '').slice(0, 10) === scheduleDate &&
-                a.status !== 'CANCELLED' &&
-                a.status !== 'REJECTED'
-            );
-            if (!alreadySynced) {
-              const normalizedMode = String(fd.viewingMode || '').toUpperCase();
-              const appointmentType =
-                normalizedMode === 'ONLINE' ? 'Online Consultation' : 'Site Visit';
-              await AppointmentService.createAppointment({
-                inquiry_id: inquiryId,
-                brokerage_id: item.brokerId || undefined,
-                client_id: item.clientId || item.client_id || null,
-                client_name: fd.fullName || item.name || 'Client',
-                client_email: fd.email || item.email || 'client@estate.ph',
-                client_phone: fd.mobile || item.phone || '+63 900 000 0000',
-                property_id: fd.propertyId || item.propertyId || item.property_id || undefined,
-                property_title: fd.propertyTitle || item.propertyTitle || 'General Appointment',
-                property_address: fd.propertyLocation || '',
-                location: fd.propertyLocation || fd.propertyTitle || item.propertyTitle || 'To be confirmed',
-                agent_id: fd.agentId || item.agentId || item.agent_id || null,
-                agent_name: fd.agentName || item.agentName || 'Unassigned Queue',
-                appointment_date: scheduleDate,
-                appointment_time: fd.scheduleTime || '10:00',
-                appointment_type: appointmentType,
-                notes: fd.scheduleNotes || fd.notes || '',
-                status: 'REQUESTED',
-              });
-            }
-          } catch (err: any) {
-            logger.warn('[InquiryService] Auto-sync schedule form to appointment warning:', err?.message);
-          }
         }
         await AuditService.recordEvent({
           inquiryId,

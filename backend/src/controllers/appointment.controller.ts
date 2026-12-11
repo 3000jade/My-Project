@@ -272,12 +272,35 @@ export class AppointmentController {
 
       const updated = await AppointmentService.updateAppointment(id, req.body, user);
 
-      // Fire non-blocking in-app notifications when an appointment is rescheduled or cancelled
+      // Fire non-blocking in-app notifications for cancellations, reschedule requests, and approvals
       if (updated) {
+        const hadPendingReschedule = Boolean(existing.pending_reschedule);
+        const hasPendingReschedule = Boolean(updated.pending_reschedule);
+        const wasRescheduleRequested =
+          !hadPendingReschedule && hasPendingReschedule;
+        const wasRescheduleUpdated =
+          hadPendingReschedule &&
+          hasPendingReschedule &&
+          (updated.pending_reschedule?.requested_date !== existing.pending_reschedule?.requested_date ||
+            updated.pending_reschedule?.requested_time !== existing.pending_reschedule?.requested_time);
+        const wasRescheduleApproved =
+          hadPendingReschedule &&
+          !hasPendingReschedule &&
+          updated.status === 'CONFIRMED' &&
+          (updated.appointment_date !== existing.appointment_date ||
+            updated.appointment_time !== existing.appointment_time ||
+            updated.duration_minutes !== existing.duration_minutes);
+        const wasRescheduleDeclined =
+          hadPendingReschedule &&
+          !hasPendingReschedule &&
+          !wasRescheduleApproved &&
+          updated.status !== 'CANCELLED';
         const wasRescheduled =
-          updated.appointment_date !== existing.appointment_date ||
-          updated.appointment_time !== existing.appointment_time ||
-          updated.duration_minutes !== existing.duration_minutes;
+          !hasPendingReschedule &&
+          !wasRescheduleApproved &&
+          (updated.appointment_date !== existing.appointment_date ||
+            updated.appointment_time !== existing.appointment_time ||
+            updated.duration_minutes !== existing.duration_minutes);
         const wasCancelled =
           existing.status !== 'CANCELLED' && updated.status === 'CANCELLED';
         const actorRole = user?.role || 'agent';
@@ -316,6 +339,55 @@ export class AppointmentController {
               related_record: updated.id,
               user_id: brokerId,
               role: 'broker',
+            }).catch(() => {});
+          }
+        } else if ((wasRescheduleRequested || wasRescheduleUpdated) && updated.pending_reschedule) {
+          const reqSlot = updated.pending_reschedule;
+          const reasonSuffix = reqSlot.reason ? ` Note: ${reqSlot.reason}` : '';
+          const reqMsg = `${updated.client_name} requested to reschedule ${updated.property_title} to ${reqSlot.requested_date} at ${reqSlot.requested_time}. Approval required.${reasonSuffix}`;
+          if (updated.agent_id) {
+            void NotificationService.createNotification({
+              title: 'Reschedule Request Pending Approval',
+              message: reqMsg,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.agent_id,
+              role: 'agent',
+            }).catch(() => {});
+          }
+          if (brokerId) {
+            void NotificationService.createNotification({
+              title: 'Reschedule Request Pending Approval',
+              message: reqMsg,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: brokerId,
+              role: 'broker',
+            }).catch(() => {});
+          }
+        } else if (wasRescheduleApproved) {
+          if (updated.client_id) {
+            void NotificationService.createNotification({
+              title: 'Reschedule Approved',
+              message: `Your viewing for ${updated.property_title} is confirmed for ${updated.appointment_date} at ${updated.appointment_time}.`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.client_id,
+              role: 'client',
+            }).catch(() => {});
+          }
+        } else if (wasRescheduleDeclined) {
+          const reasonSuffix = updated.rejection_reason
+            ? ` Reason: ${updated.rejection_reason}`
+            : '';
+          if (updated.client_id) {
+            void NotificationService.createNotification({
+              title: 'Reschedule Request Declined',
+              message: `Your reschedule request for ${updated.property_title} was declined. Your original slot (${updated.appointment_date} at ${updated.appointment_time}) remains active.${reasonSuffix}`,
+              type: 'appointment',
+              related_record: updated.id,
+              user_id: updated.client_id,
+              role: 'client',
             }).catch(() => {});
           }
         } else if (wasRescheduled) {

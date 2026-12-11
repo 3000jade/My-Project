@@ -13,6 +13,7 @@ import {
 import AppointmentsPanel from '@/components/appointments/AppointmentsPanel';
 import AvailabilitySchedulePanel from '@/components/appointments/AvailabilitySchedulePanel';
 import { appointmentService } from '@/services/appointmentService';
+import { useStaffInquiryTyping } from '@/hooks/useStaffInquiryTyping';
 
 export default function AgentAppointments() {
   useDashboardHeaderTitle('Appointments');
@@ -39,6 +40,14 @@ export default function AgentAppointments() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useStaffInquiryTyping({
+    onStatusChange: (payload) => {
+      if (payload?.appointment || payload?.status === 'scheduled') {
+        loadData();
+      }
+    },
+  });
 
   return (
     <PageContainer variant="portal">

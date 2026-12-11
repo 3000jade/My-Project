@@ -154,11 +154,14 @@ export default function AppointmentsPanel({
   const [createInitialDate, setCreateInitialDate] = useState('');
 
   const pendingApprovals = useMemo(() => {
-    if (!isBroker) return [];
+    if (!isStaff) return [];
     return appointments.filter(
-      (item) => item.status === 'PENDING_APPROVAL' || item.status === 'REQUESTED'
+      (item) =>
+        Boolean(item.pending_reschedule) ||
+        item.status === 'PENDING_APPROVAL' ||
+        item.status === 'REQUESTED'
     );
-  }, [appointments, isBroker]);
+  }, [appointments, isStaff]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -199,20 +202,34 @@ export default function AppointmentsPanel({
     setBusyId(rejectTarget.id);
     setActionError('');
     try {
-      await appointmentService.updateAppointment(rejectTarget.id, {
-        status: 'REJECTED',
-        rejection_reason: rejectReason.trim() || 'Declined by Managing Broker.',
-      });
-      toast({
-        title: 'Appointment Rejected',
-        description: 'The agent and client have been notified.',
-      });
+      const isPendingReschedule = Boolean(rejectTarget.pending_reschedule);
+      if (isPendingReschedule) {
+        await appointmentService.updateAppointment(rejectTarget.id, {
+          reschedule_decision: 'decline',
+          rejection_reason:
+            rejectReason.trim() ||
+            `Reschedule request declined by ${isBroker ? 'Managing Broker' : 'Assigned Agent'}.`,
+        });
+        toast({
+          title: 'Reschedule Request Declined',
+          description: 'The client has been notified and the original slot remains active.',
+        });
+      } else {
+        await appointmentService.updateAppointment(rejectTarget.id, {
+          status: 'REJECTED',
+          rejection_reason: rejectReason.trim() || 'Declined by Managing Broker.',
+        });
+        toast({
+          title: 'Appointment Rejected',
+          description: 'The agent and client have been notified.',
+        });
+      }
       setRejectTarget(null);
       setRejectReason('');
       setDetailTarget(null);
       if (onRefresh) await onRefresh();
     } catch (err) {
-      setActionError(err?.response?.data?.error || err?.message || 'Could not reject appointment.');
+      setActionError(err?.response?.data?.error || err?.message || 'Could not update appointment.');
     } finally {
       setBusyId(null);
     }
@@ -262,10 +279,17 @@ export default function AppointmentsPanel({
         duration_minutes,
         reschedule_reason,
       });
-      toast({
-        title: 'Appointment Rescheduled',
-        description: `Moved to ${appointment_date} at ${appointment_time}.`,
-      });
+      toast(
+        role === 'client'
+          ? {
+              title: 'Reschedule Request Sent',
+              description: `Waiting for your agent or broker to approve ${appointment_date} at ${appointment_time}.`,
+            }
+          : {
+              title: 'Appointment Rescheduled',
+              description: `Moved to ${appointment_date} at ${appointment_time}.`,
+            }
+      );
       setRescheduleTarget(null);
       if (onRefresh) await onRefresh();
     } finally {
@@ -386,93 +410,120 @@ export default function AppointmentsPanel({
             </Alert>
           )}
 
-          {/* Pending Broker Approval Queue */}
-          {isBroker && pendingApprovals.length > 0 && (
+          {/* Pending Approval & Client Reschedule Requests Queue (Broker & Agent) */}
+          {isStaff && pendingApprovals.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <Clock className="size-4 text-amber-700 shrink-0" />
+                  <Clock className="size-4 text-amber-700 shrink-0" aria-hidden="true" />
                   <span className="text-sm font-semibold text-amber-950">
-                    Pending Broker Approval
+                    {isBroker ? 'Pending Approval & Reschedule Requests' : 'Pending Reschedule & Viewing Requests'}
                   </span>
                   <Badge variant="outline" className="bg-surface text-amber-800 border-amber-300 tabular-nums">
                     {pendingApprovals.length}
                   </Badge>
                 </div>
                 <span className="text-xs text-amber-800">
-                  Review agent-endorsed and requested viewing schedules
+                  Approve or decline before changes take effect on the calendar
                 </span>
               </div>
 
               <div className="flex flex-col gap-2">
-                {pendingApprovals.map((apt) => (
-                  <div
-                    key={apt.id}
-                    className="rounded-xl border border-outline bg-surface p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-semibold text-on-surface truncate">
-                          {apt.property_title || 'Property Viewing'}
-                        </span>
-                        <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200">
-                          {STATUS_BADGE[apt.status]?.label || 'Pending Approval'}
-                        </Badge>
+                {pendingApprovals.map((apt) => {
+                  const pendingResched = apt.pending_reschedule || null;
+                  return (
+                    <div
+                      key={apt.id}
+                      className="rounded-xl border border-outline bg-surface p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-semibold text-on-surface truncate">
+                            {apt.property_title || 'Property Viewing'}
+                          </span>
+                          <Badge variant="outline" className="text-xs bg-amber-50 text-amber-800 border-amber-200">
+                            {pendingResched
+                              ? 'Reschedule Request'
+                              : STATUS_BADGE[apt.status]?.label || 'Pending Approval'}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-on-surface-variant mt-1">
+                          Client: <span className="font-medium text-on-surface">{apt.client_name}</span>
+                          {isBroker && apt.agent_name ? ` · Agent: ${apt.agent_name}` : ''}
+                          {!pendingResched && (
+                            <>
+                              {' · '}
+                              <span className="tabular-nums font-medium text-on-surface">
+                                {apt.appointment_date} at {apt.appointment_time}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                        {pendingResched && (
+                          <div className="mt-2 rounded-lg border border-amber-200/80 bg-amber-50/50 px-3 py-2 text-xs flex flex-col gap-1">
+                            <div className="flex items-center gap-2 flex-wrap tabular-nums">
+                              <span className="text-on-surface-variant line-through">
+                                {pendingResched.previous_date || apt.appointment_date} · {pendingResched.previous_time || apt.appointment_time}
+                              </span>
+                              <span className="text-amber-700 font-semibold" aria-hidden="true">→</span>
+                              <span className="font-semibold text-on-surface">
+                                {pendingResched.requested_date} · {pendingResched.requested_time}
+                              </span>
+                            </div>
+                            {pendingResched.reason && (
+                              <p className="text-on-surface-variant leading-relaxed">
+                                Note: {pendingResched.reason}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      <p className="text-xs text-on-surface-variant mt-1">
-                        Client: <span className="font-medium text-on-surface">{apt.client_name}</span>
-                        {apt.agent_name ? ` · Endorsed by ${apt.agent_name}` : ''}
-                        {' · '}
-                        <span className="tabular-nums font-medium text-on-surface">
-                          {apt.appointment_date} at {apt.appointment_time}
-                        </span>
-                      </p>
-                    </div>
 
-                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                      {apt.inquiry_id && (
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        {apt.inquiry_id && isBroker && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            asChild
+                            className="min-h-11 px-3"
+                          >
+                            <Link to={`/broker/inquiries/${apt.inquiry_id}`}>
+                              Open Inquiry
+                            </Link>
+                          </Button>
+                        )}
                         <Button
+                          type="button"
                           variant="outline"
                           size="sm"
-                          asChild
-                          className="min-h-11 px-3"
+                          disabled={busyId === apt.id}
+                          onClick={() => {
+                            setRejectTarget(apt);
+                            setRejectReason('');
+                          }}
+                          className="min-h-11 px-3 border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
                         >
-                          <Link to={`/broker/inquiries/${apt.inquiry_id}`}>
-                            Open Inquiry
-                          </Link>
+                          <X className="size-4" aria-hidden="true" />
+                          <span>{pendingResched ? 'Decline' : 'Reject'}</span>
                         </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busyId === apt.id}
-                        onClick={() => {
-                          setRejectTarget(apt);
-                          setRejectReason('');
-                        }}
-                        className="min-h-11 px-3 border-red-200 text-red-700 hover:bg-red-50 gap-1.5"
-                      >
-                        <X className="size-4" aria-hidden="true" />
-                        <span>Reject</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={busyId === apt.id}
-                        onClick={() => handleStatusChange(apt, 'CONFIRMED')}
-                        className="min-h-11 px-3.5 gap-1.5"
-                      >
-                        {busyId === apt.id ? (
-                          <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-                        ) : (
-                          <Check className="size-4" aria-hidden="true" />
-                        )}
-                        <span>Approve</span>
-                      </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busyId === apt.id}
+                          onClick={() => handleStatusChange(apt, 'CONFIRMED')}
+                          className="min-h-11 px-3.5 gap-1.5"
+                        >
+                          {busyId === apt.id ? (
+                            <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Check className="size-4" aria-hidden="true" />
+                          )}
+                          <span>{pendingResched ? 'Approve New Slot' : 'Approve'}</span>
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -555,7 +606,9 @@ export default function AppointmentsPanel({
                 </TableHeader>
                 <TableBody>
                   {filtered.map((apt) => {
-                    const statusMeta = STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
+                    const statusMeta = apt.pending_reschedule
+                      ? { label: 'Reschedule Pending', className: 'bg-amber-50 text-amber-800 border-amber-200' }
+                      : STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
                     return (
                       <TableRow key={apt.id}>
                         <TableCell className="tabular-nums whitespace-nowrap">
@@ -623,6 +676,11 @@ export default function AppointmentsPanel({
         open={Boolean(detailTarget)}
         onOpenChange={(open) => !open && setDetailTarget(null)}
         onConfirm={(a) => handleStatusChange(a, 'CONFIRMED')}
+        onDecline={(a) => {
+          setDetailTarget(null);
+          setRejectTarget(a);
+          setRejectReason('');
+        }}
         onComplete={(a) => handleStatusChange(a, 'COMPLETED')}
         onNoShow={(a) => handleStatusChange(a, 'NO_SHOW')}
         onReschedule={openReschedule}
@@ -699,15 +757,29 @@ export default function AppointmentsPanel({
           className="w-11/12 max-w-md max-h-[90svh] overflow-y-auto overscroll-contain custom-scrollbar p-6 gap-4"
         >
           <DialogHeader>
-            <DialogTitle className="text-lg">Reject Endorsed Appointment</DialogTitle>
+            <DialogTitle className="text-lg">
+              {rejectTarget?.pending_reschedule ? 'Decline Reschedule Request' : 'Reject Endorsed Appointment'}
+            </DialogTitle>
           </DialogHeader>
           <form onSubmit={handleConfirmReject} className="flex flex-col gap-4">
             <p className="text-sm text-on-surface-variant">
-              Provide a short reason for rejecting{' '}
-              <span className="font-semibold text-on-surface">
-                {rejectTarget?.property_title || 'this viewing'}
-              </span>{' '}
-              so the agent can propose another slot.
+              {rejectTarget?.pending_reschedule ? (
+                <>
+                  Declining keeps the original schedule (
+                  <span className="font-semibold text-on-surface tabular-nums">
+                    {rejectTarget.appointment_date} at {rejectTarget.appointment_time}
+                  </span>
+                  ) active and notifies the client.
+                </>
+              ) : (
+                <>
+                  Provide a short reason for rejecting{' '}
+                  <span className="font-semibold text-on-surface">
+                    {rejectTarget?.property_title || 'this viewing'}
+                  </span>{' '}
+                  so the agent can propose another slot.
+                </>
+              )}
             </p>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="reject-apt-reason">Reason</Label>
@@ -715,7 +787,11 @@ export default function AppointmentsPanel({
                 id="reject-apt-reason"
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="e.g. Property unavailable on requested date, please reschedule..."
+                placeholder={
+                  rejectTarget?.pending_reschedule
+                    ? 'e.g. Agent is unavailable on the requested date; please pick another slot...'
+                    : 'e.g. Property unavailable on requested date, please reschedule...'
+                }
                 rows={3}
                 className="text-sm resize-none"
               />
@@ -740,7 +816,7 @@ export default function AppointmentsPanel({
                 {busyId === rejectTarget?.id && (
                   <Loader2 className="size-4 mr-1.5 motion-safe:animate-spin" />
                 )}
-                Confirm Rejection
+                {rejectTarget?.pending_reschedule ? 'Decline Request' : 'Confirm Rejection'}
               </Button>
             </DialogFooter>
           </form>

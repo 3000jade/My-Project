@@ -268,7 +268,32 @@ export class SaleService {
           builder = builder.limit(query.limit);
         }
 
-        const { data, error } = await builder;
+        let { data, error } = await builder;
+
+        if (error && effectiveBrokerId && (error.code === '42703' || /broker_id/i.test(error.message || ''))) {
+          let fallbackBuilder = supabaseAdmin
+            .from('sales')
+            .select('*')
+            .order('sale_date', { ascending: false });
+          if (query?.status && query.status !== 'ALL') {
+            fallbackBuilder = fallbackBuilder.eq('status', query.status);
+          }
+          if (query?.dealStage && query.dealStage !== 'ALL') {
+            fallbackBuilder = fallbackBuilder.eq('deal_stage', query.dealStage);
+          }
+          if (effectiveAgentId && effectiveAgentId !== 'ALL') {
+            fallbackBuilder = fallbackBuilder.eq('agent_id', effectiveAgentId);
+          }
+          if (query?.propertyId) {
+            fallbackBuilder = fallbackBuilder.eq('property_id', query.propertyId);
+          }
+          if (query?.limit) {
+            fallbackBuilder = fallbackBuilder.limit(query.limit);
+          }
+          const retryRes = await fallbackBuilder;
+          data = retryRes.data;
+          error = retryRes.error;
+        }
 
         if (!error && Array.isArray(data)) {
           let results = data.map(item => normalizeSaleRecord(item));

@@ -14,7 +14,9 @@ import {
   Mail,
   MapPin,
   MessageSquare,
+  Pencil,
   Phone,
+  Plus,
   RotateCcw,
   Search,
   Table2,
@@ -58,8 +60,11 @@ import {
   reviewSubmittedClientRecord,
 } from '@/components/inquiries/inquiryAutoFillHelper';
 import { useAuth } from '@/context/AuthContext';
+import { agentService } from '@/services/agentService';
 import { appointmentService } from '@/services/appointmentService';
+import { clientService } from '@/services/clientService';
 import { inquiryService } from '@/services/inquiryService';
+import ClientFormModal from '@/components/clients/ClientFormModal';
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -119,6 +124,8 @@ export default function PortalClientsPage({ role = 'agent' }) {
   }
   const effectiveAgentId = user?.id || 'agent-1';
 
+  const [savedClients, setSavedClients] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [inquiries, setInquiries] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [submittedRecords, setSubmittedRecords] = useState(() => listSubmittedClientRecords());
@@ -134,30 +141,49 @@ export default function PortalClientsPage({ role = 'agent' }) {
   const [brokerNote, setBrokerNote] = useState('');
   const [reviewing, setReviewing] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [inqResult, aptResult] = await Promise.allSettled([
+      const [clientsResult, inqResult, aptResult, agentsResult] = await Promise.allSettled([
+        clientService.getClients(),
         inquiryService.getInquiries(isBroker ? {} : { agentId: effectiveAgentId }),
         typeof appointmentService?.getAppointments === 'function'
           ? appointmentService.getAppointments(isBroker ? {} : { agent_id: effectiveAgentId })
           : Promise.resolve([]),
+        isBroker ? agentService.getAgents().catch(() => []) : Promise.resolve([]),
       ]);
 
+      const nextClients =
+        clientsResult.status === 'fulfilled' && Array.isArray(clientsResult.value)
+          ? clientsResult.value
+          : [];
       const nextInquiries =
         inqResult.status === 'fulfilled' && Array.isArray(inqResult.value) ? inqResult.value : [];
       const nextAppointments =
         aptResult.status === 'fulfilled' && Array.isArray(aptResult.value) ? aptResult.value : [];
+      const nextAgents =
+        agentsResult.status === 'fulfilled' && Array.isArray(agentsResult.value)
+          ? agentsResult.value
+          : [];
 
+      setSavedClients(nextClients);
       setInquiries(nextInquiries);
       setAppointments(nextAppointments);
+      setAgents(nextAgents);
 
-      if (inqResult.status === 'rejected' && aptResult.status === 'rejected') {
+      if (
+        clientsResult.status === 'rejected' &&
+        inqResult.status === 'rejected' &&
+        aptResult.status === 'rejected'
+      ) {
         setError('Unable to load client records right now. Please try again.');
       }
     } catch {
+      setSavedClients([]);
       setInquiries([]);
       setAppointments([]);
       setError('Unable to load client records right now. Please try again.');
@@ -244,6 +270,43 @@ export default function PortalClientsPage({ role = 'agent' }) {
         client.submittedAt = submittedAt;
       }
     };
+
+    const agentNameById = new Map();
+    agents.forEach((a) => {
+      agentNameById.set(String(a.id), a.full_name || a.name || a.email || 'Assigned Consultant');
+    });
+
+    // 0. Persisted CRM Clients (Supabase public.clients)
+    savedClients.forEach((rec) => {
+      const key = normalizeClientKey({
+        email: rec.email,
+        clientId: rec.user_id,
+        fallbackKey: `crm:${rec.id}`,
+      });
+      const resolvedAgentName =
+        rec.assigned_agent_name ||
+        (rec.assigned_agent_id ? agentNameById.get(String(rec.assigned_agent_id)) : '') ||
+        'Unassigned';
+      const entry = ensureClient(key, {
+        fullName: rec.full_name || 'Client',
+        email: rec.email || '',
+        mobile: rec.phone || '',
+        propertyId: rec.property_id || '',
+        propertyTitle: rec.property_title || '',
+        propertyLocation: rec.preferred_location || 'Metro Manila',
+        budgetRange: rec.budget || '',
+        clientMessage: rec.notes || '',
+        agentId: rec.assigned_agent_id || '',
+        agentName: resolvedAgentName,
+      });
+      entry.crmId = rec.id;
+      entry.leadStatus = rec.lead_status || 'NEW';
+      entry.crmNotes = rec.notes || '';
+      entry.preferredLocation = rec.preferred_location || '';
+      entry.assignedAgentId = rec.assigned_agent_id || '';
+      const ts = toTimestamp(rec.updated_at || rec.created_at);
+      if (ts > entry.latestActivityAt) entry.latestActivityAt = ts;
+    });
 
     // 1. Inquiries
     inquiries.forEach((inq) => {
@@ -389,7 +452,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
         if (a.isSubmitted !== b.isSubmitted) return a.isSubmitted ? -1 : 1;
         return b.latestActivityAt - a.latestActivityAt;
       });
-  }, [inquiries, appointments, submittedRecords, isBroker, effectiveAgentId]);
+  }, [savedClients, agents, inquiries, appointments, submittedRecords, isBroker, effectiveAgentId]);
 
   const filteredClients = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -415,6 +478,31 @@ export default function PortalClientsPage({ role = 'agent' }) {
   useEffect(() => {
     setBrokerNote(selectedClient?.brokerNote || '');
   }, [selectedClient?.id, selectedClient?.brokerNote]);
+
+  const handleOpenAddClient = useCallback(() => {
+    setEditingClient(null);
+    setClientModalOpen(true);
+  }, []);
+
+  const handleOpenEditClient = useCallback((client) => {
+    setEditingClient({
+      id: client.crmId || null,
+      full_name: client.fullName || '',
+      email: client.email || '',
+      phone: client.mobile || '',
+      property_id: client.propertyId || '',
+      property_title:
+        client.propertyTitle && client.propertyTitle !== 'Property Inquiry'
+          ? client.propertyTitle
+          : '',
+      preferred_location: client.preferredLocation || (client.propertyLocation !== 'Metro Manila' ? client.propertyLocation : ''),
+      budget: client.budgetRange || '',
+      lead_status: client.leadStatus || 'NEW',
+      assigned_agent_id: client.assignedAgentId || '',
+      notes: client.crmNotes || client.brokerNote || client.clientMessage || '',
+    });
+    setClientModalOpen(true);
+  }, []);
 
   const handleOpenClient = useCallback((client) => {
     setSelectedId(client.id);
@@ -599,9 +687,19 @@ export default function PortalClientsPage({ role = 'agent' }) {
         className: 'text-right',
         render: (row) => (
           <div
-            className="inline-flex justify-end"
+            className="inline-flex items-center justify-end gap-2"
             onClick={(e) => e.stopPropagation()}
           >
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={`Edit ${row.fullName}`}
+              onClick={() => handleOpenEditClient(row)}
+              className="min-h-11 min-w-11"
+            >
+              <Pencil className="size-4" />
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -616,7 +714,7 @@ export default function PortalClientsPage({ role = 'agent' }) {
         ),
       },
     ],
-    [isBroker, handleOpenClient]
+    [isBroker, handleOpenClient, handleOpenEditClient]
   );
 
   return (
@@ -693,6 +791,15 @@ export default function PortalClientsPage({ role = 'agent' }) {
                 <span>Table</span>
               </Button>
             </div>
+
+            <Button
+              type="button"
+              onClick={handleOpenAddClient}
+              className="min-h-11 px-4 gap-2 font-semibold"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>Add Client</span>
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -814,11 +921,22 @@ export default function PortalClientsPage({ role = 'agent' }) {
                   <div className="flex items-center gap-2 pt-1 mt-auto">
                     <Button
                       type="button"
+                      variant="outline"
                       onClick={() => handleOpenClient(client)}
                       className="flex-1 min-h-11 text-sm"
                     >
                       <Eye data-icon="inline-start" />
                       <span>{isBroker ? 'Review Client' : 'View Details'}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label={`Edit ${client.fullName}`}
+                      onClick={() => handleOpenEditClient(client)}
+                      className="min-h-11 min-w-11 shrink-0"
+                    >
+                      <Pencil className="size-4" />
                     </Button>
                     {client.inquiryId ? (
                       <Button asChild variant="outline" className="min-h-11 px-3.5 text-sm">
@@ -1071,6 +1189,18 @@ export default function PortalClientsPage({ role = 'agent' }) {
         appointment={summaryAppointment}
         role={role}
         formOverrides={summaryOverrides}
+      />
+
+      <ClientFormModal
+        open={clientModalOpen}
+        onOpenChange={setClientModalOpen}
+        client={editingClient}
+        isBroker={isBroker}
+        agents={agents}
+        onSaved={(_, wasEditing) => {
+          toast.success(wasEditing ? 'Client details updated.' : 'Client saved to CRM.');
+          loadData();
+        }}
       />
     </div>
   );

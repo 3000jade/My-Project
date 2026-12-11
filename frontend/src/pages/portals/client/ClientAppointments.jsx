@@ -5,6 +5,7 @@ import { PageContainer, SectionStack } from '@/components/ui/layout/LayoutPrimit
 import AppointmentsPanel from '@/components/appointments/AppointmentsPanel';
 import { useAuth } from '@/context/AuthContext';
 import { appointmentService } from '@/services/appointmentService';
+import { connectInquiriesSocket } from '@/services/inquiriesSocket';
 
 export default function ClientAppointments() {
   useDashboardHeaderTitle('Appointments');
@@ -32,6 +33,20 @@ export default function ClientAppointments() {
 
   useEffect(() => {
     loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    const disconnect = connectInquiriesSocket({
+      onEvent: (eventType, payload) => {
+        if (
+          eventType === 'inquiry:status' &&
+          (payload?.appointment || payload?.status === 'scheduled')
+        ) {
+          loadData();
+        }
+      },
+    });
+    return () => disconnect?.();
   }, [loadData]);
 
   return (

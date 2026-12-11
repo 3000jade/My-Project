@@ -330,11 +330,53 @@ export default function InquiryConversationPanel({
 
   const handleBrokerApproveForm = async ({ formId, formType, formData }) => {
     if (!onSendReply || !canRoleApproveForm(viewerRole, formType || 'general')) return;
-    if (formType === 'schedule' && formData?.scheduleDate) {
-      const normalizedMode = String(formData.viewingMode || '').toUpperCase();
+    const scheduleDate =
+      formData?.scheduleDate ||
+      formData?.preferredDate ||
+      formData?.appointmentDate ||
+      inquiry.preferred_date ||
+      '';
+    if (formType === 'schedule' && scheduleDate) {
+      const normalizedMode = String(formData?.viewingMode || '').toUpperCase();
       const appointmentType =
-        normalizedMode === 'ONLINE' ? 'Online Consultation' : 'Site Visit';
+        normalizedMode.includes('ONLINE') || normalizedMode.includes('VIRTUAL')
+          ? 'Online Consultation'
+          : 'Site Visit';
+      const scheduleTime = formData?.scheduleTime || '10:00';
+      let durationMinutes = 60;
+      if (formData?.scheduleTime && formData?.scheduleEndTime) {
+        const [sh, sm] = String(formData.scheduleTime).split(':').map(Number);
+        const [eh, em] = String(formData.scheduleEndTime).split(':').map(Number);
+        if (![sh, sm, eh, em].some(Number.isNaN)) {
+          const diff = eh * 60 + em - (sh * 60 + sm);
+          if (diff > 0) durationMinutes = diff;
+        }
+      }
+      const resolvedAgentId =
+        formData?.agentId ||
+        inquiry.agent_id ||
+        inquiry.assigned_agent_id ||
+        inquiry.agentId ||
+        (viewerRole === 'agent' ? currentUser?.id || null : null);
+      const resolvedAgentName =
+        formData?.agentName ||
+        inquiry.agent_name ||
+        inquiry.agentName ||
+        (viewerRole === 'agent'
+          ? currentUser?.full_name || currentUser?.name || 'Assigned Consultant'
+          : 'Unassigned Queue');
+      const resolvedClientName =
+        formData?.fullName || inquiry.client_name || inquiry.name || 'Client';
+      const resolvedClientEmail =
+        (formData?.email || inquiry.client_email || inquiry.email || '').trim() ||
+        'client@estate.ph';
+      const resolvedClientPhone =
+        formData?.mobile || inquiry.client_phone || inquiry.phone || '+63 900 000 0000';
+      const resolvedPropertyId =
+        formData?.propertyId || inquiry.property_id || inquiry.propertyId || null;
+
       try {
+        setSendError('');
         const existingList = await appointmentService.getAppointments().catch(() => []);
         const matchingPending = (Array.isArray(existingList) ? existingList : []).find(
           (a) =>
@@ -344,36 +386,49 @@ export default function InquiryConversationPanel({
         if (matchingPending) {
           await appointmentService.updateAppointment(matchingPending.id, {
             status: 'CONFIRMED',
-            appointment_date: formData.scheduleDate,
-            appointment_time: formData.scheduleTime || matchingPending.appointment_time || '10:00',
+            appointment_date: scheduleDate,
+            appointment_time: scheduleTime,
+            duration_minutes: durationMinutes,
             appointment_type: appointmentType,
-            notes: formData.notes || matchingPending.notes || '',
+            agent_id: resolvedAgentId || matchingPending.agent_id || undefined,
+            notes: formData?.scheduleNotes || formData?.notes || matchingPending.notes || '',
           });
         } else {
           await appointmentService.createAppointment({
             inquiry_id: inquiry.id,
-            client_id: inquiry.client_id || null,
-            client_name: formData.fullName || inquiry.name || 'Client',
-            client_email: formData.email || inquiry.email || '',
-            client_phone: formData.mobile || inquiry.phone || '+63 900 000 0000',
-            property_id:
-              formData.propertyId || inquiry.property_id
-                ? String(formData.propertyId || inquiry.property_id)
-                : null,
-            property_title: formData.propertyTitle || inquiry.property_title || 'General Appointment',
-            property_address: formData.propertyLocation || '',
-            location: formData.propertyLocation || formData.propertyTitle || inquiry.property_title || 'To be confirmed',
-            agent_id: formData.agentId || inquiry.agent_id || null,
-            agent_name: formData.agentName || inquiry.agent_name || 'Unassigned Queue',
-            appointment_date: formData.scheduleDate,
-            appointment_time: formData.scheduleTime || '10:00',
+            client_id: inquiry.client_id || inquiry.clientId || null,
+            client_name: resolvedClientName,
+            client_email: resolvedClientEmail,
+            client_phone: resolvedClientPhone,
+            property_id: resolvedPropertyId ? String(resolvedPropertyId) : null,
+            property_title:
+              formData?.propertyTitle ||
+              inquiry.property_title ||
+              inquiry.propertyTitle ||
+              'General Appointment',
+            property_address: formData?.propertyLocation || '',
+            location:
+              formData?.propertyLocation ||
+              formData?.propertyTitle ||
+              inquiry.property_title ||
+              'To be confirmed',
+            agent_id: resolvedAgentId,
+            agent_name: resolvedAgentName,
+            appointment_date: scheduleDate,
+            appointment_time: scheduleTime,
+            duration_minutes: durationMinutes,
             appointment_type: appointmentType,
-            notes: formData.notes || '',
+            notes: formData?.scheduleNotes || formData?.notes || '',
             status: 'CONFIRMED',
           });
         }
       } catch (err) {
-        console.error('[InquiryConversationPanel] Failed to sync approved schedule to appointments:', err);
+        const msg =
+          err?.response?.data?.error ||
+          err?.message ||
+          'Could not save the viewing schedule to the calendar.';
+        setSendError(msg);
+        return;
       }
     }
     const approvalAttachments = [
@@ -396,8 +451,8 @@ export default function InquiryConversationPanel({
       });
     }
     await onSendReply(
-      formType === 'reservation' && formData?.invoice
-        ? `Issued reservation invoice ${formData.invoice.invoiceNumber}.`
+      formType === 'schedule'
+        ? `Approved viewing schedule (${scheduleDate || 'confirmed'}) and saved to calendar.`
         : 'Approved client inquiry form and saved to Clients.',
       approvalAttachments
     );

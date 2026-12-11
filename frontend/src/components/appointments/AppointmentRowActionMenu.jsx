@@ -31,7 +31,11 @@ export default function AppointmentRowActionMenu({
 }) {
   const isStaff = role === 'broker' || role === 'agent';
   const isBroker = role === 'broker';
-  const isActive = appointment.status === 'REQUESTED' || appointment.status === 'CONFIRMED';
+  const isPending =
+    Boolean(appointment.pending_reschedule) ||
+    appointment.status === 'PENDING_APPROVAL' ||
+    appointment.status === 'REQUESTED';
+  const isActive = isPending || appointment.status === 'CONFIRMED';
 
   return (
     <DropdownMenu>
@@ -53,10 +57,10 @@ export default function AppointmentRowActionMenu({
           View Details
         </DropdownMenuItem>
 
-        {isStaff && appointment.status === 'REQUESTED' && (
+        {isStaff && isPending && (
           <DropdownMenuItem onSelect={() => onConfirm?.(appointment)}>
             <CheckCircle2 className="size-4 mr-2 text-emerald-700" />
-            Confirm
+            {appointment.pending_reschedule ? 'Approve Reschedule' : 'Confirm'}
           </DropdownMenuItem>
         )}
 

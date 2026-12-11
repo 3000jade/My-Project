@@ -303,61 +303,94 @@ export default function HomepageSectionEditors({
               </div>
 
               {/* Selected order preview */}
-              {(galleryForm.featured_property_ids || []).length > 0 && (
-                <div className="space-y-2">
-                  <Label>Selected Order ({galleryForm.featured_property_ids.length})</Label>
+              {(() => {
+                const selectedActiveEntries = (galleryForm.featured_property_ids || [])
+                  .map((propId, rawIndex) => ({
+                    propId,
+                    rawIndex,
+                    prop: activeProperties.find((p) => String(p.id) === String(propId)),
+                  }))
+                  .filter((entry) => Boolean(entry.prop));
+
+                if (selectedActiveEntries.length === 0) return null;
+
+                return (
                   <div className="space-y-2">
-                    {galleryForm.featured_property_ids.map((propId, index) => {
-                      const prop = activeProperties.find((p) => String(p.id) === String(propId));
-                      if (!prop) return null;
-                      return (
-                        <div
-                          key={propId}
-                          className="flex items-center justify-between gap-2 rounded-lg border border-outline bg-surface-variant p-2"
-                        >
-                          <span className="text-sm font-medium text-on-surface truncate">
-                            {index + 1}. {prop?.title || `Property #${propId}`}
-                          </span>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              aria-label="Move property up"
-                              disabled={index === 0}
-                              onClick={() => moveFeaturedProperty(index, -1)}
-                              className="h-11 w-11 border-outline"
-                            >
-                              <ArrowUp className="size-4" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              aria-label="Move property down"
-                              disabled={index === galleryForm.featured_property_ids.length - 1}
-                              onClick={() => moveFeaturedProperty(index, 1)}
-                              className="h-11 w-11 border-outline"
-                            >
-                              <ArrowDown className="size-4" aria-hidden="true" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              aria-label="Remove featured property"
-                              onClick={() => toggleFeaturedProperty(propId)}
-                              className="h-11 w-11 border-outline text-red-600"
-                            >
-                              <Trash2 className="size-4" aria-hidden="true" />
-                            </Button>
+                    <Label>Selected Order ({selectedActiveEntries.length})</Label>
+                    <div className="space-y-2">
+                      {selectedActiveEntries.map(({ propId, rawIndex, prop }, visibleIndex) => {
+                        const locStr =
+                          typeof prop.location === 'string'
+                            ? prop.location
+                            : [prop.location?.city, prop.location?.stateOrProvince]
+                                .filter(Boolean)
+                                .join(', ') ||
+                              [prop.city, prop.province].filter(Boolean).join(', ') ||
+                              '';
+                        const priceStr =
+                          prop.formattedPrice ||
+                          (Number(prop.price_raw) > 0
+                            ? `₱ ${Number(prop.price_raw).toLocaleString('en-PH')}`
+                            : typeof prop.price === 'string'
+                              ? prop.price
+                              : '');
+
+                        return (
+                          <div
+                            key={propId}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-outline bg-surface-variant p-2.5"
+                          >
+                            <div className="min-w-0 flex flex-col">
+                              <span className="text-sm font-semibold text-on-surface truncate">
+                                {visibleIndex + 1}. {prop.title || `Property #${propId}`}
+                              </span>
+                              {(priceStr || locStr) && (
+                                <span className="text-xs text-on-surface-variant truncate tabular-nums">
+                                  {[priceStr, locStr].filter(Boolean).join(' · ')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Move property up"
+                                disabled={visibleIndex === 0}
+                                onClick={() => moveFeaturedProperty(rawIndex, -1)}
+                                className="h-11 w-11 border-outline"
+                              >
+                                <ArrowUp className="size-4" aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Move property down"
+                                disabled={visibleIndex === selectedActiveEntries.length - 1}
+                                onClick={() => moveFeaturedProperty(rawIndex, 1)}
+                                className="h-11 w-11 border-outline"
+                              >
+                                <ArrowDown className="size-4" aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                aria-label="Remove featured property"
+                                onClick={() => toggleFeaturedProperty(propId)}
+                                className="h-11 w-11 border-outline text-red-600"
+                              >
+                                <Trash2 className="size-4" aria-hidden="true" />
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Property Picker */}
               <div className="space-y-4">

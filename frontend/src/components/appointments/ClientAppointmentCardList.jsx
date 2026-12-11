@@ -37,7 +37,10 @@ export default function ClientAppointmentCardList({
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {appointments.map((apt) => {
-        const statusMeta = STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
+        const pendingResched = apt.pending_reschedule || null;
+        const statusMeta = pendingResched
+          ? { label: 'Reschedule Pending', className: 'bg-amber-50 text-amber-800 border-amber-200' }
+          : STATUS_BADGE[apt.status] || STATUS_BADGE.REQUESTED;
         const isActive =
           apt.status === 'REQUESTED' ||
           apt.status === 'PENDING_APPROVAL' ||
@@ -92,6 +95,22 @@ export default function ClientAppointmentCardList({
                 )}
               </div>
 
+              {pendingResched && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 flex flex-col gap-1 text-xs">
+                  <span className="font-semibold text-amber-950 flex items-center gap-1.5">
+                    <Clock className="size-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                    Requested new time (awaiting agent or broker approval)
+                  </span>
+                  <span className="font-medium text-on-surface tabular-nums">
+                    {pendingResched.requested_date} · {pendingResched.requested_time} (
+                    {pendingResched.requested_duration_minutes || apt.duration_minutes}m)
+                  </span>
+                  {pendingResched.reason && (
+                    <span className="text-on-surface-variant">{pendingResched.reason}</span>
+                  )}
+                </div>
+              )}
+
               {isActive && (
                 <p className="text-xs text-on-surface-variant flex items-center gap-1">
                   <Clock className="size-3.5 shrink-0" />
@@ -108,7 +127,7 @@ export default function ClientAppointmentCardList({
                     disabled={isBusy}
                     onClick={() => onReschedule?.(apt)}
                   >
-                    Reschedule
+                    {pendingResched ? 'Update Request' : 'Reschedule'}
                   </Button>
                 )}
                 {isActive && (

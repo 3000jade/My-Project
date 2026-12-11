@@ -39,7 +39,6 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { PhoneNumberInput } from '@/components/ui/phone-input';
 import { Textarea } from '@/components/ui/textarea';
 import { PropertyPickerModal } from '@/components/appointments/VisualAssignmentPickers';
-import { appointmentService } from '@/services/appointmentService';
 import { inquiryService } from '@/services/inquiryService';
 import propertyService from '@/services/propertyService';
 import { saleService } from '@/services/saleService';
@@ -187,15 +186,6 @@ function parseIsoDateLocal(value = '') {
   const parts = String(value).split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined;
   return new Date(parts[0], parts[1] - 1, parts[2]);
-}
-
-function computeDurationMinutes(startTime = '', endTime = '') {
-  if (!startTime || !endTime) return 60;
-  const [sh, sm] = String(startTime).split(':').map(Number);
-  const [eh, em] = String(endTime).split(':').map(Number);
-  if ([sh, sm, eh, em].some(Number.isNaN)) return 60;
-  const diff = eh * 60 + em - (sh * 60 + sm);
-  return diff > 0 ? diff : 60;
 }
 
 const FORM_META = {
@@ -838,48 +828,11 @@ export default function UnifiedInquiryFormModal({
         ? 'SCHEDULED_PENDING_CLIENT'
         : 'AGENT_REVIEWING';
 
-      let createdAppt = null;
-      if (formState.scheduleDate) {
-        try {
-          createdAppt = await appointmentService.createAppointment({
-            inquiry_id: inquiry.id,
-            inquiry_type: formState.inquiryType,
-            client_id: inquiry.client_id || undefined,
-            client_name: formState.fullName.trim(),
-            client_email: formState.email.trim() || inquiry.client_email || 'client@example.com',
-            client_phone: formState.mobile.trim() || inquiry.client_phone || '+63 917 000 0000',
-            property_id: String(formState.targetPropertyId || property?.id || inquiry.property_id || '1'),
-            property_title:
-              formState.targetReference || property?.title || inquiry.property_title || 'Selected Property',
-            location:
-              formState.location || property?.location || inquiry.property_location || 'Metro Manila',
-            agent_id: effectiveHandlerId || undefined,
-            appointment_date: formState.scheduleDate,
-            appointment_time: formState.scheduleTime || '10:00 AM',
-            duration_minutes: computeDurationMinutes(
-              formState.scheduleTime,
-              formState.scheduleEndTime
-            ),
-            appointment_type: formState.viewingMode,
-            notes: formState.scheduleNotes.trim() || formState.clientMessage.trim() || '',
-          });
-        } catch (err) {
-          if (err?.response?.status === 409) {
-            showError(
-              err?.response?.data?.error ||
-                'This time slot is already booked. Please select another time.'
-            );
-            return false;
-          }
-          // Keep local pipeline & client record synced for non-conflict errors
-        }
-      }
-
       onPipelineChange?.({
         ...getInquiryPipelineState(inquiry),
         inquiry_type: formState.inquiryType,
         pipeline_stage: nextStage,
-        linked_appointment_id: createdAppt?.id || null,
+        linked_appointment_id: null,
         updated_at: new Date().toISOString(),
       });
 

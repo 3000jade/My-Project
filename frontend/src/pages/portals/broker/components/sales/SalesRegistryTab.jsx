@@ -36,6 +36,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { TableSkeleton } from '@/components/dashboard/skeletons';
+import { useAuth } from '@/context/AuthContext';
 import { saleService } from '@/services/saleService';
 import { agentService } from '@/services/agentService';
 import { exportRowsToCsv } from '@/services/salesAdminService';
@@ -47,6 +48,14 @@ function formatPhp(amount) {
 
 export default function SalesRegistryTab() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const printedByName =
+    user?.full_name ||
+    user?.fullName ||
+    user?.profile?.full_name ||
+    user?.name ||
+    user?.email ||
+    'Managing Broker';
   const [sales, setSales] = useState([]);
   const [agents, setAgents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -163,20 +172,36 @@ export default function SalesRegistryTab() {
   };
 
   const handlePrintA4 = () => {
+    const totalCommission = filtered.reduce((acc, r) => acc + (Number(r.gross_commission) || 0), 0);
+    const totalValuation = filtered.reduce((acc, r) => acc + (Number(r.property_value) || 0), 0);
+    const completedCount = filtered.filter((s) => String(s.status || '').toUpperCase() === 'COMPLETED').length;
+
     const ok = printStructuredReportA4({
       title: 'Property Sales Registry',
-      subtitle: `${filtered.length} ${filtered.length === 1 ? 'property' : 'properties'} · Closed volume ${formatPhp(totalClosedValuation)} · Generated ${new Date().toLocaleDateString('en-PH')}`,
+      subtitle: `${filtered.length} ${filtered.length === 1 ? 'property' : 'properties'} · Status: ${statusFilter === 'ALL' ? 'All Statuses' : statusFilter}`,
+      printedBy: printedByName,
+      summaryItems: [
+        { label: 'Total Deals', value: String(filtered.length) },
+        { label: 'Completed', value: String(completedCount) },
+        { label: 'Closed Volume', value: formatPhp(totalClosedValuation), highlight: true },
+        { label: 'Gross Commission', value: formatPhp(totalCommission) },
+      ],
       columns: [
-        { key: 'property_title', label: 'Property' },
-        { key: 'property_location', label: 'Location' },
-        { key: 'client_name', label: 'Buyer' },
-        { key: 'agent_name', label: 'Agent' },
-        { key: 'sale_date', label: 'Sale Date' },
-        { key: 'property_value', label: 'Valuation' },
-        { key: 'gross_commission', label: 'Commission' },
-        { key: 'status', label: 'Status' },
+        { key: 'property_title', label: 'Property', width: '20%' },
+        { key: 'property_location', label: 'Location', width: '15%' },
+        { key: 'client_name', label: 'Buyer', width: '13%' },
+        { key: 'agent_name', label: 'Agent', width: '12%' },
+        { key: 'sale_date', label: 'Sale Date', width: '9%' },
+        { key: 'property_value', label: 'Valuation', align: 'right', width: '12%' },
+        { key: 'gross_commission', label: 'Commission', align: 'right', width: '11%' },
+        { key: 'status', label: 'Status', width: '8%' },
       ],
       rows: filtered,
+      totalsRow: {
+        property_title: `Total (${filtered.length} records)`,
+        property_value: formatPhp(totalValuation),
+        gross_commission: formatPhp(totalCommission),
+      },
       formatCell: (key, val) => {
         if (key === 'property_value' || key === 'gross_commission') return formatPhp(val);
         return val || '—';
@@ -193,7 +218,7 @@ export default function SalesRegistryTab() {
 
   const agentOptions = [
     { label: 'All Consultants', value: 'ALL' },
-    ...agents.map((a) => ({ label: a.name, value: a.id })),
+    ...agents.map((a) => ({ label: a.full_name || a.name || a.email || 'Agent', value: a.id })),
   ];
 
   const columns = [

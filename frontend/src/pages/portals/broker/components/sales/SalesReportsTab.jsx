@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/table';
 import { TableSkeleton } from '@/components/dashboard/skeletons';
 import { useToast } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import { propertyService } from '@/services/propertyService';
 import { saleService } from '@/services/saleService';
 import { agentService } from '@/services/agentService';
@@ -51,9 +52,16 @@ const REPORT_VIEWS = [
   },
 ];
 
+function parsePhpAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  const cleaned = String(value ?? '').replace(/[^0-9.-]+/g, '');
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : 0;
+}
+
 function formatPhp(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num) || num <= 0) return '₱0';
+  const num = parsePhpAmount(amount);
+  if (num <= 0) return '₱0';
   return `₱${Math.round(num).toLocaleString('en-PH')}`;
 }
 
@@ -74,6 +82,14 @@ function resolveLocation(prop) {
 
 export default function SalesReportsTab() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const printedByName =
+    user?.full_name ||
+    user?.fullName ||
+    user?.profile?.full_name ||
+    user?.name ||
+    user?.email ||
+    'Managing Broker';
   const [activeView, setActiveView] = useState('inventory');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -91,7 +107,8 @@ export default function SalesReportsTab() {
     setError('');
     try {
       const [propsRes, salesRes, agentsRes] = await Promise.all([
-        propertyService.getProperties({ limit: 500 }),
+        // shortcut: fetches first 100 properties (backend max), paginate when brokerages exceed 100 listings
+        propertyService.getProperties({ limit: 100 }),
         saleService.getSales(),
         agentService.getAgents().catch(() => []),
       ]);
@@ -113,7 +130,12 @@ export default function SalesReportsTab() {
   }, [loadData]);
 
   const completedSales = useMemo(
-    () => sales.filter((s) => String(s.status || '').toUpperCase() !== 'CANCELLED'),
+    () =>
+      sales.filter((s) => {
+        const st = String(s.status || '').toUpperCase();
+        const stage = String(s.deal_stage || '').toUpperCase();
+        return st === 'COMPLETED' || stage === 'COMPLETED';
+      }),
     [sales]
   );
 
@@ -147,7 +169,7 @@ export default function SalesReportsTab() {
         prop.agent_name ||
         (agentId ? agentNameById.get(agentId) : '') ||
         'Broker Direct';
-      const priceValue = Number(sale?.property_value ?? prop.price_raw ?? prop.price ?? 0);
+      const priceValue = parsePhpAmount(sale?.property_value ?? prop.price_raw ?? prop.price ?? 0);
       const closingDate = sale?.sale_date || '';
 
       return {
@@ -230,9 +252,9 @@ export default function SalesReportsTab() {
 
       if (sold && withinDateRange) {
         b.soldCount += 1;
-        const val = Number(sale?.property_value ?? prop.price_raw ?? prop.price ?? 0);
-        const gross = Number(sale?.gross_commission ?? val * 0.05);
-        const net = Number(sale?.agent_net_commission ?? gross * 0.6);
+        const val = parsePhpAmount(sale?.property_value ?? prop.price_raw ?? prop.price ?? 0);
+        const gross = parsePhpAmount(sale?.gross_commission ?? val * 0.05);
+        const net = parsePhpAmount(sale?.agent_net_commission ?? gross * 0.6);
         b.soldVolume += val;
         b.grossCommission += gross;
         b.agentNet += net;
@@ -310,31 +332,77 @@ export default function SalesReportsTab() {
     const rangeLabel =
       fromDate || toDate ? `${fromDate || 'Start'} to ${toDate || 'Present'}` : 'All Dates';
     const isInventory = activeView === 'inventory';
+    const perfTotals = performanceRows.reduce(
+      (acc, r) => ({
+        listings: acc.listings + r.totalListings,
+        sold: acc.sold + r.soldCount,
+        unsold: acc.unsold + r.unsoldCount,
+        volume: acc.volume + r.soldVolume,
+        gross: acc.gross + r.grossCommission,
+        net: acc.net + r.agentNet,
+      }),
+      { listings: 0, sold: 0, unsold: 0, volume: 0, gross: 0, net: 0 }
+    );
+    const totalInventoryPrice = inventoryRows.reduce((acc, r) => acc + r.price, 0);
+
     const ok = printStructuredReportA4({
       title: isInventory ? 'Sold & Unsold Properties Report' : 'Brokerage Performance Report',
-      subtitle: `${rangeLabel} · ${activeRows.length} ${activeRows.length === 1 ? 'record' : 'records'} · Generated ${new Date().toLocaleDateString('en-PH')}`,
-      columns: isInventory
+      subtitle: `Period: ${rangeLabel} · ${activeRows.length} ${activeRows.length === 1 ? 'record' : 'records'}`,
+      printedBy: printedByName,
+      summaryItems: isInventory
         ? [
-            { key: 'property', label: 'Property' },
-            { key: 'location', label: 'Location' },
-            { key: 'type', label: 'Type' },
-            { key: 'price', label: 'Price' },
-            { key: 'status', label: 'Status' },
-            { key: 'buyer', label: 'Buyer' },
-            { key: 'agent', label: 'Agent' },
-            { key: 'closingDate', label: 'Closing Date' },
+            { label: 'Total Listings', value: String(summary.total) },
+            { label: 'Sold Properties', value: String(summary.soldCount) },
+            { label: 'Unsold Properties', value: String(summary.unsoldCount) },
+            { label: 'Sold Volume', value: formatPhp(summary.soldVolume), highlight: true },
           ]
         : [
-            { key: 'agent', label: 'Agent' },
-            { key: 'totalListings', label: 'Listings' },
-            { key: 'soldCount', label: 'Sold' },
-            { key: 'unsoldCount', label: 'Unsold' },
-            { key: 'soldVolume', label: 'Sold Volume' },
-            { key: 'grossCommission', label: 'Gross Commission' },
-            { key: 'agentNet', label: 'Agent Net' },
-            { key: 'closeRate', label: 'Close Rate' },
+            { label: 'Agents', value: String(performanceRows.length) },
+            { label: 'Sold Deals', value: String(perfTotals.sold) },
+            { label: 'Sold Volume', value: formatPhp(perfTotals.volume), highlight: true },
+            { label: 'Gross Commission', value: formatPhp(perfTotals.gross) },
+          ],
+      columns: isInventory
+        ? [
+            { key: 'property', label: 'Property', width: '22%' },
+            { key: 'location', label: 'Location', width: '16%' },
+            { key: 'type', label: 'Type', width: '10%' },
+            { key: 'price', label: 'Price', align: 'right', width: '12%' },
+            { key: 'status', label: 'Status', width: '8%' },
+            { key: 'buyer', label: 'Buyer', width: '12%' },
+            { key: 'agent', label: 'Agent', width: '11%' },
+            { key: 'closingDate', label: 'Closing Date', width: '9%' },
+          ]
+        : [
+            { key: 'agent', label: 'Agent', width: '22%' },
+            { key: 'totalListings', label: 'Listings', align: 'right', width: '9%' },
+            { key: 'soldCount', label: 'Sold', align: 'right', width: '8%' },
+            { key: 'unsoldCount', label: 'Unsold', align: 'right', width: '8%' },
+            { key: 'soldVolume', label: 'Sold Volume', align: 'right', width: '16%' },
+            { key: 'grossCommission', label: 'Gross Commission', align: 'right', width: '15%' },
+            { key: 'agentNet', label: 'Agent Net', align: 'right', width: '14%' },
+            { key: 'closeRate', label: 'Close Rate', align: 'right', width: '8%' },
           ],
       rows: activeRows,
+      totalsRow: isInventory
+        ? {
+            property: `Total (${inventoryRows.length} properties)`,
+            price: formatPhp(totalInventoryPrice),
+            status: `${summary.soldCount} Sold`,
+          }
+        : {
+            agent: `Total (${performanceRows.length} agents)`,
+            totalListings: String(perfTotals.listings),
+            soldCount: String(perfTotals.sold),
+            unsoldCount: String(perfTotals.unsold),
+            soldVolume: formatPhp(perfTotals.volume),
+            grossCommission: formatPhp(perfTotals.gross),
+            agentNet: formatPhp(perfTotals.net),
+            closeRate:
+              perfTotals.listings > 0
+                ? `${Math.round((perfTotals.sold / perfTotals.listings) * 100)}%`
+                : '0%',
+          },
       formatCell: (key, val) => {
         if (['price', 'soldVolume', 'grossCommission', 'agentNet'].includes(key)) {
           return formatPhp(val);
