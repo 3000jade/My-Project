@@ -2,12 +2,15 @@ import { Request, Response, NextFunction } from 'express';
 import { AuditService, auditRequestContext } from '../services/audit.service';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const SKIP_PREFIXES = ['/health', '/audit-events', '/chat', '/maps', '/valuations'];
+const SKIP_PREFIXES = ['/health', '/audit-events', '/chat', '/maps', '/valuations', '/drive', '/mail', '/whatsapp'];
 const SKIP_EXACT = new Set([
   '/auth/refresh',
+  '/auth/extend-session',
   '/auth/check-email',
   '/auth/verify-email',
   '/auth/register-otp/resend',
+  '/agents/me/presence',
+  '/agents/presence',
 ]);
 
 const MODULE_MAP: Record<string, string> = {
@@ -27,9 +30,6 @@ const MODULE_MAP: Record<string, string> = {
   notifications: 'notification',
   sales: 'sale',
   'sales-admin': 'sales_admin',
-  drive: 'integration',
-  mail: 'integration',
-  whatsapp: 'integration',
 };
 
 const UUID_OR_ID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$|^[a-z]+-\d+/i;
@@ -100,12 +100,13 @@ export function auditLoggerMiddleware(req: Request, res: Response, next: NextFun
         statusCode < 400 ? 'success' : statusCode === 401 || statusCode === 403 ? 'denied' : 'failure';
 
       const actorName =
+        user?.user_metadata?.full_name ||
         user?.full_name ||
         user?.name ||
-        user?.email ||
         body?.fullName ||
         body?.full_name ||
         body?.name ||
+        user?.email ||
         body?.email ||
         (user?.id ? 'Staff User' : 'Guest Visitor');
 

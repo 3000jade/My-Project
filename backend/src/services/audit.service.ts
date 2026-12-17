@@ -47,7 +47,7 @@ export interface AuditFilterQuery {
 
 const SENSITIVE_KEY_PATTERN = /password|token|secret|authorization|cookie|credential|raw_session|^otp$|otp_code|pin/i;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const GENERIC_ACTOR_NAMES = new Set(['human', 'system', 'guest', 'agent', 'broker', 'admin', 'sales_admin', 'client', 'staff']);
+const GENERIC_ACTOR_NAMES = new Set(['human', 'system', 'guest', 'staff']);
 
 function isGenericOrRawActorName(name?: string | null): boolean {
   const trimmed = String(name || '').trim();
@@ -69,22 +69,45 @@ async function enrichAuditActors(events: AuditEventRecord[]): Promise<AuditEvent
     )
   );
 
-  const profileMap = new Map<string, { full_name?: string | null; email?: string | null }>();
+  const actorEmails = Array.from(
+    new Set(
+      events
+        .map((e) => {
+          const raw = String(e.actorName || '').trim().toLowerCase();
+          return raw.includes('@') ? raw : '';
+        })
+        .filter(Boolean)
+    )
+  );
 
-  if (isSupabaseConfigured && actorIds.length > 0) {
+  const profileById = new Map<string, { full_name?: string | null; email?: string | null; role?: string | null }>();
+  const profileByEmail = new Map<string, { full_name?: string | null; email?: string | null; role?: string | null }>();
+
+  if (isSupabaseConfigured && (actorIds.length > 0 || actorEmails.length > 0)) {
     try {
-      const { data, error } = await supabaseAdmin
-        .from('profiles')
-        .select('id, full_name, email')
-        .in('id', actorIds);
+      const lookups: Promise<any>[] = [];
+      if (actorIds.length > 0) {
+        lookups.push(
+          Promise.resolve(
+            supabaseAdmin.from('profiles').select('id, full_name, email, role').in('id', actorIds)
+          )
+        );
+      }
+      if (actorEmails.length > 0) {
+        lookups.push(
+          Promise.resolve(
+            supabaseAdmin.from('profiles').select('id, full_name, email, role').in('email', actorEmails)
+          )
+        );
+      }
 
-      if (!error && Array.isArray(data)) {
-        for (const row of data) {
-          if (row?.id) {
-            profileMap.set(String(row.id), {
-              full_name: row.full_name,
-              email: row.email,
-            });
+      const results = await Promise.all(lookups);
+      for (const res of results) {
+        if (!res?.error && Array.isArray(res.data)) {
+          for (const row of res.data) {
+            const info = { full_name: row.full_name, email: row.email, role: row.role };
+            if (row?.id) profileById.set(String(row.id), info);
+            if (row?.email) profileByEmail.set(String(row.email).trim().toLowerCase(), info);
           }
         }
       }
@@ -94,8 +117,11 @@ async function enrichAuditActors(events: AuditEventRecord[]): Promise<AuditEvent
   }
 
   return events.map((event) => {
-    const profile = event.actorId ? profileMap.get(String(event.actorId).trim()) : undefined;
     const rawName = String(event.actorName || '').trim();
+    const profile =
+      (event.actorId ? profileById.get(String(event.actorId).trim()) : undefined) ||
+      (rawName.includes('@') ? profileByEmail.get(rawName.toLowerCase()) : undefined);
+
     const fallbackEmail =
       profile?.email ||
       event.actorEmail ||
@@ -109,10 +135,16 @@ async function enrichAuditActors(events: AuditEventRecord[]): Promise<AuditEvent
         ? profile.full_name.trim()
         : rawName || profile?.full_name?.trim() || (event.actorType === 'guest' ? 'Guest Visitor' : 'System');
 
+    const resolvedRole =
+      (!event.actorRole || event.actorRole === 'guest') && profile?.role
+        ? profile.role
+        : event.actorRole;
+
     return {
       ...event,
       actorName: resolvedName,
       actorEmail: fallbackEmail,
+      actorRole: resolvedRole,
     };
   });
 }
@@ -313,6 +345,55 @@ export class AuditService {
   }
 
   /**
+   * Self-scoped recent activity for any authenticated portal user (Client, Agent, Broker, Sales Admin, Admin)
+   */
+  public static async listMyAuditEvents(userId: string, rawLimit = 50): Promise<AuditEventRecord[]> {
+    const limit = Math.min(Math.max(Number(rawLimit) || 50, 1), 100);
+
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabaseAdmin
+          .from('audit_events')
+          .select('*')
+          .eq('actor_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(limit);
+
+        if (!error && Array.isArray(data)) {
+          const mapped: AuditEventRecord[] = data.map((row: any) => ({
+            id: String(row.id),
+            eventType: row.event_type,
+            actorId: row.actor_id,
+            actorName: row.actor_name,
+            actorEmail: row.actor_email || null,
+            actorType: row.actor_type,
+            actorRole: row.actor_role,
+            brokerageId: row.broker_id || row.brokerage_id,
+            inquiryId: row.inquiry_id,
+            targetType: row.target_type,
+            targetId: row.target_id,
+            outcome: row.outcome,
+            reason: row.reason,
+            correlationId: row.correlation_id,
+            previousValues: row.previous_values || undefined,
+            newValues: row.new_values || undefined,
+            createdAt: row.created_at,
+          }));
+          return enrichAuditActors(mapped);
+        }
+        if (error) {
+          logger.warn('[AuditService] listMyAuditEvents query error:', error.message);
+        }
+      } catch (err: any) {
+        logger.warn('[AuditService] listMyAuditEvents fallback:', err.message);
+      }
+    }
+
+    const own = inMemoryAuditStore.filter((e) => e.actorId === userId).slice(0, limit);
+    return enrichAuditActors(own);
+  }
+
+  /**
    * Broker / Admin protected audit viewer query
    */
   public static async listAuditEvents(
@@ -420,6 +501,68 @@ export class AuditService {
     results = results.slice(offset, offset + limit);
 
     return enrichAuditActors(results);
+  }
+
+  /**
+   * Exact database counts for /admin/audit KPI cards without downloading every row
+   */
+  public static async getAuditSummaryCounts(
+    filters: AuditFilterQuery,
+    actor: { actorId?: string; actorRole?: string; brokerageId?: string }
+  ): Promise<{ totalCount: number; propertyUpdatesCount: number; blockedCount: number }> {
+    const enforcedBrokerId =
+      actor.actorRole === 'broker' ? (actor.brokerageId || filters.brokerageId) : filters.brokerageId;
+
+    if (isSupabaseConfigured) {
+      const countQuery = async (withBrokerFilter: boolean, extra?: (q: any) => any) => {
+        let q: any = supabaseAdmin.from('audit_events').select('id', { count: 'exact', head: true });
+        if (withBrokerFilter && enforcedBrokerId) {
+          q = q.eq('broker_id', enforcedBrokerId);
+        }
+        if (extra) q = extra(q);
+        return q;
+      };
+
+      try {
+        let [totalRes, propRes, blockedRes] = await Promise.all([
+          countQuery(true),
+          countQuery(true, (q) => q.like('event_type', 'property.%')),
+          countQuery(true, (q) => q.eq('outcome', 'denied')),
+        ]);
+
+        if (
+          totalRes.error &&
+          (totalRes.error.code === '42703' || String(totalRes.error.message || '').includes('broker_id')) &&
+          enforcedBrokerId
+        ) {
+          [totalRes, propRes, blockedRes] = await Promise.all([
+            countQuery(false),
+            countQuery(false, (q) => q.like('event_type', 'property.%')),
+            countQuery(false, (q) => q.eq('outcome', 'denied')),
+          ]);
+        }
+
+        if (!totalRes.error) {
+          return {
+            totalCount: totalRes.count ?? 0,
+            propertyUpdatesCount: propRes.count ?? 0,
+            blockedCount: blockedRes.count ?? 0,
+          };
+        }
+      } catch (err: any) {
+        logger.warn('[AuditService] getAuditSummaryCounts fallback:', err.message);
+      }
+    }
+
+    const scoped = enforcedBrokerId
+      ? inMemoryAuditStore.filter((e) => e.brokerageId === enforcedBrokerId)
+      : inMemoryAuditStore;
+
+    return {
+      totalCount: scoped.length,
+      propertyUpdatesCount: scoped.filter((e) => e.eventType?.startsWith('property.')).length,
+      blockedCount: scoped.filter((e) => e.outcome === 'denied').length,
+    };
   }
 
   /**

@@ -1441,6 +1441,51 @@ export class PropertyService {
     return this.redactConfidential({ ...found }, userRole, userId);
   }
 
+  private static buildPropertyAuditSnapshot(prop: any): Record<string, any> {
+    if (!prop) return {};
+    const loc = prop.location || {};
+    const specs = prop.specs || {};
+    const raw: Record<string, any> = {
+      title: prop.title,
+      property_category: prop.propertyCategory || prop.property_category || specs.propertyCategory,
+      property_type: specs.propertyType || prop.propertyType || prop.property_type,
+      property_sub_type: specs.propertySubType || prop.propertySubType || prop.property_sub_type,
+      transaction_type: specs.transactionType || prop.transactionType || prop.transaction_type,
+      price: prop.price !== undefined && prop.price !== null ? Number(prop.price) : undefined,
+      standard_status: prop.standardStatus || prop.standard_status,
+      status: prop.status,
+      property_condition: specs.propertyCondition || prop.propertyCondition || prop.property_condition,
+      furnishing: prop.furnishing || specs.furnishing,
+      bedrooms_total: specs.bedroomsTotal ?? prop.bedroomsTotal ?? prop.beds,
+      bathrooms_total_integer: specs.bathroomsTotalInteger ?? prop.bathroomsTotalInteger ?? prop.baths,
+      living_area: specs.livingArea ?? prop.livingArea ?? prop.sqft,
+      lot_size_area: specs.lotSizeArea ?? prop.lotSizeArea,
+      stories_total: specs.storiesTotal ?? prop.storiesTotal,
+      parking_total: specs.parkingTotal ?? prop.parkingTotal,
+      year_built: specs.yearBuilt ?? prop.yearBuilt,
+      association_fee: prop.associationFee ?? prop.association_fee,
+      address: loc.address || prop.address,
+      barangay: loc.barangay || prop.barangay,
+      city: loc.city || prop.city,
+      state_or_province: loc.stateOrProvince || prop.state_or_province,
+      region: loc.region || prop.region,
+      subdivision_name: loc.subdivisionName || prop.subdivision_name,
+      building_name: loc.buildingName || loc.building_name || prop.building_name,
+      postal_code: loc.postalCode || prop.postal_code,
+      developer_name: prop.developerName || prop.developer_name,
+      tagline: prop.tagline,
+      public_remarks: prop.publicRemarks || prop.public_remarks,
+      is_featured: prop.isFeatured ?? prop.is_featured,
+    };
+    const cleaned: Record<string, any> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (v !== undefined && v !== null && v !== '') {
+        cleaned[k] = v;
+      }
+    }
+    return cleaned;
+  }
+
   /**
    * Create a new property listing
    */
@@ -2019,6 +2064,24 @@ export class PropertyService {
     if (!isSupabaseConfigured) {
       localPropertiesState.unshift(newProperty);
     }
+
+    try {
+      await AuditService.recordEvent({
+        eventType: 'property.created',
+        actorId: userId || null,
+        actorType: userId ? 'human' : 'system',
+        actorRole: userRole || 'broker',
+        brokerageId: newProperty.brokerId || '',
+        targetType: 'property',
+        targetId: String(newProperty.id),
+        outcome: 'success',
+        reason: `Created ${newProperty.title || 'property'} listing.`,
+        newValues: this.buildPropertyAuditSnapshot(newProperty),
+      });
+    } catch (auditErr: any) {
+      logger.warn('[PropertyService] createProperty audit note:', auditErr.message);
+    }
+
     return newProperty;
   }
 
@@ -2646,6 +2709,25 @@ export class PropertyService {
     }
 
     localPropertiesState = localPropertiesState.filter((p) => p.id !== id);
+
+    try {
+      await AuditService.recordEvent({
+        eventType: 'property.deleted',
+        actorId: userId || null,
+        actorType: userId ? 'human' : 'system',
+        actorRole: userRole || 'broker',
+        brokerageId: exists.brokerId || '',
+        targetType: 'property',
+        targetId: String(exists.id),
+        outcome: 'success',
+        reason: `Deleted ${exists.title || 'property'} listing.`,
+        previousValues: this.buildPropertyAuditSnapshot(exists),
+        newValues: { standard_status: 'Deleted' },
+      });
+    } catch (auditErr: any) {
+      logger.warn('[PropertyService] deleteProperty audit note:', auditErr.message);
+    }
+
     return true;
   }
 

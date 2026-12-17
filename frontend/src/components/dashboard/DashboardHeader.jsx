@@ -28,6 +28,7 @@ import {
   ClipboardCheck,
   FileText,
   TrendingUp,
+  History,
 } from 'lucide-react';
 import {
   notificationService,
@@ -41,6 +42,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useUserLocalDateTime } from '../../hooks/useUserLocalDateTime';
 import { DashboardTitleContext } from './DashboardLayout';
 import HeaderInboxPopover from './HeaderInboxPopover';
+import RecentActivityModal from './RecentActivityModal';
 import { cn } from '@/utils/cn';
 import {
   DropdownMenu,
@@ -126,6 +128,7 @@ export default function DashboardHeader({
   const resolvedTitle = routeMeta?.label || pageTitle || title;
   const PageIcon = routeMeta?.icon || LayoutDashboard;
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showRecentActivity, setShowRecentActivity] = useState(false);
   const [notifFilter, setNotifFilter] = useState('ALL'); // 'ALL' | 'UNREAD'
   const [notifications, setNotifications] = useState([]);
   const seenNotifIdsRef = useRef(new Set());
@@ -624,6 +627,14 @@ export default function DashboardHeader({
               </Link>
             </DropdownMenuItem>
 
+            <DropdownMenuItem
+              onClick={() => setShowRecentActivity(true)}
+              className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-[#1E293B] rounded-lg hover:bg-[#F8FAFC] hover:text-[#0F766E] cursor-pointer transition-colors"
+            >
+              <History className="size-5 text-slate-400 shrink-0" />
+              <span>Recent Activity</span>
+            </DropdownMenuItem>
+
             <DropdownMenuItem asChild>
               <Link
                 to="/"
@@ -648,6 +659,10 @@ export default function DashboardHeader({
         </DropdownMenu>
       </div>
 
+      <RecentActivityModal
+        open={showRecentActivity}
+        onOpenChange={setShowRecentActivity}
+      />
     </header>
   );
 }

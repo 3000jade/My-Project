@@ -131,15 +131,41 @@ const FIELD_LABEL_MAP = {
   list_price: 'Listing Price',
   price: 'Price',
   standard_status: 'Status',
-  status: 'Status',
+  status: 'Listing Status',
   staging_notes: 'Notes',
   assigned_to: 'Assigned User ID',
   assigned_to_name: 'Assigned To',
   accreditation_status: 'Accreditation Status',
   valid_until: 'Valid Until',
-  title: 'Title',
+  title: 'Property Title',
   description: 'Description',
+  public_remarks: 'Description',
+  tagline: 'Tagline',
   property_value: 'Property Value',
+  property_category: 'Category',
+  property_type: 'Property Type',
+  property_sub_type: 'Sub-Type',
+  transaction_type: 'Listing Type',
+  property_condition: 'Condition',
+  furnishing: 'Furnishing',
+  bedrooms_total: 'Bedrooms',
+  bathrooms_total_integer: 'Bathrooms',
+  living_area: 'Floor Area (sqm)',
+  lot_size_area: 'Lot Area (sqm)',
+  stories_total: 'Stories',
+  parking_total: 'Parking Slots',
+  year_built: 'Year Built',
+  association_fee: 'Association Fee',
+  address: 'Address',
+  barangay: 'Barangay',
+  city: 'City',
+  state_or_province: 'Province',
+  region: 'Region',
+  subdivision_name: 'Subdivision',
+  building_name: 'Building',
+  postal_code: 'Postal Code',
+  developer_name: 'Developer',
+  is_featured: 'Featured Listing',
 };
 
 function toTitleCase(raw = '') {
@@ -199,7 +225,12 @@ function formatFieldValue(key, value) {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'number') {
     const lowerKey = String(key || '').toLowerCase();
-    if (lowerKey.includes('price') || lowerKey.includes('value') || lowerKey.includes('amount')) {
+    if (
+      lowerKey.includes('price') ||
+      lowerKey.includes('value') ||
+      lowerKey.includes('amount') ||
+      lowerKey.includes('fee')
+    ) {
       return `₱${value.toLocaleString('en-PH')}`;
     }
     return value.toLocaleString('en-PH');
@@ -226,10 +257,59 @@ function buildDiffRows(previousValues, newValues) {
   }));
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RAW_HTTP_REASON_REGEX = /^(GET|POST|PUT|PATCH|DELETE)\s+\//i;
+
+function resolveTargetTitle(row) {
+  if (!row) return '—';
+  const next = row.newValues && typeof row.newValues === 'object' ? row.newValues : {};
+  const prev = row.previousValues && typeof row.previousValues === 'object' ? row.previousValues : {};
+
+  const candidates = [
+    row.targetTitle,
+    next.property_title,
+    next.title,
+    next.full_name,
+    next.agent_name,
+    next.client_name,
+    next.assigned_to_name,
+    next.slug,
+    prev.property_title,
+    prev.title,
+    prev.full_name,
+  ];
+
+  for (const c of candidates) {
+    const text = String(c || '').trim();
+    if (text && !UUID_REGEX.test(text)) {
+      return text;
+    }
+  }
+
+  const rawId = String(row.targetId || '').trim();
+  if (rawId.includes('@')) {
+    return rawId.toLowerCase();
+  }
+  if (rawId && !UUID_REGEX.test(rawId) && rawId.length <= 36) {
+    return toTitleCase(rawId);
+  }
+
+  return formatTargetType(row.targetType);
+}
+
+function resolveContextSummary(row) {
+  const reason = String(row?.reason || '').trim();
+  if (reason && !RAW_HTTP_REASON_REGEX.test(reason)) {
+    return reason;
+  }
+  return formatTargetType(row?.targetType);
+}
+
 const PAGE_SIZE = 200;
 
 export default function AdminAuditPage() {
   const [events, setEvents] = useState([]);
+  const [summaryMeta, setSummaryMeta] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -245,14 +325,13 @@ export default function AdminAuditPage() {
     setLoading(true);
     setError('');
     try {
-      const data = await auditService.listAuditEvents({ limit: PAGE_SIZE, offset: 0 });
-      if (Array.isArray(data)) {
-        setEvents(data);
-        setHasMore(data.length >= PAGE_SIZE);
-      } else {
-        setEvents([]);
-        setHasMore(false);
-      }
+      const { events: data, meta } = await auditService.listAuditEventsWithMeta({
+        limit: PAGE_SIZE,
+        offset: 0,
+      });
+      setEvents(data);
+      setSummaryMeta(meta);
+      setHasMore(meta?.totalCount != null ? data.length < meta.totalCount : data.length >= PAGE_SIZE);
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Unable to load the activity log right now.');
     } finally {
@@ -265,14 +344,22 @@ export default function AdminAuditPage() {
     setLoadingMore(true);
     setError('');
     try {
-      const batch = await auditService.listAuditEvents({ limit: PAGE_SIZE, offset: events.length });
+      const { events: batch, meta } = await auditService.listAuditEventsWithMeta({
+        limit: PAGE_SIZE,
+        offset: events.length,
+      });
+      if (meta) setSummaryMeta(meta);
       if (Array.isArray(batch) && batch.length > 0) {
+        let nextLength = events.length;
         setEvents((prev) => {
           const seen = new Set(prev.map((item) => item.id));
           const unique = batch.filter((item) => !seen.has(item.id));
+          nextLength = prev.length + unique.length;
           return [...prev, ...unique];
         });
-        setHasMore(batch.length >= PAGE_SIZE);
+        setHasMore(
+          meta?.totalCount != null ? nextLength < meta.totalCount : batch.length >= PAGE_SIZE
+        );
       } else {
         setHasMore(false);
       }
@@ -316,7 +403,9 @@ export default function AdminAuditPage() {
         const matchesActor =
           e.actorName?.toLowerCase().includes(query) ||
           e.actorEmail?.toLowerCase().includes(query);
+        const resolvedTitle = resolveTargetTitle(e).toLowerCase();
         const matchesTarget =
+          resolvedTitle.includes(query) ||
           e.targetTitle?.toLowerCase().includes(query) ||
           e.targetId?.toLowerCase().includes(query);
         const matchesCorr = e.correlationId?.toLowerCase().includes(query);
@@ -331,9 +420,13 @@ export default function AdminAuditPage() {
     });
   }, [events, selectedCategory, selectedOutcome, searchQuery]);
 
-  const totalCount = events.length;
-  const propertyUpdatesCount = events.filter((e) => e.eventType?.startsWith('property.')).length;
-  const blockedCount = events.filter((e) => e.outcome === 'denied').length;
+  const totalCount = summaryMeta?.totalCount ?? events.length;
+  const propertyUpdatesCount =
+    summaryMeta?.propertyUpdatesCount ??
+    events.filter((e) => e.eventType?.startsWith('property.')).length;
+  const blockedCount =
+    summaryMeta?.blockedCount ??
+    events.filter((e) => e.outcome === 'denied').length;
   const hasActiveFilters = Boolean(searchQuery) || selectedCategory !== 'all' || selectedOutcome !== 'all';
 
   const activeDiffRows = useMemo(
@@ -426,16 +519,20 @@ export default function AdminAuditPage() {
     {
       header: 'Affected Item',
       accessor: 'targetTitle',
-      render: (row) => (
-        <div className="flex flex-col max-w-sm min-w-0">
-          <span className="text-sm font-medium text-on-surface truncate">
-            {row.targetTitle || row.targetId || '—'}
-          </span>
-          <span className="text-xs text-on-surface-variant truncate">
-            {formatTargetType(row.targetType)}
-          </span>
-        </div>
-      ),
+      render: (row) => {
+        const title = resolveTargetTitle(row);
+        const context = resolveContextSummary(row);
+        return (
+          <div className="flex flex-col max-w-md min-w-0">
+            <span className="text-sm font-medium text-on-surface truncate" title={title}>
+              {title}
+            </span>
+            <span className="text-xs text-on-surface-variant truncate" title={context}>
+              {context}
+            </span>
+          </div>
+        );
+      },
     },
     {
       header: 'Status',
@@ -715,7 +812,7 @@ export default function AdminAuditPage() {
                 {hasMore && (
                   <div className="p-4 border-t border-outline flex flex-col sm:flex-row items-center justify-between gap-3 bg-background/40">
                     <span className="text-xs text-on-surface-variant tabular-nums">
-                      Loaded {totalCount} activities so far
+                      Loaded {events.length} of {totalCount} activities
                     </span>
                     <Button
                       type="button"
@@ -756,7 +853,7 @@ export default function AdminAuditPage() {
                     </span>
                   </div>
                   <SheetTitle className="text-lg font-bold text-on-surface">
-                    {activeEvent.targetTitle || formatActionLabel(activeEvent.eventType)}
+                    {resolveTargetTitle(activeEvent)}
                   </SheetTitle>
                   <SheetDescription className="text-xs text-on-surface-variant">
                     Record ID: <span className="text-on-surface">{activeEvent.id}</span>
